@@ -1,0 +1,54 @@
+################################################################################
+# epub-recommender — .gitignore
+# Rule: nothing personal, nothing copyrighted, nothing secret ever gets committed.
+################################################################################
+
+# ── Visual Studio / VS Code ───────────────────────────────────────────────────
+/.vs
+.vscode/
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ── Local config and secrets (only config/config.example.toml is committed) ───
+config/config.local.toml
+.env
+*.key
+
+# ── Personal data: database, caches, logs, backups, exports ──────────────────
+data/
+*.db
+*.db-wal
+*.db-shm
+cache/
+covers/
+logs/
+*.log
+backups/
+exports/
+
+# ── Book content — never commit real books, covers, or audio ─────────────────
+*.epub
+*.mp3
+*.m4b
+*.m4a
+!tests/fixtures/**/*.epub
+
+# ── Session staging (filesystem MCP has no delete) ───────────────────────────
+_session_*_removed/

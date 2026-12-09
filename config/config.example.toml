@@ -1,0 +1,117 @@
+# epub-recommender — example configuration
+#
+# Copy to config/config.local.toml (gitignored) and edit. Never put API keys here:
+# the key lives in Windows Credential Manager (set it from the CLI).
+#
+# Mirrors Jennifer's library layout under F:\! OneDrive Backup, with v1 defaults (ADR-023).
+# Roles decide which copy is preferred when a work has several:
+#   normal        — the main copy of a book
+#   cleaned       — a profanity-removed version of a book that exists elsewhere
+#   audio_output  — audiobooks produced by epub-to-audio
+#   audiobook     — purchased/downloaded audiobook files
+# Layout: file_per_book (default) or folder_per_book (audio chapters in one folder).
+# skip_dirs / skip_name_patterns: per-source exclusions (folder names; filename globs).
+
+[library]
+root = 'F:\! OneDrive Backup'
+exclude = ['! eBooks, Software']
+skip_extensions = ['.pdf', '.csv', '.zip', '.htmlz']
+
+[[sources]]
+label      = "Main library"
+path       = '! eBooks, JM Repo'
+type       = "ebook"
+role       = "normal"
+collection = "Jennifer"
+skip_dirs  = ['! To Convert to Audio']   # staging area (Q26)
+enabled    = true
+
+[[sources]]
+label      = "Kobo"
+path       = '! eBooks Kobo, JM Repo'
+type       = "ebook"
+role       = "normal"
+collection = "Jennifer"
+enabled    = true
+
+[[sources]]
+label      = "Nook"
+path       = '! eBooks Nook, JM Repo'
+type       = "ebook"
+role       = "normal"
+collection = "Jennifer"
+enabled    = true
+
+[[sources]]
+label      = "Cleaned"
+path       = '! eBooks, Cleaned'
+type       = "ebook"
+role       = "cleaned"
+collection = "Jennifer"
+skip_dirs  = ['Originals', 'Strict']     # pre-clean backups; extra-cleaned duplicates (one cleaned version only — ADR-016)
+skip_name_patterns = ['*_cln_ERROR*']    # failed cleans (Q25)
+enabled    = true
+
+[[sources]]
+label      = "AI audiobooks"
+path       = '! aBooks AI'
+type       = "audiobook"
+role       = "audio_output"
+layout     = "folder_per_book"
+collection = "Jennifer"
+enabled    = true
+
+[[sources]]
+label      = "Chirp audiobooks"
+path       = '! aBooks Chirp, JM Repo'
+type       = "audiobook"
+role       = "audiobook"
+layout     = "folder_per_book"
+collection = "Jennifer"
+enabled    = true
+
+[[sources]]
+label      = "Family"
+path       = '! eBooks, Family Repo'
+type       = "ebook"
+role       = "normal"
+collection = "Family"
+enabled    = false   # after v1 (ING-8, Q7)
+
+[libib]
+export_path = ''
+skip_tags = ['deleted', 'removed']
+physical_format_tags = ['paperback', 'hardback', 'hardcover', 'spiral bound', 'paperback - new']
+condition_tags = ['new', 'used', 'used - like new', 'used - good condition',
+                  'used - fair condition', 'used - poor condition', 'used-bad condition']
+
+# Libib entries with no file on disk that become copies.
+# Every row is still read for series hints and the reading-status seed.
+[libib.include_tags]
+physical = true    # v1: imported as copies (covers, filter, shelf location come later)
+audible  = false   # after v1 (ING-8)
+chirp    = false   # the Chirp folder is the source in v1
+mp3      = false
+google   = false   # temporary gap — books are being moved to F:
+kindle   = false   # covered by the F: folders
+kobo     = false
+nook     = false
+bn       = false
+
+# v1 taste: used for scoring and in the rerank prompt (REC-3). Replaced by a setup screen later.
+[preferences]
+likes     = ["dry, sarcastic humor", "fantasy", "science fiction"]
+turn_offs = ["heavy politics", "slapstick or silly humor"]
+loved_books = []   # e.g., "Author, First — Series #01 — Title" as it appears in your library
+
+# Client ported from epub-automation (ADR-025). Key in Windows Credential Manager.
+# Gemini free tier: Google sees the text sent; never enable billing on that project.
+[llm]
+provider           = "openai"        # "openai" or "gemini"
+model              = "gpt-4o-mini"   # e.g., a Gemini Flash model when provider = "gemini"
+monthly_budget_usd = 10.0
+
+[app]
+port           = 0      # 0 = pick a free port at launch; always bound to 127.0.0.1 (Q10)
+backups_to_keep = 7
+prefer_cleaned = false  # default for cleaned copies; each search can override it (Q12)

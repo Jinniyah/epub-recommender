@@ -1,0 +1,32 @@
+﻿Evidence ID,Category,What to Capture,How to Capture It,Why It Matters for Your Portfolio,Priority,Status
+,,,,,,
+--- ARCHITECTURE & DESIGN ---,,,,,,
+ARCH-01,Architecture Diagram,"Pipeline diagram: ingest → catalog → enrich → recommend → track/UI, SQLite, cloud LLM, in-repo common code",draw.io export to PNG and PDF,Shows system design for a multi-stage local app with an AI component,Critical,Not started
+ARCH-02,Data Model,"ERD: Work, Copy (with version columns), Person, Series, ReadingEvent, Profile, EventLog, CostLog, MatchDecision",Generate from the SQLite schema,Shows deliberate data modeling (work/copy; aliases; events vs. status) kept simple on purpose,Critical,Not started
+ARCH-03,ADR Documents,docs/adr/README.md index + ADR files (incl. ADR-023 simplification after independent review),Link from README,Shows engineering judgment and tradeoffs,High,In progress
+ARCH-04,Recommendation Pipeline,"Diagram of filters → scoring → LLM rerank → post-processing",draw.io,Shows applied recommender-systems design beyond a single LLM call,High,Not started
+,,,,,,
+--- PROJECT MANAGEMENT ---,,,,,,
+PM-01,Requirements,docs/requirements-design.md,Snapshot at milestone v1,Shows structured requirements with traceable IDs,High,In progress
+PM-02,Backlog,docs/backlog.md snapshots per sprint,Dated copies,Shows planning and incremental delivery,High,In progress
+PM-03,Brainstorm & Reviews,"docs/brainstorm/ record of UX, security, engineering, recsys, and librarian reviews + independent design review (ADR-023)",Link from README,Shows requirements were reviewed from multiple disciplines and deliberately simplified,Medium,In progress
+PM-04,Sprint Log,Sprint log in docs/backlog_completed.md,Update at the end of each sprint,Shows delivery cadence,Medium,In progress
+PM-05,Spike Results,SPK-1 to SPK-6 write-up + go/no-go ADR,"Markdown + match rate, authority coverage, golden query results",Shows de-risking core assumptions before building,High,Not started
+,,,,,,
+--- WORKING APP (synthetic library only) ---,,,,,,
+APP-01,Mood Search,Screenshot: request → editable chips → result cards,Run against synthetic library,Shows the core feature end to end,Critical,Not started
+APP-02,Read It,Short clip: Read it → rating → card advances to next in series,Run against synthetic library,Shows the cold-start design in action,High,Not started
+APP-03,Series Shelf,Screenshot of the series shelf with read/unread/missing,Run against synthetic library,Shows the distinctive UX element,Medium,Not started
+APP-04,My Reading,Screenshot of the tabs with counts,Run against synthetic library,Shows tracking built on event history,Medium,Not started
+APP-05,Demo Video,Short screen recording: ask → pick → Read it → start reading → exit,Screen recorder,Quick proof for reviewers,High,Not started
+,,,,,,
+--- QUALITY ---,,,,,,
+QA-01,Test Suite Run,pytest output with 80% coverage gate,Paste output to logs,Shows tested code,Critical,Not started
+QA-02,CI Pipeline,GitHub Actions passing (ruff/pytest/pip-audit),Screenshot,Shows automation,High,Not started
+QA-03,Evaluation Results,Golden-query and leave-one-out scores by scoring version,CLI report export,Shows quality is measured not assumed,High,Not started
+QA-04,Test Conventions,conventions.md Testing section + examples of rule-named tests,Link,Shows tests protect real behavior rather than padding coverage,Medium,Not started
+,,,,,,
+--- SECURITY ---,,,,,,
+SEC-01,Security Review,Security review document (threat model + mitigations),Markdown,Shows security thinking for a local web app,High,Not started
+SEC-02,Security Tests,"Tests for Host/Origin/launch-token checks, XSS, zip bomb, XXE, Open path traversal, CSV injection",pytest output,Shows mitigations are verified,High,Not started
+SEC-03,Dependency Audit,pip-audit clean run,Paste output,Shows supply-chain hygiene,Medium,Not started
