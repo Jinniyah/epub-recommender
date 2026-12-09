@@ -47,7 +47,7 @@ distinct works. Reading history in Libib is nearly empty. Details: `data-profile
   their own Windows PC, with their own reading history and tastes.
 - **Other GitHub users (tertiary):** advised to adopt the epub-renamer naming convention.
 
-The second (family) collection is part of the library but isn't anyone's taste profile (FR136; after v1).
+A second collection (a separate folder of Jennifer's books) joins after v1 and counts like any other book (FR136).
 
 ## 4. User Stories
 
@@ -123,7 +123,7 @@ The second (family) collection is part of the library but isn't anyone's taste p
 | FR53 | Stable results; "Show me others" (later) | C |
 | FR54 | More like this, palate cleanser, saved searches, browse/search, TBR boost/filter (later) | C |
 | FR55 | Offline mode (later) | C |
-| FR56 | Collection filter (with the family collection, later) | C |
+| FR56 | Second collection included in results by default; book detail shows each copy's collection (later, Q7). No collection filter | J |
 | FR57 | Narrator shown; AI vs. human narration | C |
 
 ### 5.4 Daily picks *(later)*
@@ -200,7 +200,7 @@ The second (family) collection is part of the library but isn't anyone's taste p
 | FR133 | Series: preferred name + aliases, optional parent, one position, entry-point override | C |
 | FR134 | External IDs (ISFDB, Open Library, Wikidata) — only if SPK-3 shows they're needed | C |
 | FR135 | Normalization: retailer clutter, leading articles, Unicode NFC, apostrophes, dashes | C |
-| FR136 | Collections: column on Copy from v1 (all "Jennifer"); family collection + filter + taste rule later | J/C |
+| FR136 | Collections: column on Copy from v1 = store account per source (Kindle, Kobo, Nook, Chirp…), shown on book detail; second collection + detail line later; all collections feed taste | J/C |
 | FR137 | Non-EPUB formats: metadata-only or skip | C |
 | FR138 | Inferred fields carry a `source` column (filename, folder, Libib, LLM, manual); manual wins | C |
 

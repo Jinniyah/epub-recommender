@@ -22,7 +22,7 @@
 - Series: optional parent + entry-point overrides; `#ZZ` = unknown position, never #01 (ADR-017).
 - Inferred fields carry a `source` value (filename, folder, Libib, LLM, manual). Manual wins.
 - Genre, subgenre, audience come only from the controlled vocabulary (ADR-019).
-- Every Copy has a `collection`; only the owner's collection feeds taste (ADR-020).
+- Every Copy has a `collection` (where it came from); all collections are Jennifer's and all feed taste (ADR-020).
 - Reading history = dated events, partial or unknown dates allowed; status derived (ADR-004).
 - Files on disk are the source of truth; the epub-to-audio log is a hint (ADR-011).
 - Deleted file → "missing"; Libib `deleted`/`removed` → "withdrawn". Never delete history.

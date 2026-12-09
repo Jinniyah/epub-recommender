@@ -131,7 +131,7 @@ Ticket = one session, one deliverable. Details live in `requirements-design.md` 
 - [ ] **SET-3** [C] Activity: problems report, backups, match review entry.
 - [ ] **SET-4** [C] First-run wizard.
 - [ ] **ING-7** [J] Physical extras: Open Library covers (small lookup; reuse PKG-8 if built), Physical filter chip, shelf location.
-- [ ] **ING-8** [J] Family collection (Q7) + collection filter/taste rule; Libib-only Audible; "Open in Audible/Chirp" (Q21).
+- [ ] **ING-8** [J] Second collection: included by default, collection shown on book detail, counts toward taste (ADR-020); Libib-only Audible; "Open in Audible/Chirp" (Q21).
 - [ ] **PRF-3** [C] Confidence + text fallback for low-confidence works.
 - [ ] **PRF-4** [C] Profile versioning; series summaries.
 - [ ] **PRF-5** [J] Profile correction (Override) + share flag.

@@ -9,7 +9,7 @@ An independent review (fresh Opus 5.5 session, docs only) found the plan sound b
 
 ## Decision
 - **Shared code stays in-repo** (`src/.../common/`, never imports app code, enforced by a test) and is extracted into a package at INT-3, when another tool adopts it.
-- **v1 scope:** Jennifer's collection (main, Kobo, Nook, Cleaned, AI audio, Chirp folder) + Libib physical copies (no covers/filter/shelf yet). Deferred: family collection, Libib-only Audible, Open in Audible/Chirp.
+- **v1 scope:** Jennifer's collection (main, Kobo, Nook, Cleaned, AI audio, Chirp folder) + Libib physical copies (no covers/filter/shelf yet). Deferred: second collection, Libib-only Audible, Open in Audible/Chirp.
 - **Schema ready, features later:** `collection` column on Copy from day one; Works may have zero copies.
 - **Version = columns on Copy** (`version_kind`, `derived_from_copy_id`), not a table.
 - **Authority, light:** people and series get preferred names + alias lists (CSV-editable; pen names are aliases); series get one position, an optional parent, and entry-point overrides. External sources, multiple orders, contribution roles: deferred; external sources gated on SPK-3.
@@ -25,4 +25,4 @@ An independent review (fresh Opus 5.5 session, docs only) found the plan sound b
 
 ## Alternatives Considered
 - **Keep the full plan:** rejected — slower to a usable app and more code to maintain.
-- **Defer family/physical with no schema support:** rejected — would force migrations later.
+- **Defer the second collection/physical with no schema support:** rejected — would force migrations later.

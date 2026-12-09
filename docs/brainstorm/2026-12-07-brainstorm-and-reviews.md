@@ -54,7 +54,7 @@ book #1 of a series."
 | Libraries use authority sources | ISFDB (SF/F) → Open Library → Wikidata; terms check first (ADR-018) |
 | Free-form genre tags sprawl | Controlled vocabulary; audience juvenile/YA/adult (ADR-019) |
 | Readers' advisory already has a framework | Profiles organized by appeal factors (ADR-019) |
-| A second folder is a family member's collection | Collections; only the owner's feeds taste (ADR-020) |
+| A second folder of books came from another source | Collections as a copy label (ADR-020; later confirmed all Jennifer's books, Q7) |
 | Filing rules | Normalization: retailer clutter, articles, Unicode, apostrophes, dashes |
 
 ### Senior software engineer (re-run)
@@ -68,7 +68,7 @@ book #1 of a series."
 | Scope grew to 125 tickets | Recommend a narrower v1 for ticket 0.4 — see below |
 
 **Proposed v1 slice (decide in 0.4):** Jennifer's collection only — `! eBooks, JM Repo`,
-Kobo, Nook, Cleaned, and the Chirp folder. Defer the family collection, Libib-only physical and
+Kobo, Nook, Cleaned, and the Chirp folder. Defer the second collection, Libib-only physical and
 Audible copies, and AI-audio linking to v1.1. Keep Read it, taste setup, and bulk
 marking in v1 — without them recommendations are mostly already-read books.
 
@@ -80,7 +80,7 @@ marking in v1 — without them recommendations are mostly already-read books.
 | Read it signal meaning | Mildly positive alone; rating sets strength; never a rejection |
 | Cleaned and AI-audio folders hint at engagement | Use them as **setup prompts** ("Have you read these series?"), never as automatic "read" marks |
 | Series hierarchy | Recommend sub-series entry points, not book 23 of a universe |
-| Family collection | Excluded from taste; recommendable only if the collection is included |
+| Second collection | Proposed: excluded from taste. Superseded by Q7: all Jennifer's books, included in taste |
 | Replacement chains | Impression log records which card replaced which |
 
 ### UX (re-run)
@@ -92,7 +92,7 @@ marking in v1 — without them recommendations are mostly already-read books.
 | Bulk marking needs a home | Author page with "I've read everything by this author"; series shelf "Mark all read" |
 | Series orders | Order switcher on the series shelf |
 | Long first run | Every step skippable; "I'll mark as I go" relies on Read it |
-| Collections | Visible as a chip ("+ Family books") in search |
+| Collections | Visible as a chip ("+ second collection") in search |
 
 ### Security (light re-check)
 - Authority sources and bulk dumps: terms, rate limits, caching, imported as data (NFR16).

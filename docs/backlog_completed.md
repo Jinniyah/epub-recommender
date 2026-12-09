@@ -32,7 +32,8 @@ and epub-automation, then confirmed with her.
   asked (new work-type field); no multi-user; second user also on Windows (Windows-only non-goal).
 
 Result: 101 open (v1 51 + 3 gated). Remaining questions are all deferred with their
-features (Q7, Q17, Q21).
+features (Q17, Q21). Q7 answered at the end of the session: every folder is Jennifer's; the
+collection is just a source/account label shown on the book detail, and all of it feeds taste (ADR-020).
 
 ---
 
@@ -43,7 +44,7 @@ and simplify; no new features" brief) judged the design sound but v1 too large. 
 with Jennifer's decisions (ADR-023):
 
 - Shared code stays in-repo under `common/` (boundary test-enforced); extracted at INT-3.
-- v1 = Jennifer's collection + Libib physical copies; family collection, Libib-only Audible, and
+- v1 = Jennifer's collection + Libib physical copies; second collection, Libib-only Audible, and
   Open in Audible/Chirp deferred. Guiding rule: **schema ready now, features later**
   (collection column from day one; Works may have zero copies).
 - Version became columns on Copy; Impression + Feedback merged into EventLog; Job,

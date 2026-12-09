@@ -21,7 +21,7 @@
 | 017 | Series parents + entry-point overrides; start at lowest-numbered novel (#0.5 first, collections never); `#ZZ` never #01 | Amended by 023; Q11/Q14 2026-12-08 |
 | 018 | Name aliases now; external authority sources only if SPK-3 shows need | Amended by 023; gated on SPK-3 |
 | 019 | Controlled vocabularies; appeal-factor profile fields | Accepted |
-| 020 | Collection column from v1; family collection deferred to ING-8 | Amended by 023; pending Q7 |
+| 020 | Collection column (copy label) from v1; second collection (ING-8) shown by default and in taste, collection on detail | Amended by 023; Q7 2026-12-08 |
 | 021 | Cold start: config preferences, bulk marking, Read it | Amended by 023 |
 | 022 | Books read elsewhere inform taste; never recommended (TRK-9) | Accepted |
 | 023 | v1 simplification after independent design review | Accepted |

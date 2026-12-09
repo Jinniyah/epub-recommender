@@ -11,6 +11,8 @@
 #   audiobook     — purchased/downloaded audiobook files
 # Layout: file_per_book (default) or folder_per_book (audio chapters in one folder).
 # skip_dirs / skip_name_patterns: per-source exclusions (folder names; filename globs).
+# collection: the store account a folder's books come from (shown on the book detail;
+#   all collections are yours and all feed taste — ADR-020).
 
 [library]
 root = 'F:\! OneDrive Backup'
@@ -22,7 +24,7 @@ label      = "Main library"
 path       = '! eBooks, JM Repo'
 type       = "ebook"
 role       = "normal"
-collection = "Jennifer"
+collection = "Kindle"
 skip_dirs  = ['! To Convert to Audio']   # staging area (Q26)
 enabled    = true
 
@@ -31,7 +33,7 @@ label      = "Kobo"
 path       = '! eBooks Kobo, JM Repo'
 type       = "ebook"
 role       = "normal"
-collection = "Jennifer"
+collection = "Kobo"
 enabled    = true
 
 [[sources]]
@@ -39,7 +41,7 @@ label      = "Nook"
 path       = '! eBooks Nook, JM Repo'
 type       = "ebook"
 role       = "normal"
-collection = "Jennifer"
+collection = "Nook"
 enabled    = true
 
 [[sources]]
@@ -47,7 +49,7 @@ label      = "Cleaned"
 path       = '! eBooks, Cleaned'
 type       = "ebook"
 role       = "cleaned"
-collection = "Jennifer"
+collection = "Cleaned"
 skip_dirs  = ['Originals', 'Strict']     # pre-clean backups; extra-cleaned duplicates (one cleaned version only — ADR-016)
 skip_name_patterns = ['*_cln_ERROR*']    # failed cleans (Q25)
 enabled    = true
@@ -58,7 +60,7 @@ path       = '! aBooks AI'
 type       = "audiobook"
 role       = "audio_output"
 layout     = "folder_per_book"
-collection = "Jennifer"
+collection = "AI audio"
 enabled    = true
 
 [[sources]]
@@ -67,16 +69,16 @@ path       = '! aBooks Chirp, JM Repo'
 type       = "audiobook"
 role       = "audiobook"
 layout     = "folder_per_book"
-collection = "Jennifer"
+collection = "Chirp"
 enabled    = true
 
 [[sources]]
-label      = "Family"
+label      = "Second collection"
 path       = '! eBooks, Family Repo'
 type       = "ebook"
 role       = "normal"
-collection = "Family"
-enabled    = false   # after v1 (ING-8, Q7)
+collection = "Kindle 2"
+enabled    = false   # after v1 (ING-8); included in results by default once enabled (ADR-020)
 
 [libib]
 export_path = ''
