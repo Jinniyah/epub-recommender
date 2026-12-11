@@ -1,0 +1,25 @@
+# ADR-006: LLM Book Profiles with Controlled Vocabularies
+
+**Status:** Accepted, pending the profile spike · **Date:** 2026-12-08
+
+## Context
+Mood requests ("dry humor, not political") can't be answered from blurbs. An LLM can describe most books from title and author, but fine-grained 1–10 scores are inconsistent, free-form genre tags sprawl, and obscure titles get weaker answers. Readers' advisory — the library practice of recommending by feel — uses established **appeal factors** (Saricks): pacing, characterization, story line, tone, and style. Existing LLM client code lives in a sister tool.
+
+## Decision
+- **One profile per Work**, generated once and cached, as **structured JSON validated against a schema**; retry on malformed output.
+- Fields are organized by **appeal factor**, plus what matters to this reader: humor style, politics, reading weight, profanity, content warnings, setting, length, work type (novel / collection / anthology).
+- Scales are **0–3** (none / light / moderate / heavy), **anchored with books from the library** in the prompt.
+- **Genre, subgenre, and audience come from a controlled list** (trimmed from Library of Congress genre terms and BISAC). Anything else fails validation.
+- Each profile records **model, prompt version, date, and confidence**.
+- Cost preview, monthly budget cap, resumable runs.
+- The **LLM client is ported from epub-automation** (provider registry; OpenAI, Gemini, and a null provider), with schema validation, retry, and token usage added. Provider and model are config settings; the key lives in Windows Credential Manager. Prompts belong to the app, not the client. The LLM gets no tools, and its output is untrusted.
+
+## Consequences
+- One-time cost, then cheap searches; consistent, explainable scores.
+- The schema has a recognized basis, and the vocabulary needs light, deliberate maintenance.
+- With Gemini's free tier, Google can see the metadata sent; billing must never be enabled on that project.
+
+## Alternatives considered
+- **Embeddings only:** poor at negatives ("not political").
+- **Whole catalog in every prompt:** costly, slow, and inconsistent between queries.
+- **Free-form tags / full LCSH:** sprawl, or far too large for one library.

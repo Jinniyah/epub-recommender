@@ -3,7 +3,7 @@
 # Copy to config/config.local.toml (gitignored) and edit. Never put API keys here:
 # the key lives in Windows Credential Manager (set it from the CLI).
 #
-# Mirrors Jennifer's library layout under F:\! OneDrive Backup, with v1 defaults (ADR-023).
+# Mirrors Jennifer's library layout under F:\! OneDrive Backup, with v1 defaults (docs/design.md).
 # Roles decide which copy is preferred when a work has several:
 #   normal        — the main copy of a book
 #   cleaned       — a profanity-removed version of a book that exists elsewhere
@@ -12,7 +12,7 @@
 # Layout: file_per_book (default) or folder_per_book (audio chapters in one folder).
 # skip_dirs / skip_name_patterns: per-source exclusions (folder names; filename globs).
 # collection: the store account a folder's books come from (shown on the book detail;
-#   all collections are yours and all feed taste — ADR-020).
+#   all collections are yours and all feed taste — ADR-003).
 
 [library]
 root = 'F:\! OneDrive Backup'
@@ -25,7 +25,7 @@ path       = '! eBooks, JM Repo'
 type       = "ebook"
 role       = "normal"
 collection = "Kindle"
-skip_dirs  = ['! To Convert to Audio']   # staging area (Q26)
+skip_dirs  = ['! To Convert to Audio']   # staging area
 enabled    = true
 
 [[sources]]
@@ -50,8 +50,8 @@ path       = '! eBooks, Cleaned'
 type       = "ebook"
 role       = "cleaned"
 collection = "Cleaned"
-skip_dirs  = ['Originals', 'Strict']     # pre-clean backups; extra-cleaned duplicates (one cleaned version only — ADR-016)
-skip_name_patterns = ['*_cln_ERROR*']    # failed cleans (Q25)
+skip_dirs  = ['Originals', 'Strict']     # pre-clean backups; extra-cleaned duplicates (one cleaned version only — ADR-003)
+skip_name_patterns = ['*_cln_ERROR*']    # failed cleans
 enabled    = true
 
 [[sources]]
@@ -78,7 +78,7 @@ path       = '! eBooks, Family Repo'
 type       = "ebook"
 role       = "normal"
 collection = "Kindle 2"
-enabled    = false   # after v1 (ING-8); included in results by default once enabled (ADR-020)
+enabled    = false   # after v1 (ING-8); included in results by default once enabled (ADR-003)
 
 [libib]
 export_path = ''
@@ -106,7 +106,7 @@ likes     = ["dry, sarcastic humor", "fantasy", "science fiction"]
 turn_offs = ["heavy politics", "slapstick or silly humor"]
 loved_books = []   # e.g., "Author, First — Series #01 — Title" as it appears in your library
 
-# Client ported from epub-automation (ADR-025). Key in Windows Credential Manager.
+# Client ported from epub-automation (ADR-006). Key in Windows Credential Manager.
 # Gemini free tier: Google sees the text sent; never enable billing on that project.
 [llm]
 provider           = "openai"        # "openai" or "gemini"
@@ -114,6 +114,6 @@ model              = "gpt-4o-mini"   # e.g., a Gemini Flash model when provider 
 monthly_budget_usd = 10.0
 
 [app]
-port           = 0      # 0 = pick a free port at launch; always bound to 127.0.0.1 (Q10)
+port           = 0      # 0 = pick a free port at launch; always bound to 127.0.0.1
 backups_to_keep = 7
-prefer_cleaned = false  # default for cleaned copies; each search can override it (Q12)
+prefer_cleaned = false  # default for cleaned copies; each search can override it

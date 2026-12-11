@@ -1,0 +1,76 @@
+# Design
+
+What is being built and how it fits together. The reasoning behind each choice is in [`adr/`](adr/README.md). Detailed requirements (FR/NFR/user-story IDs) are tracked as [GitHub issues labeled `requirements`](https://github.com/Jinniyah/epub-recommender/issues?q=label%3Arequirements); work items are [issues by milestone](https://github.com/Jinniyah/epub-recommender/milestones).
+
+## Problem
+
+An avid reader owns ~5,600 book files (EPUBs, cleaned copies, AI-generated and purchased audiobooks) plus ~700 physical books tracked in Libib. Choosing the next read means remembering what's there. Existing tools recommend books you *don't* own, or only find "similar to this one." None take a mood request with negatives ("dry humor, not political, an easy read"), start a series at the right book, or span folders, a catalog app, and shelves.
+
+## Goals
+
+- From "I want something with dry humor" to a book in hand in under a minute.
+- Never recommend book #4 of an unstarted series, or a book already read.
+- Surface forgotten books, especially obscure bundle and indie titles.
+- Keep personal data local; send the cloud LLM only book metadata.
+- Easy-to-maintain code: simple beats clever.
+- Installable from GitHub by one other person, with their own instance.
+
+## Non-goals
+
+Recommending unowned books or shopping · social features · multi-user accounts · phone or remote access · macOS/Linux · being a reader app · local LLMs (possible later) · full library record formats (MARC, RDA).
+
+## v1 scope
+
+**Open → ask → good pick → Start reading / Read it → next pick.** v1 covers the main collection (ebook, cleaned, and audio folders) plus physical books from Libib, with taste from a config preferences block.
+
+An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, daily picks, series shelf, setup screens, and a second collection all come later.
+
+Risky assumptions are tested first by throwaway **spikes**: data quality and auto-match rate, authority-source coverage, the profile prompt, and graded golden queries. Their write-up decides the gated tickets.
+
+## Architecture
+
+```
+  Library folders ──┐
+  Libib export (CSV)┼─► ingest ─► catalog ─► enrich ─► recommend ─► web UI (127.0.0.1)
+  Audiobook output ─┘     │          │          │           │            │
+                          └──────────┴──── SQLite (local, WAL) ◄─────────┘
+                                                cloud LLM (profiles, query parse, rerank)
+```
+
+Each stage is a CLI command; the Flask UI calls the same functions (ADR-001).
+
+| Stage | Does | Key rules |
+|---|---|---|
+| **Ingest** | Scans configured sources; reads EPUB metadata, covers, audio folders; imports Libib rows. Creates **Copies**. | Read-only library; files are the truth; safe file reading (ADR-002, 008) |
+| **Catalog** | Groups copies into **Works**; resolves name and series aliases; sets version columns and series positions. | Stable IDs; matcher with confidence and stored review decisions (ADR-003, 004) |
+| **Enrich** | One LLM profile per Work: appeal factors, anchored 0–3 scales, controlled genres. | Schema-validated; cost preview and budget cap (ADR-006) |
+| **Recommend** | Filters → score (query + preferences) → LLM rerank → series entry point, variety. | Honest "why this" from the scores (ADR-007) |
+| **Track / UI** | Results with Start reading and Read it; reading events; Exit. | History as events; secure local server (ADR-005, 008) |
+
+Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LLM client) lives in `common/`, which never imports app code (ADR-010).
+
+## Data model (v1)
+
+| Entity | Purpose |
+|---|---|
+| **Work** | The story. Stable ID, matching key, work type (novel / collection / anthology). Profile and reading history attach here. May have zero copies. |
+| **Copy** | A thing you have: file, audio folder, physical book. Format, `version_kind`, `derived_from_copy_id`, collection, narrator, condition, status (present / missing / withdrawn). |
+| **Person**, **Series** | Preferred name + aliases. Series add an optional parent, positions, and entry-point overrides. |
+| **ReadingEvent** | Started / finished / didn't finish, with a partial or unknown date, rating, reason, and source. Status is derived. |
+| **Profile** | Per Work, with model, prompt version, date, and confidence. |
+| **EventLog** | Impressions and feedback from day one, for evaluation and a later taste model. |
+| **CostLog**, **MatchDecision** | LLM spend per call; manual merge/split decisions that survive re-scans. |
+
+Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual wins.
+
+## Quality attributes
+
+- **Security:** localhost-only server hardened against cross-site requests and DNS rebinding; untrusted files, HTML, and LLM output handled defensively; API key in Windows Credential Manager (ADR-008).
+- **Privacy:** reading history never leaves the PC. Nothing copyrighted or personal is committed; test data is synthetic.
+- **Performance:** search under 5 s, Read it swap under 1 s, at ≥ 6,000 copies / 5,000 works.
+- **Reliability:** startup backups with a tested restore; resumable jobs; a problems report instead of crashes.
+- **Testing:** 80% coverage gate, with tests named after the rule they protect. Recommendation quality is measured with graded golden queries, not unit coverage. See [`conventions.md`](conventions.md).
+
+## UX direction
+
+A quiet interface that lets covers carry the color; the series shelf is the one bold element. Cards lead with **Start reading**, then **Read it** (marks the pick as read and swaps in the next best); everything else sits in an overflow menu. The interpreted request appears as editable chips. Accessible by default: focus states, contrast, reduced motion, and screen-reader announcements on card swaps.

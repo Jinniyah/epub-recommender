@@ -1,6 +1,6 @@
 # epub-recommender
 
-[![Status: Planning](https://img.shields.io/badge/status-planning-lightgrey)](docs/backlog.md)
+[![Status: Planning](https://img.shields.io/badge/status-planning-lightgrey)](docs/roadmap.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -17,8 +17,9 @@ Runs locally on Windows as a Python app with a web page interface. Book
 profiles are generated once by a cloud LLM and cached; your reading history
 never leaves your PC.
 
-**Status:** planning. Requirements, backlog, and architecture decisions are
-in place and independently reviewed; no code yet. See [`docs/backlog.md`](docs/backlog.md).
+**Status:** planning. Design and architecture decisions are in place and have been
+independently reviewed; the build starts with spikes that test the riskiest assumptions.
+See the [roadmap](docs/roadmap.md).
 
 ---
 
@@ -42,7 +43,7 @@ or a library spread across folders, Libib, and shelves.
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager
 
 Later: daily picks, series shelf and recaps, reading-history screens, taste model, books read elsewhere.
-Full list: [`docs/requirements-design.md`](docs/requirements-design.md).
+Details: [design](docs/design.md).
 
 ## Architecture (planned)
 
@@ -58,19 +59,23 @@ Each stage runs from the command line; the web UI calls the same functions.
 Reusable code (naming parser, normalization, matcher, safe reader, LLM client) lives
 in `src/.../common/` and will be extracted into a package shared with sibling tools.
 
+## Design highlights
+
+- **Hybrid recommender:** deterministic filters and scoring, an LLM rerank of the top 20–40, and a "why this" line built from the real scores, not invented by the model ([ADR-007](docs/adr/ADR-007-hybrid-recommendation-pipeline.md)).
+- **LLM output treated as data:** one cached profile per book, schema-validated against controlled vocabularies and library appeal factors, on 0–3 scales anchored with real books ([ADR-006](docs/adr/ADR-006-llm-book-profiles.md)).
+- **Library-science data model:** Work → Copy with stable IDs, so renames never lose history; series entry points and name aliases ([ADR-003](docs/adr/ADR-003-work-and-copy-model.md), [ADR-004](docs/adr/ADR-004-series-and-name-authority.md)).
+- **Secure by design on localhost:** Host and Origin checks, a per-launch token header, CSP, and defensive file parsing ([ADR-008](docs/adr/ADR-008-local-server-security.md)).
+- **Measured before designed:** the real library was profiled first ([data profile](docs/data-profile.md)), and v1 was cut after an independent design review.
+
 ## Documentation
 
 | Document | What's in it |
 |---|---|
-| [Backlog](docs/backlog.md) | Open work in build order, sprint by sprint |
-| [Requirements & design](docs/requirements-design.md) | Goals, user stories, FR/NFR, data model |
-| [Conventions](docs/conventions.md) | Coding and testing rules by area |
-| [ADR index](docs/adr/README.md) | Architecture decisions, one line each |
-| [Data profile](docs/data-profile.md) | Measured facts about the real library and Libib export |
-| [Open questions](docs/open-questions.md) | Decisions still to make |
-| [Changelog](docs/backlog_completed.md) | Completed work and sprint log |
-| [Brainstorm record](docs/brainstorm/2026-12-07-brainstorm-and-reviews.md) | How requirements were gathered and reviewed |
-| [Evidence](docs/evidence/) | Portfolio evidence checklist |
+| [Design](docs/design.md) | Goals, v1 scope, architecture, data model, quality attributes |
+| [Architecture decisions](docs/adr/README.md) | 10 ADRs, one line each in the index |
+| [Conventions](docs/conventions.md) | Coding and testing rules |
+| [Data profile](docs/data-profile.md) | Measured facts about the real library |
+| [Roadmap](docs/roadmap.md) | Milestones; work items are [GitHub issues](https://github.com/Jinniyah/epub-recommender/issues) |
 
 ## Related projects
 
