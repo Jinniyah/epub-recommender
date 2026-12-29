@@ -47,6 +47,11 @@
 - Logs: never the API key, prompts, or book text by default. API key lives in `keyring`.
 - Pinned deps, pip-audit; no admin rights; no auto-update.
 
+## Errors and logs
+- A problem the reader can fix raises `AppError`: say what happened and what to do. It is shown as is, with no traceback.
+- Anything else is a bug: let it reach the entry point, which logs the traceback and shows a short message.
+- Log IDs, counts, and timings. Never put prompts, AI replies, or book text in a log or exception message.
+
 ## Database (ADR-009)
 - Migrations are numbered `.sql` files; `PRAGMA user_version` tracks the current one. Never edit an applied migration — add a new one.
 - Startup backup via the SQLite backup API; keep the last N.
