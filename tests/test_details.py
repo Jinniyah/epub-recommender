@@ -2,7 +2,7 @@ import io
 import time
 
 import pytest
-from builders import make_epub
+from builders import make_audio_folder, make_epub
 from PIL import Image
 
 from epub_recommender import details, scanner
@@ -10,6 +10,8 @@ from epub_recommender.config import Library, Source
 from epub_recommender.web import create_app
 
 SOURCE = Source(label="Main", path="Main", type="ebook", role="normal", collection="Kindle")
+AUDIO = Source(label="Audio", path="Audio", type="audiobook", role="audiobook", layout="folder_per_book",
+               collection="Chirp")
 
 
 def picture(color="red", size=(800, 1200)):
@@ -21,6 +23,7 @@ def picture(color="red", size=(800, 1200)):
 @pytest.fixture
 def root(tmp_path):
     (tmp_path / "Books" / "Main").mkdir(parents=True)
+    (tmp_path / "Books" / "Audio").mkdir()
     return tmp_path / "Books"
 
 
@@ -32,7 +35,7 @@ def covers(tmp_path):
 @pytest.fixture
 def read(con, root, covers):
     def run():
-        scanner.scan(con, Library(str(root)), (SOURCE,), now=time.time() + 3600)
+        scanner.scan(con, Library(str(root)), (SOURCE, AUDIO), now=time.time() + 3600)
         return details.read_all(con, root, covers)
     return run
 
@@ -85,12 +88,67 @@ def test_an_interrupted_run_keeps_what_it_finished(con, root, covers, read, monk
 
     def stop(done, total):
         raise KeyboardInterrupt
-    scanner.scan(con, Library(str(root)), (SOURCE,), now=time.time() + 3600)
+    scanner.scan(con, Library(str(root)), (SOURCE, AUDIO), now=time.time() + 3600)
     with pytest.raises(KeyboardInterrupt):
         details.read_all(con, root, covers, stop)
     assert [row[0] for row in con.execute("SELECT blurb FROM copy ORDER BY path")] == ["One", None]
     read()
     assert [row[0] for row in con.execute("SELECT blurb FROM copy ORDER BY path")] == ["One", "Two"]
+
+
+def audiobook(root, **values):
+    return make_audio_folder(root / "Audio" / "Doe, Ann — Harbor", **{"title": "Harbor", "author": "Ann Doe"} | values)
+
+
+def test_an_audiobook_has_chapters_length_and_cover(con, root, covers, read):
+    audiobook(root, chapters=5, frames=2297, cover=picture())
+    assert read() == []
+    row = con.execute("SELECT * FROM copy").fetchone()
+    assert (row["chapters"], row["minutes"], row["details_stamp"]) == (5, 5, row["file_stamp"])
+    assert (covers / f"{row['id']}.jpg").is_file()
+
+
+@pytest.mark.parametrize("tags,narrator", [
+    ({"TPE2": "Ann Doe", "TCOM": "Narrated by Bo Roe & Cy Poe"}, "Bo Roe & Cy Poe"),
+    ({"TPE2": "Read by: Bo Roe"}, "Bo Roe"),
+    ({"TPE2": "Bo Roe"}, "Bo Roe"),
+    ({"TPE2": "Doe, Ann", "TCOM": "Ann Doe"}, None),
+    ({}, None),
+])
+def test_the_narrator_is_never_the_author(con, root, read, tags, narrator):
+    audiobook(root, extra=tags)
+    read()
+    row = con.execute("SELECT * FROM copy").fetchone()
+    assert (row["narrator"], row["narrator_source"]) == (narrator, "file" if narrator else None)
+
+
+def test_a_corrected_narrator_is_kept(con, root, read):
+    audiobook(root, extra={"TPE2": "Bo Roe"})
+    read()
+    con.execute("UPDATE copy SET narrator = 'Mine', narrator_source = 'manual', details_stamp = NULL")
+    read()
+    assert con.execute("SELECT narrator FROM copy").fetchone()[0] == "Mine"
+
+
+@pytest.mark.parametrize("content", [b"<?xml version='1.0'?><Error/>", b"not audio" * 500])
+def test_one_damaged_chapter_is_reported_by_name(root, read, content):
+    folder = audiobook(root, chapters=9)
+    (folder / "09 - Chapter 9.mp3").write_bytes(content)
+    problems = read()
+    assert [problem.path for problem in problems] == [r"Audio\Doe, Ann — Harbor"]
+    assert problems_named(problems) == ["09 - Chapter 9.mp3"]
+
+
+def test_a_failed_download_is_found_in_any_chapter(root, read):
+    folder = audiobook(root, chapters=9)
+    (folder / "03 - Chapter 3.mp3").write_bytes(b"<?xml version='1.0'?><Error/>")
+    assert problems_named(read()) == ["03 - Chapter 3.mp3"]
+    (folder / "05 - Chapter 5.mp3").write_bytes(b"")
+    assert problems_named(read()) == ["03 - Chapter 3.mp3 (and 1 more)"]
+
+
+def problems_named(problems):
+    return [problem.message.split(" is damaged")[0] for problem in problems]
 
 
 def test_the_page_shows_a_placeholder_when_a_book_has_no_cover(covers):

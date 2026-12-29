@@ -38,6 +38,12 @@ Standard naming (epub-renamer): `Last, First — Series #NN — Title.epub`, or 
 - A story collection can sit at `#00` at the start of a series. Collections are never a series start (ADR-004).
 - Some universe novels have no series in the name; folder + prefix place them.
 
+### Audiobook files
+
+- Purchased audio: the author is the artist. About a quarter name the narrator, as album artist, composer or in the comment, often as "Narrated by …". No covers inside.
+- AI audio: no narrator; about half have a cover.
+- A chapter can be a failed download: a file of ~150 bytes with an XML error message.
+
 ### Across all sources
 
 - Inside the files: 99% of ebooks have a usable cover but only 22% have a description, so most blurbs come from Libib.
