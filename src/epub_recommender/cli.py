@@ -8,8 +8,9 @@ from collections.abc import Sequence
 from contextlib import closing
 from getpass import getpass
 from importlib.metadata import version
+from pathlib import Path
 
-from . import api_keys, config, db, logs, scanner, server
+from . import api_keys, config, db, logs, naming_check, scanner, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -42,12 +43,16 @@ def scan(args: argparse.Namespace) -> None:
     print("Looking through your library folders...")
     with closing(db.connect(db.DATABASE_PATH)) as con:
         result = scanner.scan(con, settings.library, settings.sources)
+        names = naming_check.check(con, Path(settings.library.root))
     print(f"{result.added} new, {result.changed} changed, {result.moved} moved, {result.missing} missing.")
     if result.unfinished:
         print(f"{result.unfinished} may still be copying. Scan again in a few minutes to add them.")
-    report = db.DATABASE_PATH.with_name("problems.csv")
-    scanner.write_problems(report, result.problems)
-    print(f"{len(result.problems)} problems. " + (f"They are listed in {report}" if result.problems else ""))
+    problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
+    for what, file, columns, rows in (("problems", "problems.csv", ("File", "Problem"), problems),
+                                      ("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, names)):
+        report = db.DATABASE_PATH.with_name(file)
+        scanner.write_report(report, columns, rows)
+        print(f"{len(rows)} {what}." + (f" They are listed in {report}" if rows else ""))
 
 
 def set_key(args: argparse.Namespace) -> None:

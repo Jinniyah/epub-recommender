@@ -243,11 +243,21 @@ def test_audio_that_isnt_one_book_per_folder_is_reported(root, scan, copies):
     assert copies() == {}
 
 
-def test_the_problems_report_is_replaced_by_each_scan(tmp_path):
+def test_a_series_inside_the_file_is_used_without_guessing_its_position(root, scan, copies):
+    make_epub(root / "Main" / "one.epub", title="One", author="Bo Roe", series="Lantern", number="2.5")
+    make_epub(root / "Main" / "two.epub", title="Two", author="Bo Roe", series="Lantern", number="second")
+    make_epub(root / "Main" / "three.epub", title="Three", author="Bo Roe", series="Lantern", number="nan")
+    scan()
+    places = {name: (row["series"], row["series_number"], row["series_source"]) for name, row in copies().items()}
+    assert places == {"one.epub": ("Lantern", 2.5, "file"), "two.epub": ("Lantern", None, "file"),
+                      "three.epub": ("Lantern", None, "file")}
+
+
+def test_a_report_is_replaced_by_each_scan(tmp_path):
     report = tmp_path / "problems.csv"
-    scanner.write_problems(report, [scanner.Problem("=a.epub", "Replace it.")])
-    assert read_csv(report) == [{"File": "=a.epub", "Problem": "Replace it."}]
-    scanner.write_problems(report, [])
+    scanner.write_report(report, ("File",), [{"File": "=a.epub"}])
+    assert read_csv(report) == [{"File": "=a.epub"}]
+    scanner.write_report(report, ("File",), [])
     assert read_csv(report) == []
 
 
@@ -256,4 +266,4 @@ def test_a_report_open_in_excel_gives_a_clear_message(tmp_path, monkeypatch):
         raise PermissionError
     monkeypatch.setattr(scanner, "write_csv", locked)
     with pytest.raises(AppError, match="open in another program"):
-        scanner.write_problems(tmp_path / "problems.csv", [])
+        scanner.write_report(tmp_path / "problems.csv", (), [])
