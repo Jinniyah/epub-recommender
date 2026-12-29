@@ -17,6 +17,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
+from . import copies
 from .common.book_files import BookFileError, read_book
 from .common.csv_files import write_csv
 from .common.filenames import parse
@@ -246,30 +247,17 @@ def _save(con: sqlite3.Connection, book: _Found, row: sqlite3.Row | None, detail
     if cleaned or (row and row["version_kind"] == "cleaned"):
         values |= {"version_kind": "cleaned" if cleaned else "original", "version_source": "folder" if cleaned else None}
     if row is None:
-        _write(con, "INSERT INTO copy ({names}) VALUES ({marks})", values | {"added_on": date.today().isoformat()})
+        copies.insert(con, values | {"added_on": date.today().isoformat()})
         result.added += 1
         return
     if row["status"] == "missing":
         values["status"] = "present"
-    for field_name, others in (("title", ()), ("author", ()), ("series", ("series_number", "series_last_number")),
-                               ("version", ("version_kind",))):
-        if row[f"{field_name}_source"] == "manual":
-            for name in (field_name, f"{field_name}_source", *others):
-                values.pop(name, None)
-    values = {name: value for name, value in values.items() if row[name] != value}
-    if not values:
+    if not copies.update(con, row, values):
         return
-    _write(con, "UPDATE copy SET ({names}) = ({marks}) WHERE id = ?", values, row["id"])
     if _key(row["path"]) != _key(book.path):
         result.moved += 1
     else:
         result.changed += 1
-
-
-def _write(con: sqlite3.Connection, sql: str, values: dict[str, Any], *more: int) -> None:
-    """The names come from the code above, never from a file."""
-    names, marks = ", ".join(values), ", ".join("?" * len(values))
-    con.execute(sql.format(names=names, marks=marks), (*values.values(), *more))
 
 
 def _is_link(entry: os.DirEntry[str]) -> bool:

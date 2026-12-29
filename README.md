@@ -81,7 +81,7 @@ py -3.11 -m venv .venv
 Copy `config/config.example.toml` to `config/config.local.toml` and edit it, then double-click `run.bat` to open the app
 in your browser. It can't suggest books yet.
 
-To load your books, or after adding some, run `run.bat scan`. It only reads your library, and lists anything it couldn't use in `data/problems.csv` and names that aren't standard in `data/naming_check.csv`.
+To load your books, or after adding some, run `run.bat scan`. It only reads your library and your Libib export (`export_path` in the settings), and lists anything it couldn't use in `data/problems.csv` and names that aren't standard in `data/naming_check.csv`.
 
 ## Documentation
 
