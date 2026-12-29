@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys, config, logs, server
+from . import api_keys, config, db, logs, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -28,7 +28,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def serve(args: argparse.Namespace) -> None:
-    server.serve(config.load().app.port, open_browser=not args.no_browser)
+    app = config.load().app
+    db.prepare(db.DATABASE_PATH, app.backups_to_keep)
+    server.serve(app.port, open_browser=not args.no_browser)
 
 
 def set_key(args: argparse.Namespace) -> None:
