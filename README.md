@@ -67,12 +67,25 @@ in `src/.../common/` and will be extracted into a package shared with sibling to
 - **Secure by design on localhost:** Host and Origin checks, a per-launch token header, CSP, and defensive file parsing ([ADR-008](docs/adr/ADR-008-local-server-security.md)).
 - **Measured before designed:** the real library was profiled first ([data profile](docs/data-profile.md)), and v1 was cut after an independent design review.
 
+## Development
+
+Windows, Python 3.11 or later. From the repo folder:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m ruff check .
+```
+
+`run.bat` starts the app. It only shows help until the first stages are built.
+
 ## Documentation
 
 | Document | What's in it |
 |---|---|
 | [Design](docs/design.md) | Goals, v1 scope, architecture, data model, quality attributes |
-| [Architecture decisions](docs/adr/README.md) | 10 ADRs, one line each in the index |
+| [Architecture decisions](docs/adr/README.md) | 11 ADRs, one line each in the index |
 | [Conventions](docs/conventions.md) | Coding and testing rules |
 | [Data profile](docs/data-profile.md) | Measured facts about the real library |
 | [Roadmap](docs/roadmap.md) | Milestones; work items are [GitHub issues](https://github.com/Jinniyah/epub-recommender/issues) |
