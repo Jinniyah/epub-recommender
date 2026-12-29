@@ -1,0 +1,54 @@
+"""People and series, and the other names they go by (ADR-004)."""
+from __future__ import annotations
+
+import sqlite3
+
+from .common.normalize import author_key, series_key
+from .errors import AppError
+
+
+def add_person(con: sqlite3.Connection, name: str) -> int:
+    """The person with this name or alias, added if new."""
+    if known := find_person(con, name):
+        return known
+    person = con.execute("INSERT INTO person (name) VALUES (?)", (name,)).lastrowid
+    add_person_alias(con, person, name)
+    return person
+
+
+def find_person(con: sqlite3.Connection, name: str) -> int | None:
+    row = con.execute("SELECT person_id FROM person_alias WHERE key = ?", (author_key(name),)).fetchone()
+    return row[0] if row else None
+
+
+def add_person_alias(con: sqlite3.Connection, person: int, name: str) -> None:
+    """Add a pen name or another spelling. A name that already belongs to someone else is refused."""
+    owner = find_person(con, name)
+    if owner is None:
+        con.execute("INSERT INTO person_alias (key, person_id, name) VALUES (?, ?, ?)", (author_key(name), person, name))
+    elif owner != person:
+        raise AppError(f"\"{name}\" is already a name of another author. Remove it there first.")
+
+
+def author_aliases(con: sqlite3.Connection) -> dict[str, str]:
+    """Each name's key with the key of the preferred name, as `matcher.identify` needs it."""
+    rows = con.execute("SELECT a.key, p.name FROM person_alias a JOIN person p ON p.id = a.person_id")
+    return {key: author_key(name) for key, name in rows}
+
+
+def add_series(con: sqlite3.Connection, name: str) -> int:
+    """Always a new series: the same name can belong to two authors, so look with `find_series` first."""
+    series = con.execute("INSERT INTO series (name) VALUES (?)", (name,)).lastrowid
+    add_series_alias(con, series, name)
+    return series
+
+
+def add_series_alias(con: sqlite3.Connection, series: int, name: str) -> None:
+    con.execute("INSERT OR IGNORE INTO series_alias (series_id, key, name) VALUES (?, ?, ?)",
+                (series, series_key(name), name))
+
+
+def find_series(con: sqlite3.Connection, name: str) -> list[int]:
+    """Every series that goes by this name."""
+    return [row[0] for row in con.execute("SELECT series_id FROM series_alias WHERE key = ? ORDER BY series_id",
+                                          (series_key(name),))]
