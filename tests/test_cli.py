@@ -2,6 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from builders import make_libib_csv
 
 from epub_recommender import config, db, details, scanner, server
 from epub_recommender.cli import main
@@ -39,6 +40,24 @@ def test_scan_says_what_it_found_and_writes_the_problems_beside_the_database(mon
     monkeypatch.setattr(scanner, "SETTLE_SECONDS", 9999)
     main(["scan"])
     assert "1 may still be copying" in capsys.readouterr().out
+
+
+def test_scan_imports_libib_and_a_bad_export_doesnt_undo_the_scan(monkeypatch, tmp_path, capsys):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    (tmp_path / "Books" / "Main").mkdir(parents=True)
+    export = make_libib_csv(tmp_path / "export.csv", [{"title": "Harbor", "tags": "paperback"}])
+    settings = replace(settings, library=config.Library(str(tmp_path / "Books")),
+                       sources=(replace(settings.sources[0], path="Main"),),
+                       libib=replace(settings.libib, export_path=str(export)))
+    monkeypatch.setattr(config, "load", lambda: settings)
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "data" / "library.db")
+    monkeypatch.setattr(details, "COVERS", tmp_path / "data" / "covers")
+    assert main(["scan"]) == 0
+    assert "Libib: 1 rows, 1 physical books and 0 withdrawn ones." in capsys.readouterr().out
+    export.unlink()
+    assert main(["scan"]) == 0
+    assert "can't be read" in capsys.readouterr().out
+    assert "export.csv" in (tmp_path / "data" / "problems.csv").read_text(encoding="utf-8")
 
 
 def test_unknown_command_is_an_error(capsys):
