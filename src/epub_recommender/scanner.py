@@ -173,6 +173,11 @@ def scan(con: sqlite3.Connection, library: Library, sources: tuple[Source, ...],
     return result
 
 
+def unreadable(path: str, error: Exception) -> Problem:
+    reason = str(error) if isinstance(error, BookFileError) else "The file can't be opened"
+    return Problem(path, f"{reason}. Replace it, or check that it opens.")
+
+
 def write_report(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]]) -> None:
     """Replace a report. It lists what is wrong now, so it's empty when all is well."""
     try:
@@ -211,8 +216,7 @@ def _details(root: Path, book: _Found, row: sqlite3.Row | None, problems: list[P
             title, author = info.title, next(iter(info.authors), None)
             series, number = info.series, _position(info.number)
         except (BookFileError, OSError) as error:
-            reason = str(error) if isinstance(error, BookFileError) else "The file can't be opened"
-            problems.append(Problem(book.path, f"{reason}. Replace it, or check that it opens."))
+            problems.append(unreadable(book.path, error))
     return {"title": title or book.name, "title_source": "file" if title else name_source,
             "author": author, "author_source": "file" if author else None,
             "series": series, "series_number": number if series else None, "series_last_number": None,
