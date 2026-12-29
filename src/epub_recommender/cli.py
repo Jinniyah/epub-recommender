@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys
+from . import api_keys, logs
 from .config import PROVIDERS
 from .errors import AppError
+
+log = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,8 +37,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
+        logs.start()
         args.run(args)
     except AppError as error:
         print(error, file=sys.stderr)
+        return 1
+    except Exception:
+        log.exception("Unexpected error")
+        print(f"Something went wrong inside the app. The details are in {logs.LOG_PATH}", file=sys.stderr)
         return 1
     return 0
