@@ -1,14 +1,14 @@
 # ADR-006: LLM Book Profiles with Controlled Vocabularies
 
-**Status:** Accepted, pending the profile spike · **Date:** 2026-12-08
+**Status:** Accepted · **Date:** 2026-12-11
 
 ## Context
 Mood requests ("dry humor, not political") can't be answered from blurbs. An LLM can describe most books from title and author, but fine-grained 1–10 scores are inconsistent, free-form genre tags sprawl, and obscure titles get weaker answers. Readers' advisory — the library practice of recommending by feel — uses established **appeal factors** (Saricks): pacing, characterization, story line, tone, and style. Existing LLM client code lives in a sister tool.
 
 ## Decision
-- **One profile per Work**, generated once and cached, as **structured JSON validated against a schema**; retry on malformed output.
+- **One profile per Work**, generated once and cached, as **structured JSON**: the provider's **strict Structured Outputs** mode, then validation against the full schema; retry once on failure. Plain JSON mode drifted off the controlled lists in 95% of spike profiles (ADR-011).
 - Fields are organized by **appeal factor**, plus what matters to this reader: humor style, politics, reading weight, profanity, content warnings, setting, length, work type (novel / collection / anthology).
-- Scales are **0–3** (none / light / moderate / heavy), **anchored with books from the library** in the prompt.
+- Scales are **0–3** (none / light / moderate / heavy), with **an example book at every level**, preferring well-known books from the library. The model writes a short justification before each score. End-point-only anchors let scores bunch in the middle.
 - **Genre, subgenre, and audience come from a controlled list** (trimmed from Library of Congress genre terms and BISAC). Anything else fails validation.
 - Each profile records **model, prompt version, date, and confidence**.
 - Cost preview, monthly budget cap, resumable runs.

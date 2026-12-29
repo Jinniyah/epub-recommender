@@ -52,3 +52,10 @@ exports/
 
 # ── Session staging (filesystem MCP has no delete) ───────────────────────────
 _session_*_removed/
+
+# ── Personal data and spike output (never commit) ──────────────────────────
+libib_data/
+spikes/out/
+
+# ── Reference drafts, checked ticket by ticket (kept local) ─────────────────
+drafts/

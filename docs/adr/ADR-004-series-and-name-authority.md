@@ -1,6 +1,6 @@
 # ADR-004: Series Entry Points and Light Name Authority
 
-**Status:** Accepted · **Date:** 2026-12-08
+**Status:** Accepted · **Date:** 2026-12-11
 
 ## Context
 "Start at book #1" fails for large universes with sub-series, eras, and prequels. Series and author names vary ("Le Guin" / "LeGuin" / "Guin, Ursula K Le"), pen names exist, and about 700 files have an unknown series position (`#ZZ`). Some short-story collections are numbered as series entries. External authority sources (ISFDB, Open Library, Wikidata) could help but cost maintenance.
@@ -9,12 +9,12 @@
 - **People and series** have a preferred name plus an **alias list**, seeded from the data and editable as CSV. Pen names are aliases. Fuzzy title matching happens only within one author.
 - **Series** have an optional **parent** (universe → sub-series), one position per Work, and hand-maintained **entry-point overrides** for the few hard universes.
 - **Start rule:** the override if one exists; otherwise the **lowest-numbered novel** (a #0.5 prequel comes first). Collections and anthologies are never a start. `#ZZ` is never #01; positions are filled from Libib and filenames, with the `source` recorded.
-- **External authority sources are gated** on a spike: built only if Libib and filenames can't fill positions and series structure.
+- **External authority is a thin suggestion lookup** (ADR-011): Wikidata and ISFDB, cached and rate-limited, fill missing positions as suggestions with `source` = authority, reviewed before use. Filenames and Libib fill only about a quarter of `#ZZ` positions; the lookup roughly doubles that. Sub-series names that disagree go to review, never auto-fill.
 - Multiple reading orders (publication vs. chronological) are deferred until overrides prove insufficient.
 
 ## Consequences
 - Correct starts for the hard series without a multi-order model.
-- Simple, inspectable name handling; external data only if it earns its keep.
+- Simple, inspectable name handling; external data used only for positions, never trusted blindly.
 - A misclassified collection could become a start; an override fixes it.
 
 ## Alternatives considered
