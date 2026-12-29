@@ -25,7 +25,7 @@ Recommending unowned books or shopping · social features · multi-user accounts
 
 An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, daily picks, series shelf, setup screens, and a second collection all come later.
 
-Risky assumptions were tested first by throwaway **spikes** (`spikes/`): data quality and auto-match rate, authority-source coverage, and the profile prompt. The result was go, with adjustments ([ADR-011](adr/ADR-011-spike-results.md)); graded golden queries are still to come.
+Risky assumptions were tested first by throwaway **spikes** (scripts not kept in this repo): data quality and auto-match rate, authority-source coverage, and the profile prompt. The result was go, with adjustments ([ADR-011](adr/ADR-011-spike-results.md)); graded golden queries are still to come.
 
 ## Architecture
 

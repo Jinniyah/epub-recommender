@@ -1,7 +1,7 @@
 # epub-recommender — example configuration
 #
 # Copy to config/config.local.toml (gitignored) and edit. Never put API keys here:
-# the key lives in Windows Credential Manager (set it from the CLI).
+# the key lives in Windows Credential Manager (run.bat set-key openai).
 #
 # Mirrors Jennifer's library layout under F:\! OneDrive Backup, with v1 defaults (docs/design.md).
 # Roles decide which copy is preferred when a work has several:
