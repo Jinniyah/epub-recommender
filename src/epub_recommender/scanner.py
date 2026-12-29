@@ -10,7 +10,7 @@ import sqlite3
 import stat
 import time
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from fnmatch import fnmatch
@@ -19,20 +19,14 @@ from typing import Any
 
 from . import copies
 from .common.book_files import BookFileError, read_book
-from .common.csv_files import write_csv
 from .common.filenames import parse
 from .config import Library, Source
 from .errors import AppError
+from .reports import Problem, unreadable
 
 EXTENSIONS = {"ebook": {".epub", ".azw", ".azw3", ".mobi"}, "audiobook": {".mp3", ".m4a", ".m4b"}}
 TEMPORARY = ("~", ".")  # how unfinished and hidden files start
 SETTLE_SECONDS = 300  # a file newer than this may still be being written
-
-
-@dataclass(frozen=True)
-class Problem:
-    path: str  # inside the library root
-    message: str
 
 
 @dataclass
@@ -43,6 +37,7 @@ class Result:
     missing: int = 0
     unfinished: int = 0  # too new to read yet; the next scan picks them up
     problems: list[Problem] = field(default_factory=list)
+    files: dict[str, list[Path]] = field(default_factory=dict)  # the files of each book found, by its copy's path
 
 
 @dataclass(frozen=True)
@@ -52,6 +47,7 @@ class _Found:
     name: str  # without the extension
     format: str
     stamp: str
+    files: list[Path]
 
 
 class _Walk:
@@ -87,7 +83,7 @@ class _Walk:
                     self.problems.append(Problem(path, "This audio file isn't in a book folder. Give it its own folder."))
                 else:
                     stem, extension = os.path.splitext(entry.name)
-                    self._add(source, path, stem, extension, [entry.stat()])
+                    self._add(source, path, stem, extension, [entry])
 
     def _book_folder(self, source: Source, folder: str, name: str) -> None:
         """One book: every audio file in the folder and the folders inside it, such as one per disc."""
@@ -97,7 +93,7 @@ class _Walk:
             self.unknown.append(folder)
         elif files:
             extension = Counter(os.path.splitext(file.name)[1] for file in files).most_common(1)[0][0]
-            self._add(source, folder, name, extension, [file.stat() for file in files])
+            self._add(source, folder, name, extension, files)
         else:
             self.problems.append(Problem(folder, "This book folder has no audio files in it."))
 
@@ -138,19 +134,22 @@ class _Walk:
             self.problems.append(Problem(path, "This is marked as corrupted. Replace it."))
         return marked
 
-    def _add(self, source: Source, path: str, name: str, extension: str, files: list[os.stat_result]) -> None:
+    def _add(self, source: Source, path: str, name: str, extension: str,
+             files: list[os.DirEntry[str]]) -> None:
+        stats = [file.stat() for file in files]
         # On Windows st_ctime is when the file was created here. A copied file keeps its old st_mtime.
         # File times can be slightly ahead of the clock, so a time just after `now` counts as new too.
-        if any(abs(self.now - max(file.st_mtime, file.st_ctime)) < SETTLE_SECONDS for file in files):
+        if any(abs(self.now - max(file.st_mtime, file.st_ctime)) < SETTLE_SECONDS for file in stats):
             self.unfinished += 1
             self.unknown.append(path)
             return
-        stamp = f"{len(files)}-{sum(file.st_size for file in files)}-{max(file.st_mtime_ns for file in files)}"
-        self.found.append(_Found(path, source, name, extension.lower().lstrip("."), stamp))
+        stamp = f"{len(files)}-{sum(file.st_size for file in stats)}-{max(file.st_mtime_ns for file in stats)}"
+        self.found.append(_Found(path, source, name, extension.lower().lstrip("."), stamp,
+                                 sorted(Path(file.path) for file in files)))
 
 
 def scan(con: sqlite3.Connection, library: Library, sources: tuple[Source, ...], now: float | None = None) -> Result:
-    """Bring the copies up to date with the enabled sources. Copies of other sources aren't touched."""
+    """Bring the copies up to date with the enabled sources. Copies of disabled sources aren't touched."""
     if not Path(library.root).is_dir():
         raise AppError(f"The library folder {library.root} can't be found. Connect the drive or correct the settings.")
     walk = _Walk(library, sources, time.time() if now is None else now)
@@ -161,11 +160,13 @@ def scan(con: sqlite3.Connection, library: Library, sources: tuple[Source, ...],
     rows = {_key(row["path"]): row for row in con.execute("SELECT * FROM copy WHERE path IS NOT NULL")}
     found = {_key(book.path): book for book in walk.found}
     scanned = [source.path for source in enabled]
+    configured = [source.path for source in sources]  # a copy outside these is from a folder renamed or removed since
     gone = {key: row for key, row in rows.items() if key not in found
-            and _inside(key, scanned) and not _inside(key, walk.unknown)}
+            and (_inside(key, scanned) or not _inside(key, configured)) and not _inside(key, walk.unknown)}
     matches = {key: rows.get(key) for key in found} | _moves(found, rows, gone)
 
-    result = Result(unfinished=walk.unfinished, problems=walk.problems)
+    result = Result(unfinished=walk.unfinished, problems=walk.problems,
+                    files={book.path: book.files for book in walk.found})
     details = {key: _details(walk.root, book, matches[key], result.problems) for key, book in found.items()}
     with con:
         for key, book in found.items():
@@ -177,20 +178,6 @@ def scan(con: sqlite3.Connection, library: Library, sources: tuple[Source, ...],
                 result.missing += 1
     result.problems.sort(key=lambda problem: problem.path.lower())
     return result
-
-
-def unreadable(path: str, error: Exception) -> Problem:
-    reason = str(error) if isinstance(error, BookFileError) else "The file can't be opened"
-    return Problem(path, f"{reason}. Replace it, or check that it opens.")
-
-
-def write_report(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]]) -> None:
-    """Replace a report. It lists what is wrong now, so it's empty when all is well."""
-    try:
-        write_csv(path, columns, rows)
-    except PermissionError:
-        raise AppError(f"The books were scanned, but {path} is open in another program. "
-                       "Close it and scan again to bring it up to date.") from None
 
 
 def _moves(found: dict[str, _Found], rows: dict[str, sqlite3.Row],

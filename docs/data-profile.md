@@ -4,6 +4,8 @@ Measured facts about the real library and Libib export, gathered before design (
 
 ## Libib export (3,463 items, 30 columns)
 
+Measured before design. The export has grown since (3,672 items on 2026-12-29).
+
 - **Physical** = any of the tags `paperback`, `hardback`, `hardcover`, `spiral bound`, `paperback - new` (there is no `physical` tag). 685 active.
 - **Condition tags:** `new`, `used`, and five `used - …` variants.
 - **Withdrawn:** `deleted` / `removed` (238). Kept as withdrawn and never recommended.
