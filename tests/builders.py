@@ -60,12 +60,16 @@ def make_epub(path: Path, *, title: str, author: str, series: str | None = None,
     return path
 
 
-def make_audio_folder(folder: Path, *, title: str, author: str, chapters: int = 2) -> Path:
-    """Write a book folder of short silent MP3 chapters, tagged the way epub-to-audio tags them."""
+def make_audio_folder(folder: Path, *, title: str, author: str, chapters: int = 2, frames: int = 10,
+                      extra: Mapping[str, str] | None = None, cover: bytes | None = None) -> Path:
+    """Write a book folder of short silent MP3 chapters, tagged the way epub-to-audio tags them.
+
+    `extra` adds ID3 text tags, `cover` is the bytes of a JPEG image, and 2,297 frames last a minute.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     for number in range(1, chapters + 1):
-        tags = {"TIT2": f"Chapter {number}", "TPE1": author, "TALB": title, "TRCK": str(number)}
-        (folder / f"{number:02d} - Chapter {number}.mp3").write_bytes(_id3(tags) + SILENT_MP3_FRAME * 10)
+        tags = {"TIT2": f"Chapter {number}", "TPE1": author, "TALB": title, "TRCK": str(number)} | dict(extra or {})
+        (folder / f"{number:02d} - Chapter {number}.mp3").write_bytes(_id3(tags, cover) + SILENT_MP3_FRAME * frames)
     return folder
 
 
@@ -80,11 +84,13 @@ def make_libib_csv(path: Path, rows: Iterable[Mapping[str, str]]) -> Path:
     return path
 
 
-def _id3(tags: Mapping[str, str]) -> bytes:
-    """An ID3v2.3 header with UTF-16 text frames."""
+def _id3(tags: Mapping[str, str], cover: bytes | None = None) -> bytes:
+    """An ID3v2.3 header with UTF-16 text frames and an optional front cover."""
+    bodies = {name: b"\x01" + text.encode("utf-16") for name, text in tags.items()}
+    if cover:
+        bodies["APIC"] = b"\x00image/jpeg\x00\x03\x00" + cover
     frames = b""
-    for name, text in tags.items():
-        body = b"\x01" + text.encode("utf-16")
+    for name, body in bodies.items():
         frames += name.encode("ascii") + len(body).to_bytes(4, "big") + b"\x00\x00" + body
     size = len(frames)
     return b"ID3\x03\x00\x00" + bytes((size >> shift) & 0x7F for shift in (21, 14, 7, 0)) + frames
