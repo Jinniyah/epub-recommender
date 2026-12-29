@@ -121,16 +121,21 @@ class _Walk:
 
     def _skip_folder(self, source: Source, path: str, name: str) -> bool:
         return (name.lower() in {folder.lower() for folder in source.skip_dirs} or name.startswith(TEMPORARY)
-                or _key(path) in self.exclude or _key(path) in self.other_sources)
+                or _key(path) in self.exclude or _key(path) in self.other_sources
+                or self._marked_corrupted(source, path, name))
 
     def _is_book_file(self, source: Source, path: str, name: str) -> bool:
         extension = os.path.splitext(name)[1].lower()
         if name.startswith(TEMPORARY) or extension in self.skip_extensions or extension not in EXTENSIONS[source.type]:
             return False
-        if any(fnmatch(name, pattern) for pattern in source.skip_name_patterns):
-            self.problems.append(Problem(path, "This file is marked as corrupted. Replace it."))
-            return False
-        return True
+        return not self._marked_corrupted(source, path, name)
+
+    def _marked_corrupted(self, source: Source, path: str, name: str) -> bool:
+        """A file or folder whose name matches skip_name_patterns. It stays in the report until it's replaced."""
+        marked = any(fnmatch(name, pattern) for pattern in source.skip_name_patterns)
+        if marked:
+            self.problems.append(Problem(path, "This is marked as corrupted. Replace it."))
+        return marked
 
     def _add(self, source: Source, path: str, name: str, extension: str, files: list[os.stat_result]) -> None:
         # On Windows st_ctime is when the file was created here. A copied file keeps its old st_mtime.
