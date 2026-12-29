@@ -1,8 +1,9 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from epub_recommender import config, db, server
+from epub_recommender import config, db, scanner, server
 from epub_recommender.cli import main
 
 
@@ -16,6 +17,24 @@ def test_running_without_a_command_prepares_the_database_and_opens_the_app(monke
     assert main(["serve", "--no-browser"]) == 0
     assert started == [(0, True), (0, False)]
     assert len(list((tmp_path / "backups").iterdir())) == 1  # the second start backed up what the first one made
+
+
+def test_scan_says_what_it_found_and_writes_the_problems_beside_the_database(monkeypatch, tmp_path, capsys):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    books = tmp_path / "Books"
+    (books / "Main").mkdir(parents=True)
+    (books / "Main" / "Doe, Ann — Harbor_bad.epub").write_bytes(b"x")
+    (books / "Main" / "Doe, Ann — Harbor.epub").write_bytes(b"x")
+    source = replace(settings.sources[0], path="Main", skip_name_patterns=("*_bad*",))
+    monkeypatch.setattr(config, "load", lambda: replace(settings, library=config.Library(str(books)), sources=(source,)))
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "data" / "library.db")
+    monkeypatch.setattr(scanner, "SETTLE_SECONDS", 0)
+    assert main(["scan"]) == 0
+    assert "1 new, 0 changed, 0 moved, 0 missing." in capsys.readouterr().out
+    assert "Harbor_bad" in (tmp_path / "data" / "problems.csv").read_text(encoding="utf-8")
+    monkeypatch.setattr(scanner, "SETTLE_SECONDS", 9999)
+    main(["scan"])
+    assert "1 may still be copying" in capsys.readouterr().out
 
 
 def test_unknown_command_is_an_error(capsys):

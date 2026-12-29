@@ -5,10 +5,11 @@ import argparse
 import logging
 import sys
 from collections.abc import Sequence
+from contextlib import closing
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys, config, db, logs, server
+from . import api_keys, config, db, logs, scanner, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(title="commands")
     start = commands.add_parser("serve", help="open the recommender in your browser (the default)")
     start.add_argument("--no-browser", action="store_true", help="only print the address")
+    books = commands.add_parser("scan", help="find new, changed and missing books in your library folders")
+    books.set_defaults(run=scan)
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
     key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
@@ -31,6 +34,20 @@ def serve(args: argparse.Namespace) -> None:
     app = config.load().app
     db.prepare(db.DATABASE_PATH, app.backups_to_keep)
     server.serve(app.port, open_browser=not args.no_browser)
+
+
+def scan(args: argparse.Namespace) -> None:
+    settings = config.load()
+    db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
+    print("Looking through your library folders...")
+    with closing(db.connect(db.DATABASE_PATH)) as con:
+        result = scanner.scan(con, settings.library, settings.sources)
+    print(f"{result.added} new, {result.changed} changed, {result.moved} moved, {result.missing} missing.")
+    if result.unfinished:
+        print(f"{result.unfinished} may still be copying. Scan again in a few minutes to add them.")
+    report = db.DATABASE_PATH.with_name("problems.csv")
+    scanner.write_problems(report, result.problems)
+    print(f"{len(result.problems)} problems. " + (f"They are listed in {report}" if result.problems else ""))
 
 
 def set_key(args: argparse.Namespace) -> None:
