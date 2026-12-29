@@ -17,9 +17,9 @@ from .common.authors import split_authors
 from .common.normalize import author_key
 from .errors import AppError
 
+FILE = "authors.csv"
 NAME, PREFERRED, BOOKS, EXAMPLE, SUGGESTION, ANSWER = COLUMNS = (
     "Name", "Preferred name", "Books", "Example", "May be the same as", "Same person? (yes or no)")
-ANSWERS = {"": None, "yes": True, "y": True, "no": False, "n": False}
 SIMILAR = 88
 
 
@@ -111,17 +111,15 @@ def _look_alikes(con: sqlite3.Connection, books: dict[str, _Titles]) -> dict[str
 
 def _apply(con: sqlite3.Connection, row: dict[str, str], key: str, preferred_before: str) -> None:
     name, preferred, suggestion = row[NAME], row[PREFERRED].strip(), row[SUGGESTION].strip()
-    answer = row[ANSWER].strip().lower()
-    if answer not in ANSWERS:
-        raise AppError(f"In the author list, the answer for \"{name}\" must be yes or no, not \"{row[ANSWER]}\".")
+    same = reports.yes_or_no(row[ANSWER], f"\"{name}\" in the author list")
     person = names.find_person(con, name)
-    if ANSWERS[answer] is False:
+    if same is False:
         other = suggestion or preferred_before
         if author_key(other) != key:
             con.execute("INSERT OR IGNORE INTO different_people VALUES (?, ?)", sorted((key, author_key(other))))
             if not suggestion and names.find_person(con, other) == person:
                 names.separate(con, name)
-    elif ANSWERS[answer] and suggestion:
+    elif same and suggestion:
         names.merge_people(con, person, names.add_person(con, suggestion))
     elif preferred and preferred != preferred_before:
         if "?" in preferred:

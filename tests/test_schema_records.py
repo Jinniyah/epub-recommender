@@ -60,6 +60,7 @@ def test_a_match_decision_has_one_answer_per_pair(con):
         add_row(con, "match_decision", **pair, same_book=0)
     with pytest.raises(sqlite3.IntegrityError):  # the same pair the other way round
         add_row(con, "match_decision", author_key="ana doe", one_title="quiet lakes", other_title="quiet lake", same_book=0)
+    add_row(con, "match_decision", author_key="ana doe", one_title="quiet lake", other_title="quiet lake", same_book=0)
 
 
 @pytest.mark.parametrize("change", [{"data": "not json"}, {"confidence": 1.5}, {"work_id": 99}])
