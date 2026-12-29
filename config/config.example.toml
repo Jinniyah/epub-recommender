@@ -10,7 +10,8 @@
 #   audio_output  — audiobooks produced by epub-to-audio
 #   audiobook     — purchased/downloaded audiobook files
 # Layout: file_per_book (default) or folder_per_book (audio chapters in one folder).
-# skip_dirs / skip_name_patterns: per-source exclusions (folder names; filename globs).
+# skip_dirs / skip_name_patterns: per-source exclusions (folder names; patterns for file and folder names).
+#   Whatever matches skip_name_patterns is listed in the problems report as corrupted.
 # collection: the store account a folder's books come from (shown on the book detail;
 #   all collections are yours and all feed taste — ADR-003).
 
@@ -70,6 +71,7 @@ type       = "audiobook"
 role       = "audiobook"
 layout     = "folder_per_book"
 collection = "Chirp"
+skip_name_patterns = ['*_corrupted']    # book folders with a broken file, until it's replaced
 enabled    = true
 
 [[sources]]

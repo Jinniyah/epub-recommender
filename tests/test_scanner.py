@@ -2,6 +2,7 @@ import _winapi
 import os
 import shutil
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -124,7 +125,23 @@ def test_failed_cleans_are_skipped_and_listed_for_replacing(root, scan, copies):
     result = scan(source(skip_name_patterns=("*_cln_ERROR*",)))
     assert copies() == {}
     assert result.problems == [scanner.Problem(r"Main\Doe, Ann — Harbor_cln_ERROR.epub",
-                                               "This file is marked as corrupted. Replace it.")]
+                                               "This is marked as corrupted. Replace it.")]
+
+
+def test_a_book_folder_marked_corrupted_is_left_out_until_the_mark_is_removed(root, scan, copies):
+    audio = replace(AUDIO, skip_name_patterns=("*_corrupted",))
+    folder = make_audio_folder(root / "Audio" / BOOK, title="t", author="a")
+    scan(audio)
+    before = copies()[BOOK]["id"]
+    marked = folder.rename(folder.with_name(f"{BOOK}_corrupted"))
+    result = scan(audio)
+    assert (result.added, result.missing, copies()[BOOK]["status"]) == (0, 1, "missing")
+    assert [problem.path for problem in result.problems] == [rf"Audio\{BOOK}_corrupted"]
+    make_audio_folder(marked, title="t", author="a", chapters=3)  # the broken chapters are replaced
+    marked.rename(folder)
+    result = scan(audio)
+    assert (result.added, result.problems) == (0, [])
+    assert (copies()[BOOK]["id"], copies()[BOOK]["status"]) == (before, "present")
 
 
 def test_links_are_not_followed(root, scan, copies, tmp_path):
