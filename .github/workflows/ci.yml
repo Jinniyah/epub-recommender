@@ -29,4 +29,6 @@ jobs:
       - name: Test (80% coverage gate)
         run: python -m pytest
       - name: Check dependencies for known vulnerabilities
-        run: python -m pip_audit --skip-editable
+        # CVE-2026-137940 (Pillow): no fixed version yet. It needs a TIFF image and ImageMath; images.py refuses
+        # TIFFs and the app never uses ImageMath. Remove this once Pillow releases a fix.
+        run: python -m pip_audit --skip-editable --ignore-vuln CVE-2026-137940
