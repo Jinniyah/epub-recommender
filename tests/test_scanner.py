@@ -9,9 +9,9 @@ import pytest
 from builders import make_audio_folder, make_epub
 
 from epub_recommender import scanner
-from epub_recommender.common.csv_files import read_csv
 from epub_recommender.config import Library, Source
 from epub_recommender.errors import AppError
+from epub_recommender.reports import Problem
 
 BOOK = "Doe, Ann — Lantern #02 — Quiet Harbor"
 
@@ -124,8 +124,8 @@ def test_failed_cleans_are_skipped_and_listed_for_replacing(root, scan, copies):
     add(root, "Doe, Ann — Harbor_cln_ERROR")
     result = scan(source(skip_name_patterns=("*_cln_ERROR*",)))
     assert copies() == {}
-    assert result.problems == [scanner.Problem(r"Main\Doe, Ann — Harbor_cln_ERROR.epub",
-                                               "This is marked as corrupted. Replace it.")]
+    assert result.problems == [Problem(r"Main\Doe, Ann — Harbor_cln_ERROR.epub",
+                                       "This is marked as corrupted. Replace it.")]
 
 
 def test_a_book_folder_marked_corrupted_is_left_out_until_the_mark_is_removed(root, scan, copies):
@@ -208,6 +208,23 @@ def test_books_are_never_called_missing_when_a_folder_cant_be_read(root, scan, c
     assert copies()[path.name]["status"] == "present"
 
 
+def test_a_source_folder_renamed_here_and_in_the_settings_keeps_its_copies(root, scan, copies):
+    path = add(root)
+    scan()
+    before = copies()[path.name]["id"]
+    (root / "Main").rename(root / "Renamed")
+    result = scan(source("Renamed"))
+    assert (result.added, result.moved, result.missing, len(copies())) == (0, 1, 0, 1)
+    assert (copies()[path.name]["id"], copies()[path.name]["path"]) == (before, rf"Renamed\{path.name}")
+
+
+def test_books_of_a_source_removed_from_the_settings_are_missing(root, scan, copies):
+    path = add(root)
+    scan()
+    assert scan(source("Other", enabled=False)).missing == 1
+    assert copies()[path.name]["status"] == "missing"
+
+
 def test_copies_of_a_disabled_source_are_left_alone(root, scan, copies):
     path = add(root)
     scan()
@@ -268,19 +285,3 @@ def test_a_series_inside_the_file_is_used_without_guessing_its_position(root, sc
     places = {name: (row["series"], row["series_number"], row["series_source"]) for name, row in copies().items()}
     assert places == {"one.epub": ("Lantern", 2.5, "file"), "two.epub": ("Lantern", None, "file"),
                       "three.epub": ("Lantern", None, "file")}
-
-
-def test_a_report_is_replaced_by_each_scan(tmp_path):
-    report = tmp_path / "problems.csv"
-    scanner.write_report(report, ("File",), [{"File": "=a.epub"}])
-    assert read_csv(report) == [{"File": "=a.epub"}]
-    scanner.write_report(report, ("File",), [])
-    assert read_csv(report) == []
-
-
-def test_a_report_open_in_excel_gives_a_clear_message(tmp_path, monkeypatch):
-    def locked(*args):
-        raise PermissionError
-    monkeypatch.setattr(scanner, "write_csv", locked)
-    with pytest.raises(AppError, match="open in another program"):
-        scanner.write_report(tmp_path / "problems.csv", (), [])

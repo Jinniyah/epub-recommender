@@ -3,15 +3,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sqlite3
 import sys
 from collections.abc import Sequence
 from contextlib import closing
 from getpass import getpass
 from importlib.metadata import version
-from pathlib import Path
 
-from . import api_keys, config, db, details, libib, logs, naming_check, scanner, server
+from . import api_keys, config, db, details, ingest, logs, naming_check, reports, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -43,36 +41,29 @@ def scan(args: argparse.Namespace) -> None:
     db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
     print("Looking through your library folders...")
     with closing(db.connect(db.DATABASE_PATH)) as con:
-        result = scanner.scan(con, settings.library, settings.sources)
-        names = naming_check.check(con, Path(settings.library.root))
-        unread = details.read_all(con, Path(settings.library.root), details.COVERS, progress=lambda done, total: print(
-            f"\rReading covers and blurbs: {done} of {total}", end="\n" if done == total else "", flush=True))
-        shelf = _import_libib(con, settings.libib, result.problems)
-    print(f"{result.added} new, {result.changed} changed, {result.moved} moved, {result.missing} missing.")
+        result = ingest.run(con, settings, details.COVERS, _show_progress)
+    books, shelf = result.books, result.libib
+    if result.libib_error:
+        print(result.libib_error)
+    print(f"{books.added} new, {books.changed} changed, {books.moved} moved, {books.missing} missing.")
     if shelf:
         print(f"Libib: {shelf.rows} rows, {shelf.present} physical books and {shelf.withdrawn} withdrawn ones"
               + (f", {shelf.missing} no longer listed." if shelf.missing else "."))
-    if result.unfinished:
-        print(f"{result.unfinished} may still be copying. Scan again in a few minutes to add them.")
-    problems = [{"File": problem.path, "Problem": problem.message} for problem in dict.fromkeys(result.problems + unread)]  # one bad file can be found twice
-    for what, file, columns, rows in (("problems", "problems.csv", ("File", "Problem"), problems),
-                                      ("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, names)):
-        report = db.DATABASE_PATH.with_name(file)
-        scanner.write_report(report, columns, rows)
-        print(f"{len(rows)} {what}." + (f" They are listed in {report}" if rows else ""))
+    if books.unfinished:
+        print(f"{books.unfinished} may still be copying. Scan again in a few minutes to add them.")
+    problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
+    _report("problems", "problems.csv", ("File", "Problem"), problems)
+    _report("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, result.names)
 
 
-def _import_libib(con: sqlite3.Connection, settings: config.Libib,
-                  problems: list[scanner.Problem]) -> libib.Result | None:
-    """A bad export is only a problem to report: it doesn't undo the scan."""
-    if not settings.export_path:
-        return None
-    try:
-        return libib.import_export(con, settings)
-    except AppError as error:
-        print(error)
-        problems.append(scanner.Problem(settings.export_path, str(error)))
-        return None
+def _show_progress(done: int, total: int) -> None:
+    print(f"\rReading covers and blurbs: {done} of {total}", end="\n" if done == total else "", flush=True)
+
+
+def _report(what: str, file: str, columns: Sequence[str], rows: list[dict[str, str]]) -> None:
+    path = db.DATABASE_PATH.with_name(file)
+    reports.write(path, columns, rows)
+    print(f"{len(rows)} {what}." + (f" They are listed in {path}" if rows else ""))
 
 
 def set_key(args: argparse.Namespace) -> None:

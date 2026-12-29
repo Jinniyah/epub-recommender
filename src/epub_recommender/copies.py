@@ -6,7 +6,7 @@ from typing import Any
 
 # Each source column covers its own field and these others.
 COVERED = {"title": (), "author": (), "series": ("series_number", "series_last_number"), "version": ("version_kind",),
-           "blurb": ()}
+           "blurb": (), "narrator": ()}
 
 
 def insert(con: sqlite3.Connection, values: dict[str, Any]) -> None:

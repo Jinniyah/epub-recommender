@@ -113,6 +113,13 @@ def test_a_file_that_isnt_an_export_changes_nothing(con, load, copies, tmp_path,
     assert copies()[0]["status"] == "present"
 
 
+def test_an_export_with_a_repeated_id_changes_nothing(load, copies):
+    load(book())
+    with pytest.raises(AppError, match="same book ID twice"):
+        load(book(id="7"), book(id="7", title="Second"))
+    assert [row["title"] for row in copies()] == ["Harbor"]
+
+
 def test_a_tag_that_isnt_supported_yet_is_refused_and_not_ignored(load):
     with pytest.raises(AppError, match="kindle"):
         load(book(), include_tags={"physical": True, "kindle": True})

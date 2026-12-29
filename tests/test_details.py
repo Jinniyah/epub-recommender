@@ -1,5 +1,6 @@
 import io
 import time
+from dataclasses import replace
 
 import pytest
 from builders import make_audio_folder, make_epub
@@ -34,9 +35,9 @@ def covers(tmp_path):
 
 @pytest.fixture
 def read(con, root, covers):
-    def run():
-        scanner.scan(con, Library(str(root)), (SOURCE, AUDIO), now=time.time() + 3600)
-        return details.read_all(con, root, covers)
+    def run(audio=AUDIO, **options):
+        files = scanner.scan(con, Library(str(root)), (SOURCE, audio), now=time.time() + 3600).files
+        return details.read_all(con, files, covers, **options)
     return run
 
 
@@ -88,9 +89,8 @@ def test_an_interrupted_run_keeps_what_it_finished(con, root, covers, read, monk
 
     def stop(done, total):
         raise KeyboardInterrupt
-    scanner.scan(con, Library(str(root)), (SOURCE, AUDIO), now=time.time() + 3600)
     with pytest.raises(KeyboardInterrupt):
-        details.read_all(con, root, covers, stop)
+        read(progress=stop)
     assert [row[0] for row in con.execute("SELECT blurb FROM copy ORDER BY path")] == ["One", None]
     read()
     assert [row[0] for row in con.execute("SELECT blurb FROM copy ORDER BY path")] == ["One", "Two"]
@@ -120,6 +120,25 @@ def test_the_narrator_is_never_the_author(con, root, read, tags, narrator):
     read()
     row = con.execute("SELECT * FROM copy").fetchone()
     assert (row["narrator"], row["narrator_source"]) == (narrator, "file" if narrator else None)
+
+
+def test_a_corrected_blurb_is_kept_when_the_file_changes(con, root, read):
+    book(root, description="Old")
+    read()
+    con.execute("UPDATE copy SET blurb = 'Mine', blurb_source = 'manual'")
+    book(root, description="New and longer")
+    assert read() == []
+    row = con.execute("SELECT * FROM copy").fetchone()
+    assert (row["blurb"], row["blurb_source"], row["details_stamp"]) == ("Mine", "manual", row["file_stamp"])
+
+
+def test_skipped_files_and_folders_arent_part_of_an_audiobook(con, root, read):
+    folder = audiobook(root, chapters=3)
+    make_audio_folder(folder / "Originals", title="t", author="a")
+    (folder / "04_corrupted.mp3").write_bytes(b"x")
+    audio = replace(AUDIO, skip_dirs=("Originals",), skip_name_patterns=("*_corrupted*",))
+    assert read(audio) == []
+    assert con.execute("SELECT chapters FROM copy").fetchone()[0] == 3
 
 
 def test_a_corrected_narrator_is_kept(con, root, read):

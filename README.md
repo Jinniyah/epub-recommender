@@ -1,6 +1,6 @@
 # epub-recommender
 
-[![Status: Planning](https://img.shields.io/badge/status-planning-lightgrey)](docs/roadmap.md)
+[![Status: In development](https://img.shields.io/badge/status-in%20development-blue)](docs/roadmap.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -17,9 +17,9 @@ Runs locally on Windows as a Python app with a web page interface. Book
 profiles are generated once by a cloud LLM and cached; your reading history
 never leaves your PC.
 
-**Status:** planning. Design and architecture decisions are in place and have been
-independently reviewed; the build starts with spikes that test the riskiest assumptions.
-See the [roadmap](docs/roadmap.md).
+**Status:** in development. It can scan the library (ebooks, audiobooks, covers, blurbs) and
+import physical books from Libib. Grouping copies into works comes next, then book profiles
+and recommendations. See the [roadmap](docs/roadmap.md).
 
 ---
 
@@ -45,7 +45,9 @@ or a library spread across folders, Libib, and shelves.
 Later: daily picks, series shelf and recaps, reading-history screens, taste model, books read elsewhere.
 Details: [design](docs/design.md).
 
-## Architecture (planned)
+## Architecture
+
+Ingest and the local web server are built. The other stages are planned.
 
 ```
   F:\ library folders ─┐

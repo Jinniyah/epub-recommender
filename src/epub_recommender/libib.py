@@ -80,6 +80,8 @@ def _read(path: Path) -> list[dict[str, str]]:
         raise AppError(f"The Libib export {path} can't be read. Check export_path in your settings.") from None
     if not rows or not rows[0].keys() >= NEEDED or not all(row["id"].strip() for row in rows):
         raise AppError(f"{path} isn't a complete Libib export. Export your library from Libib again as CSV.")
+    if len({row["id"].strip() for row in rows}) < len(rows):
+        raise AppError(f"{path} lists the same book ID twice. Export your library from Libib again as CSV.")
     return [{name: value.strip() for name, value in row.items()} for row in rows]
 
 
