@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A personal book recommender for the books you already own"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []  # each ticket adds the pinned packages it needs
+dependencies = ["keyring==25.7.0"]  # each ticket adds the pinned packages it needs
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.8"]
