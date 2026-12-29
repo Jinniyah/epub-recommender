@@ -10,7 +10,7 @@ import sqlite3
 import stat
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from fnmatch import fnmatch
@@ -173,13 +173,13 @@ def scan(con: sqlite3.Connection, library: Library, sources: tuple[Source, ...],
     return result
 
 
-def write_problems(path: Path, problems: list[Problem]) -> None:
-    """Replace the problems report. It lists what is wrong now, so it's empty when all is well."""
+def write_report(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]]) -> None:
+    """Replace a report. It lists what is wrong now, so it's empty when all is well."""
     try:
-        write_csv(path, ("File", "Problem"), ({"File": item.path, "Problem": item.message} for item in problems))
+        write_csv(path, columns, rows)
     except PermissionError:
         raise AppError(f"The books were scanned, but {path} is open in another program. "
-                       "Close it and scan again to see the problems.") from None
+                       "Close it and scan again to bring it up to date.") from None
 
 
 def _moves(found: dict[str, _Found], rows: dict[str, sqlite3.Row],
@@ -204,18 +204,29 @@ def _details(root: Path, book: _Found, row: sqlite3.Row | None, problems: list[P
                 "order_code": name.order_code, "order_number": name.order_number}
     if row and row["file_stamp"] == book.stamp and row["title_source"] == "file":
         return {}  # read before, and the file hasn't changed
-    title = author = None
+    title = author = series = number = None
     if name_source == "filename":
         try:
             info = read_book(root / book.path)
             title, author = info.title, next(iter(info.authors), None)
+            series, number = info.series, _position(info.number)
         except (BookFileError, OSError) as error:
             reason = str(error) if isinstance(error, BookFileError) else "The file can't be opened"
             problems.append(Problem(book.path, f"{reason}. Replace it, or check that it opens."))
     return {"title": title or book.name, "title_source": "file" if title else name_source,
             "author": author, "author_source": "file" if author else None,
-            "series": None, "series_number": None, "series_last_number": None, "series_source": None,
+            "series": series, "series_number": number if series else None, "series_last_number": None,
+            "series_source": "file" if series else None,
             "order_code": None, "order_number": None}
+
+
+def _position(text: str | None) -> float | None:
+    """A series number from inside a file, or None if it isn't a sensible one."""
+    try:
+        number = float(text or "")
+    except ValueError:
+        return None
+    return number if 0 <= number < 10_000 else None
 
 
 def _save(con: sqlite3.Connection, book: _Found, row: sqlite3.Row | None, details: dict[str, Any],
