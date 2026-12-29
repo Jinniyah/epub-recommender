@@ -134,7 +134,8 @@ class _Walk:
 
     def _add(self, source: Source, path: str, name: str, extension: str, files: list[os.stat_result]) -> None:
         # On Windows st_ctime is when the file was created here. A copied file keeps its old st_mtime.
-        if any(0 <= self.now - max(file.st_mtime, file.st_ctime) < SETTLE_SECONDS for file in files):
+        # File times can be slightly ahead of the clock, so a time just after `now` counts as new too.
+        if any(abs(self.now - max(file.st_mtime, file.st_ctime)) < SETTLE_SECONDS for file in files):
             self.unfinished += 1
             self.unknown.append(path)
             return

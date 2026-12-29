@@ -210,6 +210,11 @@ def test_a_file_that_may_still_be_copying_waits_for_the_next_scan(root, scan, co
     assert (result.unfinished, result.missing, copies()[path.name]["status"]) == (1, 0, "present")
 
 
+def test_a_file_stamped_just_ahead_of_the_clock_is_still_new(root, scan, copies):
+    path = add(root)
+    assert scan(now=path.stat().st_mtime - 0.01).unfinished == 1
+
+
 def test_a_manual_correction_is_never_overwritten(con, root, scan, copies):
     path = add(root)
     scan()
