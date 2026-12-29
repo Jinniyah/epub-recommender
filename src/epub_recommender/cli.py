@@ -41,7 +41,8 @@ def scan(args: argparse.Namespace) -> None:
     db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
     print("Looking through your library folders...")
     with closing(db.connect(db.DATABASE_PATH)) as con:
-        result = ingest.run(con, settings, details.COVERS, _show_progress)
+        authors = db.DATABASE_PATH.with_name("authors.csv")
+        result = ingest.run(con, settings, details.COVERS, authors, _show_progress)
     books, shelf = result.books, result.libib
     if result.libib_error:
         print(result.libib_error)
@@ -51,6 +52,8 @@ def scan(args: argparse.Namespace) -> None:
               + (f", {shelf.missing} no longer listed." if shelf.missing else "."))
     if books.unfinished:
         print(f"{books.unfinished} may still be copying. Scan again in a few minutes to add them.")
+    print(f"{result.look_alikes} author names look like another one."
+          + (f" Answer yes or no in {authors}, then scan again." if result.look_alikes else ""))
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
     _report("problems", "problems.csv", ("File", "Problem"), problems)
     _report("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, result.names)

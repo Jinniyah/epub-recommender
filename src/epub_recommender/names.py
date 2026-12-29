@@ -30,6 +30,28 @@ def add_person_alias(con: sqlite3.Connection, person: int, name: str) -> None:
         raise AppError(f"\"{name}\" is already a name of another author. Remove it there first.")
 
 
+def rename_person(con: sqlite3.Connection, person: int, name: str) -> None:
+    """Prefer another name. The old one stays an alias."""
+    add_person_alias(con, person, name)
+    con.execute("UPDATE person SET name = ? WHERE id = ?", (name, person))
+
+
+def merge_people(con: sqlite3.Connection, person: int, into: int) -> None:
+    """Two names turned out to be one person. `into` keeps its preferred name."""
+    if person == into:
+        return
+    con.execute("UPDATE person_alias SET person_id = ? WHERE person_id = ?", (into, person))
+    con.execute("UPDATE OR IGNORE work_author SET person_id = ? WHERE person_id = ?", (into, person))
+    con.execute("DELETE FROM work_author WHERE person_id = ?", (person,))  # works that already had both
+    con.execute("DELETE FROM person WHERE id = ?", (person,))
+
+
+def separate(con: sqlite3.Connection, name: str) -> int:
+    """Undo a wrong merge: the name becomes a person of its own again."""
+    con.execute("DELETE FROM person_alias WHERE key = ?", (author_key(name),))
+    return add_person(con, name)
+
+
 def author_aliases(con: sqlite3.Connection) -> dict[str, str]:
     """Each name's key with the key of the preferred name, as `matcher.identify` needs it."""
     rows = con.execute("SELECT a.key, p.name FROM person_alias a JOIN person p ON p.id = a.person_id")

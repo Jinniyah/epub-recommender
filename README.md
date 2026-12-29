@@ -85,6 +85,9 @@ in your browser. It can't suggest books yet.
 
 To load your books, or after adding some, run `run.bat scan`. It only reads your library and your Libib export (`export_path` in the settings), and lists anything it couldn't use in `data/problems.csv` and names that aren't standard in `data/naming_check.csv`.
 
+The scan also writes `data/authors.csv`, with every author and the names that look alike. Open it in Excel to answer yes or no, or to type a
+preferred name (for a pen name, the author's main name). Save and close it, then scan again.
+
 ## Documentation
 
 | Document | What's in it |

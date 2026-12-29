@@ -19,9 +19,9 @@ def write_csv(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, An
         writer.writerows({name: _escape(value) for name, value in row.items()} for row in rows)
 
 
-def read_csv(path: Path) -> list[dict[str, str]]:
+def read_csv(path: Path, encoding: str = "utf-8-sig") -> list[dict[str, str]]:
     """Read a CSV with a header row, undoing the escaping of `write_csv`. Missing cells are ''."""
-    with path.open(encoding="utf-8-sig", newline="") as file:
+    with path.open(encoding=encoding, newline="") as file:
         return [{name: _unescape(value) for name, value in row.items() if name is not None}
                 for row in csv.DictReader(file, restval="")]
 
