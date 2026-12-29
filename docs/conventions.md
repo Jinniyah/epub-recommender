@@ -20,7 +20,7 @@
 - Stable Work IDs; the author+series+number+title key is a matching attribute (ADR-003).
 - Names and series go through **alias lists** (pen names are aliases). Fuzzy title matching only within one author (ADR-004).
 - Series: optional parent + entry-point overrides; `#ZZ` = unknown position, never #01 (ADR-004).
-- Inferred fields carry a `source` value (filename, folder, Libib, LLM, manual). Manual wins.
+- Inferred fields carry a `source` value (filename, folder, file, Libib, authority, LLM, manual). Manual wins.
 - Genre, subgenre, audience come only from the controlled vocabulary (ADR-006).
 - Every Copy has a `collection` (where it came from); all collections are Jennifer's and all feed taste (ADR-003).
 - Reading history = dated events, partial or unknown dates allowed; status derived (ADR-005).

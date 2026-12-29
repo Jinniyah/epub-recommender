@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import sqlite3
 import zipfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -87,3 +88,17 @@ def _id3(tags: Mapping[str, str]) -> bytes:
         frames += name.encode("ascii") + len(body).to_bytes(4, "big") + b"\x00\x00" + body
     size = len(frames)
     return b"ID3\x03\x00\x00" + bytes((size >> shift) & 0x7F for shift in (21, 14, 7, 0)) + frames
+
+
+def add_row(con: sqlite3.Connection, table: str, **values: object) -> int:
+    """Insert one row and return its ID."""
+    marks = ", ".join("?" * len(values))
+    return con.execute(f"INSERT INTO {table} ({', '.join(values)}) VALUES ({marks})", tuple(values.values())).lastrowid
+
+
+def add_work(con: sqlite3.Connection, title: str = "Quiet", **values: object) -> int:
+    return add_row(con, "work", **{"title": title, "title_source": "filename", "title_key": title.lower()} | values)
+
+
+def add_copy(con: sqlite3.Connection, **values: object) -> int:
+    return add_row(con, "copy", **{"medium": "ebook", "collection": "Kindle"} | values)
