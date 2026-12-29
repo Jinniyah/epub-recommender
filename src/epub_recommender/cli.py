@@ -8,8 +8,7 @@ from collections.abc import Sequence
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys, logs
-from .config import PROVIDERS
+from . import api_keys, config, logs, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -18,11 +17,18 @@ log = logging.getLogger(__name__)
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="epub-recommender", description="Recommends books you already own.")
     parser.add_argument("--version", action="version", version=version("epub-recommender"))
+    parser.set_defaults(run=serve, no_browser=False)  # what run.bat does when it's double-clicked
     commands = parser.add_subparsers(title="commands")
+    start = commands.add_parser("serve", help="open the recommender in your browser (the default)")
+    start.add_argument("--no-browser", action="store_true", help="only print the address")
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
-    key.add_argument("provider", choices=PROVIDERS)
+    key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
     return parser
+
+
+def serve(args: argparse.Namespace) -> None:
+    server.serve(config.load().app.port, open_browser=not args.no_browser)
 
 
 def set_key(args: argparse.Namespace) -> None:
@@ -31,11 +37,7 @@ def set_key(args: argparse.Namespace) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if not hasattr(args, "run"):
-        parser.print_help()
-        return 0
+    args = build_parser().parse_args(argv)
     try:
         logs.start()
         args.run(args)

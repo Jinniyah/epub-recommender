@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="launch-token" content="{{ token }}">
+<title>{% block title %}What to read next{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='base.css') }}">
+<script src="{{ url_for('static', filename='base.js') }}" defer></script>
+</head>
+<body>
+<header>
+  <a href="/">What to read next</a>
+  <button type="button" id="exit">Exit</button>
+</header>
+<p id="status" role="status"></p>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>
