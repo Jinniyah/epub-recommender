@@ -1,0 +1,9 @@
+/* Just enough to read. The real design comes with UI-2. */
+* { box-sizing: border-box; }
+body { margin: 0; color: #22282b; background: #fff; font: 1rem/1.5 "Segoe UI", system-ui, sans-serif; }
+header { display: flex; justify-content: space-between; align-items: center; padding: .75rem 1.5rem; border-bottom: 1px solid #d5dbdd; }
+header a { color: inherit; font-weight: 600; }
+main, #status { max-width: 60rem; margin: 0 auto; padding: 1rem 1.5rem; }
+#status:empty { padding: 0; }
+button { font: inherit; padding: .35rem .8rem; }
+:focus-visible { outline: 3px solid #1d5c63; outline-offset: 2px; }

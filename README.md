@@ -78,7 +78,8 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m ruff check .
 ```
 
-`run.bat` starts the app. It only shows help until the first stages are built.
+Copy `config/config.example.toml` to `config/config.local.toml` and edit it, then double-click `run.bat` to open the app
+in your browser. It can't suggest books yet.
 
 ## Documentation
 
