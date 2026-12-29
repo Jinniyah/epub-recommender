@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from epub_recommender import logs
+from epub_recommender import db, logs
 
 
 @pytest.fixture(autouse=True)
@@ -19,3 +19,13 @@ def log_file(tmp_path, monkeypatch):
         root.removeHandler(handler)
         handler.close()
     root.setLevel(level)
+
+
+@pytest.fixture
+def con(tmp_path):
+    """An empty database with every migration applied."""
+    path = tmp_path / "library.db"
+    db.migrate(path)
+    connection = db.connect(path)
+    yield connection
+    connection.close()
