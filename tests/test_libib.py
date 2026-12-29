@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from builders import make_libib_csv
+from builders import add_copy, make_libib_csv
 
 from epub_recommender import libib
 from epub_recommender.config import Libib
@@ -91,6 +91,26 @@ def test_a_set_keeps_its_first_and_last_number(load, copies, notes):
 def test_the_author_is_the_full_name_and_co_authors_are_kept(load, copies, creators, last_name, author):
     load(book(creators=creators, first_name="Ann", last_name=last_name))
     assert copies()[0]["author"] == author
+
+
+@pytest.mark.parametrize("title,group,plain", [
+    ("Plumwick (Lantern)", "Lantern", "Plumwick"),
+    ("Plumwick (Lantern, Book 2)", "", "Plumwick"),
+    ("Plumwick (Known Series)", "", "Plumwick"),
+    ("Plumwick (Lantern) (Volume 1)", "Lantern", "Plumwick"),
+    ("Plumwick: A Lantern Novel", "", "Plumwick"),
+    ("Plumwick: Book Three of Lantern", "", "Plumwick"),
+    ("Plumwick: The Long Way Home (Book 4)", "", "Plumwick: The Long Way Home"),
+    ("Plumwick (Volume 2)", "", "Plumwick (Volume 2)"),
+    ("Plumwick (Three Ships)", "", "Plumwick (Three Ships)"),
+    ("Lantern (Lantern, Book 2)", "Lantern", "Lantern (Lantern, Book 2)"),
+    ("Plumwick: Books 1-3", "", "Plumwick: Books 1-3"),
+    ("Plumwick: Book 1-3", "", "Plumwick: Book 1-3"),
+])
+def test_only_a_series_name_is_taken_off_the_title(con, load, copies, title, group, plain):
+    add_copy(con, path="x.epub", series="The Known Series")
+    load(book(title=title, group=group))
+    assert copies()[1]["title"] == plain
 
 
 def test_description_is_sanitized(load, copies):
