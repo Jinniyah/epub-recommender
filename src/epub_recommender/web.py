@@ -4,12 +4,14 @@ from __future__ import annotations
 import hmac
 import logging
 from collections.abc import Callable
+from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_file
 from markupsafe import Markup
 from werkzeug.exceptions import HTTPException
 
 from .common.sanitize import safe_html
+from .details import COVERS, cover_path
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -26,7 +28,7 @@ HEADERS = {
 MESSAGES = {404: "There's no page here. Go back to the start page."}
 
 
-def create_app(port: int, token: str, on_exit: Callable[[], None]) -> Flask:
+def create_app(port: int, token: str, on_exit: Callable[[], None], covers: Path = COVERS) -> Flask:
     """`token` is new for each launch. Pages carry it, and every change must send it back in a header."""
     app = Flask(__name__)
     app.debug = False  # even if FLASK_DEBUG is set on this PC
@@ -74,6 +76,11 @@ def create_app(port: int, token: str, on_exit: Callable[[], None]) -> Flask:
     @app.get("/")
     def home():
         return render_template("home.html")
+
+    @app.get("/covers/<int:copy>")
+    def cover(copy: int):
+        file = cover_path(covers, copy)
+        return send_file(file) if file.is_file() else app.send_static_file("no-cover.svg")
 
     @app.get("/favicon.ico")
     def favicon():

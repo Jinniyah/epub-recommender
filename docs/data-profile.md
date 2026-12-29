@@ -40,6 +40,7 @@ Standard naming (epub-renamer): `Last, First — Series #NN — Title.epub`, or 
 
 ### Across all sources
 
+- Inside the files: 99% of ebooks have a usable cover but only 22% have a description, so most blurbs come from Libib.
 - `#ZZ` = in a series, position unknown. ~700 files.
 - Longest full path: 215 characters.
 - Name variants seen: "Le Guin, Ursula" / "LeGuin, Ursula" / "Guin, Ursula K Le"; "Heralds of Valdemar" / "The Heralds of Valdemar"; "Last Herald-Mage" / "Last Herald Mage"; placeholders like "Unknown, Unknown".
