@@ -9,7 +9,7 @@ from contextlib import closing
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys, config, db, details, ingest, logs, matches, naming_check, people, reports, server
+from . import api_keys, config, db, details, ingest, logs, matches, naming_check, people, reports, series, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -57,6 +57,8 @@ def scan(args: argparse.Namespace) -> None:
           + (f" Answer yes or no in {lists / people.FILE}, then scan again." if result.look_alikes else ""))
     print(f"{result.match_questions} titles may be the same book as another one."
           + (f" Answer yes or no in {lists / matches.FILE}, then scan again." if result.match_questions else ""))
+    print(f"{result.series_questions} series may be the same as, or part of, another one."
+          + (f" Answer in {lists / series.FILE}, then scan again." if result.series_questions else ""))
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
     _report("problems", "problems.csv", ("File", "Problem"), problems)
     _report("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, result.names)

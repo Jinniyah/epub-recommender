@@ -2,10 +2,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from builders import make_libib_csv
+from builders import add_copy, make_libib_csv
 
-from epub_recommender import config, db, details, scanner, server
+from epub_recommender import catalog, config, db, details, ingest, people, scanner, series, server
 from epub_recommender.cli import main
+from epub_recommender.common.csv_files import read_csv, write_csv
+from epub_recommender.errors import AppError
 
 
 def test_running_without_a_command_prepares_the_database_and_opens_the_app(monkeypatch, tmp_path):
@@ -37,6 +39,7 @@ def test_scan_says_what_it_found_and_writes_the_problems_beside_the_database(mon
     assert "0 names that aren't standard." in out
     assert "1 different books from 1 copies, 1 new." in out
     assert "0 titles may be the same book as another one." in out
+    assert "0 series may be the same as, or part of, another one." in out
     report = (tmp_path / "data" / "problems.csv").read_text(encoding="utf-8")
     assert report.count("Harbor_bad") == 1 and report.count("Harbor.epub") == 1  # damaged, listed once
     monkeypatch.setattr(scanner, "SETTLE_SECONDS", 9999)
@@ -60,6 +63,26 @@ def test_scan_imports_libib_and_a_bad_export_doesnt_undo_the_scan(monkeypatch, t
     assert main(["scan"]) == 0
     assert "can't be read" in capsys.readouterr().out
     assert "export.csv" in (tmp_path / "data" / "problems.csv").read_text(encoding="utf-8")
+
+
+def test_answers_are_read_once_even_if_the_scan_fails(con, monkeypatch, tmp_path):
+    add_copy(con, path="1.epub", title="One", title_source="filename", author="Doe, Ann", series="Lantern")
+    catalog.update_works(con)
+    series.place_works(con)
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    for module, column in ((people, people.PREFERRED), (series, series.PREFERRED)):
+        module.update_list(con, tmp_path / module.FILE)
+        [row] = read_csv(tmp_path / module.FILE)
+        write_csv(tmp_path / module.FILE, module.COLUMNS, [row | {column: "Changed, Name"}])
+
+    def fail(*args):
+        raise AppError("The library isn't there.")
+    monkeypatch.setattr(scanner, "scan", fail)
+    with pytest.raises(AppError, match="isn't there"):
+        ingest.run(con, settings, tmp_path / "covers", tmp_path, lambda done, total: None)
+    for module, column in ((people, people.PREFERRED), (series, series.PREFERRED)):
+        assert {row[column] for row in read_csv(tmp_path / module.FILE)} == {"Changed, Name"}
+    assert len(read_csv(tmp_path / people.FILE)) == 2  # both names, so the list was written again
 
 
 def test_unknown_command_is_an_error(capsys):
