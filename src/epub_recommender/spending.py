@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .common.llm import MOST_CALLS, Usage
+from .common.llm import MOST_CALLS, LLMError, Usage
 from .config import Llm
 from .errors import AppError
 
@@ -44,6 +44,20 @@ def this_month(con: sqlite3.Connection) -> float:
     """Dollars logged since the first of the month (UTC), whatever they were for."""
     return con.execute("SELECT coalesce(sum(cost_usd), 0) FROM cost_log"
                        " WHERE created_at >= strftime('%Y-%m-01', 'now')").fetchone()[0]
+
+
+def left(con: sqlite3.Connection, settings: Llm) -> float:
+    return settings.monthly_budget_usd - this_month(con)
+
+
+def limit_reached(settings: Llm) -> str:
+    return (f"Your monthly limit of ${settings.monthly_budget_usd:.2f} is reached."
+            " The limit is monthly_budget_usd in config.local.toml.")
+
+
+def owed(settings: Llm, error: LLMError, *sent: str) -> Usage:
+    """What to log for a failed question. If nobody said what it cost, that's the most it can be."""
+    return model_for(settings).most(*sent) if error.may_be_billed else error.usage
 
 
 def record(con: sqlite3.Connection, purpose: str, settings: Llm, usage: Usage) -> None:

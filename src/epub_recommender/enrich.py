@@ -81,7 +81,7 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
     model, failed, done = spending.model_for(settings), 0, 0
     with ThreadPoolExecutor(AT_ONCE) as pool:
         while done < len(books):
-            left = settings.monthly_budget_usd - spending.this_month(con)
+            left = spending.left(con, settings)
             batch = []
             for book in books[done:done + AT_ONCE]:
                 left -= model.cost(model.most(*_sent(book)))
@@ -89,8 +89,7 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
                     break
                 batch.append(book)
             if not batch:
-                raise AppError(f"Your monthly limit of ${settings.monthly_budget_usd:.2f} is reached. {SAVED} "
-                               "The limit is monthly_budget_usd in config.local.toml.")
+                raise AppError(f"{spending.limit_reached(settings)} {SAVED}")
             errors = _ask_all(con, pool, batch, ask, settings)
             if len(errors) == len(batch):
                 raise AppError(f"{errors[0]} {SAVED}")
@@ -124,11 +123,8 @@ def _save(con: sqlite3.Connection, book: Book, answer: Future[Answer], settings:
         found = answer.result()
     except LLMError as error:
         log.warning("No profile for work %d: %s", book.work_id, error)
-        usage = error.usage
-        if error.may_be_billed:  # nobody said what it cost, so count the most it can be
-            usage = spending.model_for(settings).most(*_sent(book))
         with con:
-            spending.record(con, "profile", settings, usage)
+            spending.record(con, "profile", settings, spending.owed(settings, error, *_sent(book)))
         return error
     profile = profiles.tidy(found.data)
     with con:  # together, so a profile is never saved without its cost

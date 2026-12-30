@@ -11,7 +11,7 @@ This is a single-user, content-based, query-driven recommender over about 4,000 
 3. **LLM rerank** of the top 20–40.
 4. **Post-processing:** series entry point or next unread (ADR-004), one card per Work, simple variety (one per series, one or two per author).
 
-The "why this" line is built from the actual scoring signals. The query parser's output is checked against an allowlist. Target: under 5 seconds.
+The "why this" line is built from the actual scoring signals. The query parser's output is checked against an allowlist: the lists that the profiles use. It is sent the request only, never the standing tastes, and a request seen before isn't asked again. What the reader doesn't want wins over what they want. Target: under 5 seconds.
 
 **Feedback is soft:** each signal has a defined strength, and penalties fade over time. Later, a labeled wildcard and a hidden-gem boost counter the bubble and popularity bias.
 
