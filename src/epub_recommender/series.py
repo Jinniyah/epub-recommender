@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
-from . import libib, lookup, names, reports
+from . import libib, names, reports, series_numbers
 from .catalog import SOURCES
 from .common.normalize import series_key, title_key
 from .errors import AppError
@@ -42,7 +42,7 @@ def place_works(con: sqlite3.Connection) -> None:
     with con:
         _join_same_names(con)
         mentions = _mentions(con)
-        accepted = lookup.accepted_numbers(con)
+        accepted = series_numbers.accepted_numbers(con)
         parents = dict(con.execute("SELECT id, parent_id FROM series").fetchall())
         works = con.execute("SELECT * FROM work ORDER BY id").fetchall()
         orders = {row["work_id"]: (row["order_code"], row["order_number"]) for row in con.execute(

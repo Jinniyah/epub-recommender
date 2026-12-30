@@ -15,6 +15,7 @@ from .common.llm import Answer, LLMError, Usage
 from .common.sanitize import plain_text
 from .config import Llm
 from .errors import AppError
+from .names import AUTHORS
 
 log = logging.getLogger(__name__)
 
@@ -34,10 +35,9 @@ class Book:
 
 def pending(con: sqlite3.Connection) -> list[Book]:
     """Owned books without a profile from the current question. Mixed, so the first few are a fair sample."""
-    rows = con.execute("""
+    rows = con.execute(f"""
         SELECT w.id, w.title, w.series_number, s.name AS series,
-               (SELECT group_concat(name, '; ') FROM (SELECT p.name FROM work_author a JOIN person p ON p.id = a.person_id
-                                                      WHERE a.work_id = w.id ORDER BY a.position)) AS author,
+               {AUTHORS} AS author,
                coalesce((SELECT blurb FROM copy WHERE work_id = w.id AND blurb <> '' ORDER BY id LIMIT 1),
                         (SELECT data->>'description' FROM libib_row WHERE work_id = w.id
                          AND data->>'description' <> '' ORDER BY libib_id LIMIT 1)) AS description,

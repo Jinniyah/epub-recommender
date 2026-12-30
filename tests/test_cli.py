@@ -6,7 +6,19 @@ from pathlib import Path
 import pytest
 from builders import add_copy, add_work, make_libib_csv
 
-from epub_recommender import api_keys, catalog, config, db, details, ingest, lookup, people, scanner, series, server
+from epub_recommender import (
+    api_keys,
+    catalog,
+    config,
+    db,
+    details,
+    ingest,
+    people,
+    scanner,
+    series,
+    series_numbers,
+    server,
+)
 from epub_recommender.cli import main
 from epub_recommender.common import llm
 from epub_recommender.common.authorities import Place
@@ -89,7 +101,7 @@ def test_answers_are_read_once_even_if_the_scan_fails(con, monkeypatch, tmp_path
     assert len(read_csv(tmp_path / people.FILE)) == 2  # both names, so the list was written again
 
 
-def test_lookup_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
+def test_numbers_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
     settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
     monkeypatch.setattr(config, "load", lambda: settings)
     monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
@@ -99,10 +111,10 @@ def test_lookup_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
         catalog.update_works(con)
         series.place_works(con)
     sent = []
-    monkeypatch.setattr(lookup, "ask_services", lambda: {"ISFDB": lambda *asked: sent.append(asked) or Place("Lantern", 3)})
-    assert main(["lookup"]) == 0
+    monkeypatch.setattr(series_numbers, "ask_services", lambda: {"ISFDB": lambda *asked: sent.append(asked) or Place("Lantern", 3)})
+    assert main(["numbers"]) == 0
     assert sent == [] and "ISFDB: 1 titles, by authors with 1 last names.\nNothing was sent." in capsys.readouterr().out
-    assert main(["lookup", "--send"]) == 0
+    assert main(["numbers", "--send"]) == 0
     assert sent == [("One", "Doe")] and "1 books have a suggested number. Answer yes or no" in capsys.readouterr().out
 
 

@@ -1,122 +1,220 @@
-"""Fills unknown series numbers with suggestions from outside sources, which a person accepts or refuses (ADR-011)."""
+"""Finds a book, an author or a series and gathers everything the app knows about it. Reads only, asks no AI (LKP-1)."""
 from __future__ import annotations
 
-import logging
+import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from pathlib import Path
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
+from typing import Any, NamedTuple
 
-from . import reports
-from .common.authorities import SERVICES, Place, Web
-from .errors import AppError
+from . import history, profiles
+from .common.normalize import author_key, series_key, title_key
+from .names import AUTHORS
 
-log = logging.getLogger(__name__)
-
-FILE = "numbers.csv"
-BOOK, TITLE, AUTHOR, SERIES, NUMBER, SAID_BY, ANSWER = COLUMNS = (
-    "Book ID", "Title", "Author", "Series", "Suggested number", "Said by", "Right? (yes or no)")
-FAILURES_IN_A_ROW = 3
-
-Ask = Callable[[str, str], Place]
+Facts = dict[str, Any]
+STATUS = {"unread": "not read", "reading": "reading", "read": "read", "didnt_finish": "didn't finish"}
+EVENT = {"started": "started", "finished": "finished", "didnt_finish": "stopped"}
+UNKNOWN = "#ZZ"  # in the series, place unknown
 
 
 @dataclass(frozen=True)
-class Question:
-    """What would be sent: a title and a last name."""
-    work_id: int
-    title: str
-    last_name: str
+class Hit:
+    id: int
+    name: str
 
 
-def pending(con: sqlite3.Connection, service: str) -> list[Question]:
-    """Owned books in a series at an unknown number, that this service hasn't been asked about. No omnibuses."""
-    rows = con.execute("""
-        SELECT w.id, w.title, p.name FROM work w
-        JOIN work_author a ON a.work_id = w.id AND a.position = 1 JOIN person p ON p.id = a.person_id
-        WHERE w.series_id IS NOT NULL AND w.series_number IS NULL
-          AND EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present')
-          AND NOT EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND series_last_number IS NOT NULL)
-          AND NOT EXISTS (SELECT 1 FROM number_suggestion WHERE work_id = w.id AND service = ?)
-        ORDER BY w.id""", (service,))
-    return [Question(work, title, author.split(",")[0].strip()) for work, title, author in rows]
+# ---- Finding
+
+def find_books(con: sqlite3.Connection, text: str) -> list[Hit]:
+    """By title, also one that only a copy has, such as a subtitle."""
+    keys = defaultdict(set)
+    for work, title in con.execute("SELECT id, title FROM work UNION SELECT work_id, title FROM copy"
+                                   " WHERE work_id IS NOT NULL AND title IS NOT NULL"):
+        keys[work].add(title_key(title))
+    names = {row["id"]: row["title"] + (f", by {row['authors']}" if row["authors"] else "")
+             for row in con.execute(f"SELECT w.id, w.title, {AUTHORS} AS authors FROM work w")}
+    return _matching(title_key(text), keys, names)
 
 
-def ask_services() -> dict[str, Ask]:
-    """The real services, each at its own pace."""
-    def ask(service: str) -> Ask:
-        web = Web()
-        return lambda title, last_name: SERVICES[service](title, last_name, web.get)
-    return {service: ask(service) for service in SERVICES}
+def find_authors(con: sqlite3.Connection, text: str) -> list[Hit]:
+    """By any of their names, pen names included."""
+    keys = defaultdict(set)
+    for person, key in con.execute("SELECT person_id, key FROM person_alias"):
+        keys[person].add(key)
+    return _matching(author_key(text), keys, dict(con.execute("SELECT id, name FROM person").fetchall()))
 
 
-def run(con: sqlite3.Connection, services: Mapping[str, Ask], progress: Callable[[str, int, int], None]) -> None:
-    """Ask every service about its pending books. Each answer is saved at once, so stopping loses nothing."""
-    for service, ask in services.items():
-        questions, failures = pending(con, service), 0
-        for done, question in enumerate(questions, start=1):
-            try:
-                place = ask(question.title, question.last_name)
-            except (OSError, ValueError, LookupError, TypeError) as error:  # no connection, or not the expected answer
-                log.warning("%s gave no usable answer: %s", service, type(error).__name__)
-                failures += 1
-                if failures == FAILURES_IN_A_ROW:
-                    raise AppError(f"{service} isn't answering. Everything found so far is saved: try again later.") from None
-                continue
-            failures = 0
-            with con:
-                con.execute("INSERT INTO number_suggestion (work_id, service, series_name, number) VALUES (?, ?, ?, ?)",
-                            (question.work_id, service, place.series, place.number))
-            progress(service, done, len(questions))
+def find_series(con: sqlite3.Connection, text: str) -> list[Hit]:
+    keys = defaultdict(set)
+    for series, key in con.execute("SELECT series_id, key FROM series_alias"):
+        keys[series].add(key)
+    names = {number: name + (f", by {people}" if people else "") for number, name, people in con.execute("""
+        SELECT s.id, s.name, (SELECT group_concat(p.name, '; ') FROM series_person sp JOIN person p ON p.id = sp.person_id
+                              WHERE sp.series_id = s.id) FROM series s""")}
+    return _matching(series_key(text), keys, names)
 
 
-def apply_edits(con: sqlite3.Connection, path: Path) -> None:
-    """Save the answers. A cleared one is forgotten. With an unclear one, nothing is saved."""
-    if not path.exists():
-        return
-    rows = [(row, reports.yes_or_no(row[ANSWER], f"\"{row[TITLE]}\" in the number list"))
-            for row in reports.read_edited(path, COLUMNS)]
-    accepted = defaultdict(set)
-    for row, right in rows:
-        if right:
-            accepted[row[BOOK]].add(row[NUMBER])
-            if len(accepted[row[BOOK]]) > 1:
-                raise AppError(f"In the number list, \"{row[TITLE]}\" has a yes for two numbers.")
-    with con:
-        for row, right in rows:
-            try:
-                con.execute("UPDATE number_suggestion SET accepted = ? WHERE work_id = ? AND number = ?",
-                            (right, int(row[BOOK]), float(row[NUMBER])))
-            except ValueError:
-                raise AppError(f"In the number list, the book ID or number of \"{row[TITLE]}\" was changed. "
-                               "Undo that, or delete the file and scan to get a new one.") from None
+def _matching(wanted: str, keys: Mapping[int, Iterable[str]], names: Mapping[int, str]) -> list[Hit]:
+    """Everything with all the wanted words in one of its names. A name that is exactly that comes first."""
+    words = set(wanted.split())
+    if not words:
+        return []
+    hits = [number for number, known in keys.items() if any(words <= set(key.split()) for key in known)]
+    return [Hit(number, names[number])
+            for number in sorted(hits, key=lambda number: (wanted not in keys[number], names[number].casefold(), number))]
 
 
-def update_list(con: sqlite3.Connection, path: Path) -> int:
-    """Write the suggestions, open ones first. Returns how many books are waiting for an answer.
+# ---- Gathering
 
-    A book that got its number from a file name or Libib isn't listed.
-    """
-    suggestions: dict[tuple[int, float], list[sqlite3.Row]] = defaultdict(list)
-    for row in con.execute("""
-            SELECT n.*, w.title, s.name AS series, (SELECT p.name FROM work_author a JOIN person p ON p.id = a.person_id
-                                                    WHERE a.work_id = w.id ORDER BY a.position) AS author
-            FROM number_suggestion n JOIN work w ON w.id = n.work_id JOIN series s ON s.id = w.series_id
-            WHERE n.number IS NOT NULL AND (w.series_number IS NULL OR w.series_number_source = 'authority')
-            ORDER BY n.service"""):
-        suggestions[row["work_id"], row["number"]].append(row)
-    answered = {work for (work, _number), rows in suggestions.items() if rows[0]["accepted"]}
-    rows = [{BOOK: work, TITLE: said[0]["title"], AUTHOR: said[0]["author"], SERIES: said[0]["series"], NUMBER: f"{number:g}",
-             SAID_BY: "; ".join(f"{row['service']}: {row['series_name']} #{number:g}" for row in said),
-             ANSWER: {None: "", 0: "no", 1: "yes"}[said[0]["accepted"]]}
-            for (work, number), said in suggestions.items()]
-    waiting = {row[BOOK] for row in rows if not row[ANSWER]} - answered
-    rows.sort(key=lambda row: (row[BOOK] not in waiting, row[AUTHOR].lower(), row[SERIES].lower(), row[TITLE].lower(),
-                               float(row[NUMBER])))
-    reports.write(path, COLUMNS, rows)
-    return len(waiting)
+def book(con: sqlite3.Connection, work: int) -> Facts:
+    [facts] = _books(con, "w.id = ?", work)
+    row = con.execute("SELECT work_type, order_code, order_number FROM work WHERE id = ?", (work,)).fetchone()
+    facts["reading_order"] = f"{row['order_code'] or ''}{row['order_number']:g}" if row["order_number"] is not None else None
+    facts["work_type"] = row["work_type"]
+    facts["copies"] = [dict(copy) for copy in con.execute("""
+        SELECT id, medium, format, collection, source_label, path, libib_id, version_kind, status, narrator, minutes, condition
+        FROM copy WHERE work_id = ? ORDER BY status <> 'present', medium, id""", (work,))]
+    facts["found_in"] = [dict(copy) for copy in con.execute("""
+        SELECT c.id, c.title, c.path, c.status FROM omnibus_work o JOIN copy c ON c.id = o.copy_id
+        WHERE o.work_id = ? AND c.work_id IS NOT o.work_id ORDER BY c.id""", (work,))]
+    facts["profile"] = current_profiles(con, work).get(work)
+    facts["reading"] = asdict(history.readings(con).get(work, history.Reading()))
+    facts["reading_events"] = [dict(event) for event in con.execute(
+        "SELECT kind, date, rating, reason, source FROM reading_event WHERE work_id = ? ORDER BY id", (work,))]
+    return facts
 
 
-def accepted_numbers(con: sqlite3.Connection) -> dict[int, float]:
-    return dict(con.execute("SELECT work_id, number FROM number_suggestion WHERE accepted = 1").fetchall())
+def author(con: sqlite3.Connection, person: int) -> Facts:
+    name = con.execute("SELECT name FROM person WHERE id = ?", (person,)).fetchone()[0]
+    aliases = con.execute("SELECT name FROM person_alias WHERE person_id = ? ORDER BY name", (person,))
+    books = _books(con, "w.id IN (SELECT work_id FROM work_author WHERE person_id = ?)", person)
+    groups: dict[str | None, list[Facts]] = defaultdict(list)
+    for item in sorted(books, key=lambda item: (item["series"] is None, (item["series"] or "").casefold())):
+        groups[item["series"]].append(item)
+    return {"id": person, "name": name, "other_names": [alias for (alias,) in aliases if alias != name],
+            "series": [{"name": series, "books": items} for series, items in groups.items()]}
+
+
+def series(con: sqlite3.Connection, number: int) -> Facts:
+    row = con.execute("""SELECT s.name, p.name AS part_of, w.title AS start FROM series s LEFT JOIN series p ON p.id = s.parent_id
+                         LEFT JOIN work w ON w.id = s.entry_work_id WHERE s.id = ?""", (number,)).fetchone()
+    aliases = con.execute("SELECT name FROM series_alias WHERE series_id = ? ORDER BY name", (number,))
+    parts = con.execute("SELECT name FROM series WHERE parent_id = ? ORDER BY name", (number,))
+    return {"id": number, "name": row["name"], "other_names": [alias for (alias,) in aliases if alias != row["name"]],
+            "part_of": row["part_of"], "contains": [name for (name,) in parts],
+            "start": row["start"] or _first(con, number), "books": _books(con, "w.series_id = ?", number)}
+
+
+def _first(con: sqlite3.Connection, series_id: int) -> str | None:
+    """The lowest-numbered book. A collection or anthology is never the start (ADR-004)."""
+    row = con.execute("""SELECT title FROM work WHERE series_id = ? AND series_number IS NOT NULL
+                         AND coalesce(work_type, 'novel') = 'novel' ORDER BY series_number, id LIMIT 1""",
+                      (series_id,)).fetchone()
+    return row[0] if row else None
+
+
+def _books(con: sqlite3.Connection, which: str, value: int) -> list[Facts]:
+    """In series order, the ones with an unknown place last. `which` is always one of the fixed texts above."""
+    read = history.readings(con)
+    rows = con.execute(f"""
+        SELECT w.id, w.title, {AUTHORS} AS authors, s.name AS series, w.series_number,
+               EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present') AS owned
+        FROM work w LEFT JOIN series s ON s.id = w.series_id WHERE {which}
+        ORDER BY w.series_number IS NULL, w.series_number, w.order_number, w.title COLLATE NOCASE, w.id""", (value,))
+    return [dict(row) | {"owned": bool(row["owned"]), "status": read.get(row["id"], history.Reading()).status} for row in rows]
+
+
+def current_profiles(con: sqlite3.Connection, work: int | None = None) -> dict[int, Facts]:
+    """The newest profile of each work, or of one. One from an older question may lack fields, so it doesn't count."""
+    rows = con.execute("SELECT * FROM profile WHERE prompt_version = ? AND (? IS NULL OR work_id = ?) ORDER BY id",
+                       (profiles.VERSION, work, work))
+    return {row["work_id"]: json.loads(row["data"]) | {
+        "model": row["model"], "prompt_version": row["prompt_version"], "created_at": row["created_at"]} for row in rows}
+
+
+# ---- Showing as plain text
+
+def book_lines(facts: Facts) -> list[str]:
+    place = f" {_place(facts)}" if facts["series"] else ""
+    lines = [facts["title"], f"Author: {facts['authors'] or 'unknown'}", f"Series: {facts['series'] or 'none'}{place}"]
+    if facts["reading_order"]:
+        lines.append(f"Reading order: {facts['reading_order']}")
+    lines += [f"Type: {facts['work_type'] or 'not known yet'}", f"Reading: {_reading(facts)}"]
+    lines += [f"  {EVENT[event['kind']]} {event['date'] or '(date unknown)'}, from {event['source']}"
+              + (f": {event['reason']}" if event["reason"] else "") for event in facts["reading_events"]]
+    lines += ["", f"Copies: {len(facts['copies'])}"]
+    for copy in facts["copies"]:
+        about = [copy["medium"], copy["format"], copy["version_kind"], copy["collection"], copy["status"], copy["condition"],
+                 copy["narrator"] and f"read by {copy['narrator']}", copy["minutes"] and f"{copy['minutes']} minutes"]
+        lines += [f"  {', '.join(part for part in about if part)}", f"    {copy['path'] or 'Libib ' + copy['libib_id']}"]
+    lines += [f"  also in: {copy['path'] or copy['title']} ({copy['status']})" for copy in facts["found_in"]]
+    return [*lines, "", *_profile_lines(facts["profile"])]
+
+
+def _profile_lines(profile: Facts | None) -> list[str]:
+    if profile is None:
+        return ["Profile: none yet"]
+    rating = profiles.content_rating(profile)
+    many = {"Tone": "tone", "Style": "style", "Humor": "humor_style", "Content warnings": "content_warnings"}
+    made = f"made {profile['created_at'][:10]} by {profile['model']}, question {profile['prompt_version']}"
+    lines = [f"Profile: {made}, confidence {profile['confidence']:g}",
+             f"  {profile['hook']}",
+             f"  Genre: {', '.join([profile['genre_primary'], *profile['genre_secondary']])}",
+             f"  For: {profile['audience']}. Length: {profile['length']}. Ending: {profile['ending']}.",
+             f"  Rating: {rating.label}" + (f" ({', '.join(rating.because)})" if rating.because else "")]
+    lines += [f"  {label}: {', '.join(profile[field]) or 'none'}" for label, field in many.items()]
+    for scale, score in profile["scores"].items():
+        level = profiles.SCALES[scale][score["value"]].split(":")[0]
+        pairing = f", {profiles.pairing_label(profile)}" if scale == "romance" and score["value"] else ""
+        lines.append(f"  {scale.replace('_', ' ')}: {score['value']} of 3, {level}{pairing}")
+    if profile["changes_over_time"]:
+        lines.append(f"  Later: {profile['changes_over_time']}")
+    return lines + (["  Marked as not something to recommend"] if profile["dont_recommend"] else [])
+
+
+def author_lines(facts: Facts) -> list[str]:
+    lines = [facts["name"], *_other_names(facts)]
+    for group in facts["series"]:
+        lines += ["", group["name"] or "Not in a series", *_list(group["books"], numbered=group["name"] is not None)]
+    return lines
+
+
+def series_lines(facts: Facts) -> list[str]:
+    lines = [facts["name"], *_other_names(facts)]
+    if facts["part_of"]:
+        lines.append(f"Part of: {facts['part_of']}")
+    if facts["contains"]:
+        lines.append(f"Contains: {'; '.join(facts['contains'])}")
+    lines.append(f"Start with: {facts['start'] or 'not known yet'}")
+    if unplaced := sum(item["series_number"] is None for item in facts["books"]):
+        lines.append(f"Place unknown ({UNKNOWN}): {unplaced}")
+    return [*lines, "", *_list(facts["books"], numbered=True)]
+
+
+def _other_names(facts: Facts) -> list[str]:
+    return [f"Also: {'; '.join(facts['other_names'])}"] if facts["other_names"] else []
+
+
+def _list(books: Iterable[Facts], numbered: bool) -> list[str]:
+    return [f"  {_place(item) + ' ' if numbered else ''}{item['title']}: {STATUS[item['status']]}"
+            + ("" if item["owned"] else ", not owned") for item in books]
+
+
+def _place(item: Facts) -> str:
+    return UNKNOWN if item["series_number"] is None else f"#{item['series_number']:g}"
+
+
+def _reading(facts: Facts) -> str:
+    reading = facts["reading"]
+    return STATUS[reading["status"]] + (f", {reading['rating']:g} of 5 stars" if reading["rating"] else "")
+
+
+class Kind(NamedTuple):
+    find: Callable[[sqlite3.Connection, str], list[Hit]]
+    gather: Callable[[sqlite3.Connection, int], Facts]
+    lines: Callable[[Facts], list[str]]
+
+
+KINDS = {"book": Kind(find_books, book, book_lines), "author": Kind(find_authors, author, author_lines),
+         "series": Kind(find_series, series, series_lines)}

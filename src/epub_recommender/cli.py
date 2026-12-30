@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Sequence
 from contextlib import closing
+from dataclasses import asdict
 from getpass import getpass
 from importlib.metadata import version
 
@@ -24,6 +26,7 @@ from . import (
     profiles,
     reports,
     series,
+    series_numbers,
     server,
     spending,
 )
@@ -31,6 +34,8 @@ from .common import llm
 from .errors import AppError
 
 log = logging.getLogger(__name__)
+
+MOST_HITS = 20
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -42,9 +47,17 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--no-browser", action="store_true", help="only print the address")
     books = commands.add_parser("scan", help="find new, changed and missing books in your library folders")
     books.set_defaults(run=scan)
-    numbers = commands.add_parser("lookup", help="look up unknown series numbers on ISFDB and Wikidata")
+    numbers = commands.add_parser("numbers", help="look up unknown series numbers on ISFDB and Wikidata")
     numbers.add_argument("--send", action="store_true", help="really look them up. Without this, only say what would be sent")
-    numbers.set_defaults(run=look_up)
+    numbers.set_defaults(run=look_up_numbers)
+    find = commands.add_parser("lookup", help="show everything the app knows about a book, an author or a series")
+    kinds = find.add_subparsers(title="what to look up", dest="kind", required=True)
+    for kind in lookup.KINDS:
+        words = kinds.add_parser(kind, help=f"find {'an' if kind == 'author' else 'a'} {kind} by name, or by part of it")
+        words.add_argument("text", nargs="+")
+        words.add_argument("--pick", type=_count, metavar="N", help="which one, when there are several")
+        words.add_argument("--json", action="store_true", help="for use in a script")
+    find.set_defaults(run=look_up)
     describe = commands.add_parser("profiles", help="have the AI describe your books, so they can be matched to a mood")
     describe.add_argument("--send", action="store_true", help="really ask, which costs money. Without this, only say how much")
     describe.add_argument("--books", type=_count, metavar="N", help="only this many, to try it out")
@@ -92,30 +105,59 @@ def scan(args: argparse.Namespace) -> None:
           + (f" Answer in {lists / series.FILE}, then scan again." if result.series_questions else ""))
     if result.number_questions:
         print(f"{result.number_questions} books have a suggested series number."
-              f" Answer yes or no in {lists / lookup.FILE}, then scan again.")
+              f" Answer yes or no in {lists / series_numbers.FILE}, then scan again.")
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
     _report("problems", "problems.csv", ("File", "Problem"), problems)
     _report("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, result.names)
 
 
-def look_up(args: argparse.Namespace) -> None:
+def look_up_numbers(args: argparse.Namespace) -> None:
     db.prepare(db.DATABASE_PATH, config.load().app.backups_to_keep)
-    path = db.DATABASE_PATH.with_name(lookup.FILE)
+    path = db.DATABASE_PATH.with_name(series_numbers.FILE)
     with closing(db.connect(db.DATABASE_PATH)) as con:
-        services = lookup.ask_services()
+        services = series_numbers.ask_services()
         for service in services:
-            questions = lookup.pending(con, service)
+            questions = series_numbers.pending(con, service)
             print(f"{service}: {len(questions)} titles, by authors with {len({q.last_name for q in questions})} last names.")
         if not args.send:
             print("Nothing was sent. To look them up, run this again with --send.")
             return
-        lookup.apply_edits(con, path)  # so answers that weren't scanned yet aren't lost
+        series_numbers.apply_edits(con, path)  # so answers that weren't scanned yet aren't lost
         try:
-            lookup.run(con, services, _show_lookup)
+            series_numbers.run(con, services, _show_numbers)
         finally:
-            waiting = lookup.update_list(con, path)
+            waiting = series_numbers.update_list(con, path)
     print(f"{waiting} books have a suggested number."
           + (f" Answer yes or no in {path}, then scan." if waiting else ""))
+
+
+def look_up(args: argparse.Namespace) -> None:
+    sys.stdout.reconfigure(errors="replace")  # titles can have letters that a redirected output can't write
+    if not db.is_current(db.DATABASE_PATH):
+        db.prepare(db.DATABASE_PATH, config.load().app.backups_to_keep)
+    kind, text = lookup.KINDS[args.kind], " ".join(args.text)
+    with closing(db.connect(db.DATABASE_PATH)) as con:
+        con.execute("PRAGMA query_only = ON")
+        hits = kind.find(con, text)
+        if not hits:
+            raise AppError(f"No {args.kind} found with \"{text}\" in the name.")
+        if args.pick and args.pick > len(hits):
+            raise AppError(f"There are only {len(hits)} to pick from.")
+        if len(hits) == 1 or args.pick:
+            facts = kind.gather(con, hits[(args.pick or 1) - 1].id)
+            _show([json.dumps(facts, indent=2)] if args.json else kind.lines(facts))
+        elif args.json:
+            _show([json.dumps([asdict(hit) for hit in hits], indent=2)])
+        else:
+            _show([f"{len(hits)} found. Run this again with --pick and a number, or with more of the name.",
+                   *(f"{number:>3}. {hit.name}" for number, hit in enumerate(hits[:MOST_HITS], start=1)),
+                   *([f"     and {len(hits) - MOST_HITS} more"] if len(hits) > MOST_HITS else [])])
+
+
+def _show(texts: Sequence[str]) -> None:
+    """Without control characters: names and AI answers are untrusted, and those can change what a terminal shows."""
+    for line in "\n".join(texts).split("\n"):
+        print("".join(char if char.isprintable() else " " for char in line))
 
 
 def make_profiles(args: argparse.Namespace) -> None:
@@ -149,7 +191,7 @@ def _show_profiles(done: int, total: int) -> None:
     print(f"\rProfiles: {done} of {total}", end="", flush=True)
 
 
-def _show_lookup(service: str, done: int, total: int) -> None:
+def _show_numbers(service: str, done: int, total: int) -> None:
     print(f"\r{service}: {done} of {total}", end="\n" if done == total else "", flush=True)
 
 
