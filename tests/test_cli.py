@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from builders import add_copy, add_work, make_libib_csv
+from builders import add_copy, add_row, add_work, make_libib_csv
 
 from epub_recommender import (
     api_keys,
@@ -14,6 +14,7 @@ from epub_recommender import (
     details,
     ingest,
     people,
+    profiles,
     scanner,
     series,
     series_numbers,
@@ -99,6 +100,24 @@ def test_answers_are_read_once_even_if_the_scan_fails(con, monkeypatch, tmp_path
     for module, column in ((people, people.PREFERRED), (series, series.PREFERRED)):
         assert {row[column] for row in read_csv(tmp_path / module.FILE)} == {"Changed, Name"}
     assert len(read_csv(tmp_path / people.FILE)) == 2  # both names, so the list was written again
+
+
+def test_unknown_romance_pairings_are_counted_in_the_problems(con, monkeypatch, tmp_path, profile):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    monkeypatch.setattr(scanner, "scan", lambda *args: scanner.Result())
+    add_copy(con, path="1.epub", title="Harbor", title_source="filename", author="Doe, Ann")
+
+    def problems():
+        found = ingest.run(con, settings, tmp_path / "covers", tmp_path, lambda done, total: None).problems
+        return [problem.message for problem in found if problem.path == "Book profiles"]
+    assert problems() == []
+    profile["scores"]["romance"]["value"] = 1
+    with con:
+        add_row(con, "profile", work_id=con.execute("SELECT work_id FROM copy").fetchone()[0], model="m",
+                prompt_version=profiles.VERSION,
+                data=json.dumps(profile | {"romance_pairing": [{"pairing": "unknown", "role": "main"}]}))
+    [message] = problems()
+    assert message.startswith("1 books have an unknown romance pairing.")
 
 
 def test_numbers_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):

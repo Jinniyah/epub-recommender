@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sqlite3
 import sys
 from collections.abc import Sequence
 from contextlib import closing
@@ -36,6 +37,7 @@ from .errors import AppError
 log = logging.getLogger(__name__)
 
 MOST_HITS = 20
+PAIRINGS = (*profiles.PAIRINGS, "none")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -57,7 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
         words.add_argument("text", nargs="+")
         words.add_argument("--pick", type=_count, metavar="N", help="which one, when there are several")
         words.add_argument("--json", action="store_true", help="for use in a script")
+    pairs = kinds.add_parser("romance-pairing", help="list the books you own with this romance pairing")
+    pairs.add_argument("pairing", type=_pairing, metavar="TYPE", help=f"one of: {', '.join(PAIRINGS)}")
+    pairs.add_argument("--csv", action="store_true", help=f"also write the list to {lookup.PAIRING_FILE}, beside the database")
+    pairs.add_argument("--json", action="store_true", help="for use in a script")
     find.set_defaults(run=look_up)
+    pairs.set_defaults(run=list_pairing)
     describe = commands.add_parser("profiles", help="have the AI describe your books, so they can be matched to a mood")
     describe.add_argument("--send", action="store_true", help="really ask, which costs money. Without this, only say how much")
     describe.add_argument("--books", type=_count, metavar="N", help="only this many, to try it out")
@@ -66,6 +73,13 @@ def build_parser() -> argparse.ArgumentParser:
     key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
     return parser
+
+
+def _pairing(text: str) -> str:
+    known = {pairing.casefold(): pairing for pairing in PAIRINGS}
+    if text.casefold() not in known:
+        raise argparse.ArgumentTypeError(f"must be one of: {', '.join(PAIRINGS)}")
+    return known[text.casefold()]
 
 
 def _count(text: str) -> int:
@@ -132,12 +146,8 @@ def look_up_numbers(args: argparse.Namespace) -> None:
 
 
 def look_up(args: argparse.Namespace) -> None:
-    sys.stdout.reconfigure(errors="replace")  # titles can have letters that a redirected output can't write
-    if not db.is_current(db.DATABASE_PATH):
-        db.prepare(db.DATABASE_PATH, config.load().app.backups_to_keep)
     kind, text = lookup.KINDS[args.kind], " ".join(args.text)
-    with closing(db.connect(db.DATABASE_PATH)) as con:
-        con.execute("PRAGMA query_only = ON")
+    with closing(_open_to_read()) as con:
         hits = kind.find(con, text)
         if not hits:
             raise AppError(f"No {args.kind} found with \"{text}\" in the name.")
@@ -152,6 +162,31 @@ def look_up(args: argparse.Namespace) -> None:
             _show([f"{len(hits)} found. Run this again with --pick and a number, or with more of the name.",
                    *(f"{number:>3}. {hit.name}" for number, hit in enumerate(hits[:MOST_HITS], start=1)),
                    *([f"     and {len(hits) - MOST_HITS} more"] if len(hits) > MOST_HITS else [])])
+
+
+def list_pairing(args: argparse.Namespace) -> None:
+    with closing(_open_to_read()) as con:
+        books, waiting = lookup.with_pairing(con, args.pairing), lookup.without_profile(con)
+    if args.json:
+        _show([json.dumps(books, indent=2)])
+    else:
+        _show([*lookup.pairing_lines(books), f"{len(books)} books with romance pairing: {args.pairing}."])
+    path = db.DATABASE_PATH.with_name(lookup.PAIRING_FILE)
+    if args.csv:
+        reports.write(path, lookup.PAIRING_COLUMNS, lookup.pairing_rows(books))
+    if not args.json:
+        _show([f"{waiting} books have no profile yet, so they can't be in this list."] * bool(waiting)
+              + [f"The list is in {path}"] * args.csv)
+
+
+def _open_to_read() -> sqlite3.Connection:
+    """Without a backup, unless the database has to be brought up to date first."""
+    sys.stdout.reconfigure(errors="replace")  # titles can have letters that a redirected output can't write
+    if not db.is_current(db.DATABASE_PATH):
+        db.prepare(db.DATABASE_PATH, config.load().app.backups_to_keep)
+    con = db.connect(db.DATABASE_PATH)
+    con.execute("PRAGMA query_only = ON")
+    return con
 
 
 def _show(texts: Sequence[str]) -> None:

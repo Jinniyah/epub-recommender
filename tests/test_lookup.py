@@ -5,6 +5,7 @@ from builders import add_copy, add_row, add_work
 
 from epub_recommender import catalog, db, lookup, names, profiles, series
 from epub_recommender.cli import main
+from epub_recommender.common.csv_files import read_csv
 
 
 @pytest.fixture
@@ -156,3 +157,55 @@ def test_control_characters_never_reach_the_terminal(command, shelf):
 def test_the_old_name_of_the_number_search_sends_nothing():
     with pytest.raises(SystemExit):
         main(["lookup", "--send"])
+
+
+@pytest.fixture
+def paired(shelf, profile):
+    """Give a book a profile with these pairings. The first is the main one."""
+    def give(title, *pairings, level=2, confidence=0.9):
+        [hit] = [hit for hit in lookup.find_books(shelf, title) if hit.name.startswith(f"{title},")]
+        roles = ["main"] + ["side plot"] * len(pairings)
+        scores = profile["scores"] | {"romance": {"why": "Made up.", "value": level}}
+        give_profile(shelf, hit.id, profile | {"scores": scores, "confidence": confidence, "romance_pairing": [
+            {"pairing": pairing, "role": role} for pairing, role in zip(pairings, roles, strict=False)]})
+        return hit.id
+    return give
+
+
+def titles(con, pairing):
+    return [item["title"] for item in lookup.with_pairing(con, pairing)]
+
+
+def test_owned_books_are_listed_by_romance_pairing(shelf, paired):
+    paired("Harbor", "M/F")
+    paired("Quiet Lake", "F/F", "M/F")
+    paired("Plumwick", level=0)
+    assert titles(shelf, "M/F") == ["Harbor", "Quiet Lake"]  # side plots too
+    assert titles(shelf, "F/F") == ["Quiet Lake"]
+    assert titles(shelf, "none") == ["Plumwick"]
+    shelf.execute("UPDATE copy SET status = 'missing' WHERE title = 'Harbor'")
+    assert titles(shelf, "M/F") == ["Quiet Lake"]
+
+
+def test_a_pairing_the_ai_wasnt_sure_of_is_listed_as_unknown(shelf, paired):
+    paired("Harbor", "M/F", confidence=0.2)
+    paired("Quiet Lake", "unknown")
+    assert titles(shelf, "M/F") == [] and titles(shelf, "unknown") == ["Harbor", "Quiet Lake"]
+
+
+def test_the_pairing_list_names_every_copy_and_can_be_a_csv(command, shelf, paired, tmp_path):
+    with shelf:
+        add_copy(shelf, work_id=paired("Harbor", "M/F"), libib_id="77", medium="physical", format="paperback")
+    code, out, _ = command("romance-pairing", "m/f", "--csv")
+    assert code == 0
+    assert out.startswith("Harbor, by Doe, Ann: M/F\n    0.epub\n    physical, Libib 77\n1 books with romance pairing: M/F.\n")
+    assert "3 books have no profile yet" in out
+    rows = read_csv(tmp_path / "romance_pairing.csv")
+    assert [(row["Title"], row["Format"], row["Path"]) for row in rows] == [
+        ("Harbor", "epub", "0.epub"), ("Harbor", "paperback", "physical, Libib 77")]
+    assert json.loads(command("romance-pairing", "M/F", "--json")[1])[0]["title"] == "Harbor"
+
+
+def test_an_unknown_kind_of_pairing_is_refused(command):
+    with pytest.raises(SystemExit):
+        command("romance-pairing", "plumwickian")

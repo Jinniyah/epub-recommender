@@ -173,13 +173,16 @@ def content_rating(profile: Profile) -> Rating:
     return Rating(label, [] if label == "G" else [trait for trait, rating in reached.items() if rating == label])
 
 
+def pairings(profile: Profile) -> dict[str, str]:
+    """Each romance pairing with its role, the main one first. Just "none", or "unknown" if the AI wasn't sure enough."""
+    if profile["scores"]["romance"]["value"] == 0:
+        return {"none": "main"}
+    found: dict[str, str] = {}
+    for item in sorted(profile["romance_pairing"], key=lambda item: item["role"] != "main"):
+        found.setdefault(item["pairing"], item["role"])
+    return {"unknown": "main"} if profile["confidence"] < UNSURE or set(found) == {"unknown"} else found
+
+
 def pairing_label(profile: Profile) -> str:
     """Such as "M/F, F/F (side plot)". Information only: it never hides a book."""
-    if profile["scores"]["romance"]["value"] == 0:
-        return "none"
-    if profile["confidence"] < UNSURE:
-        return "unknown"
-    found = sorted(profile["romance_pairing"], key=lambda item: item["role"] != "main")
-    if all(item["pairing"] == "unknown" for item in found):
-        return "unknown"
-    return ", ".join(item["pairing"] + (" (side plot)" if item["role"] == "side plot" else "") for item in found)
+    return ", ".join(pairing + (" (side plot)" if role == "side plot" else "") for pairing, role in pairings(profile).items())

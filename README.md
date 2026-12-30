@@ -94,6 +94,7 @@ preferred name (for a pen name, the author's main name). `data/matches.csv` work
 
 `run.bat lookup book`, `run.bat lookup author` and `run.bat lookup series`, each followed by a name or part of it, show everything the app
 knows: copies, places in a series, reading history and the AI's profile. Add `--json` to use the answer in a script.
+`run.bat lookup romance-pairing M/F` lists the books with that pairing according to their profiles, and `--csv` also writes the list to `data/romance_pairing.csv`.
 
 `run.bat profiles` shows how many books the AI hasn't described yet and about what that costs. `run.bat profiles --send` makes the
 profiles, and `--books 20` tries it on 20 books first. It sends OpenAI the title, author, series, page count and description of each book, and
