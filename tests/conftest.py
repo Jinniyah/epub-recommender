@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from epub_recommender import db, logs, profiles
+from epub_recommender import db, logs, profiles, wishes
 
 
 @pytest.fixture(autouse=True)
@@ -41,3 +41,10 @@ def profile():
         "ending": "happy", "nonfiction": {"subject": "not nonfiction", "kind": "not nonfiction", "depth": "not nonfiction"},
         "scores": {scale: {"why": "Made up.", "value": 0} for scale in profiles.SCALES}, "romance_pairing": [],
         "changes_over_time": "", "hook": "A lamp keeper counts lamps.", "dont_recommend": False, "confidence": 0.9}
+
+
+@pytest.fixture
+def silent():
+    """The wishes in a request that asks for nothing special."""
+    empty = {"array": list, "boolean": bool, "string": lambda: wishes.NOT_SAID}
+    return {name: empty[field["type"]]() for name, field in wishes.SCHEMA["properties"].items()}

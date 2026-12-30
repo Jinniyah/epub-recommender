@@ -17,13 +17,6 @@ PINNED = {"1": "6b527b78726073b4"}
 
 
 @pytest.fixture
-def silent():
-    """The wishes in a request that asks for nothing."""
-    empty = {"array": list, "boolean": bool, "string": lambda: wishes.NOT_SAID}
-    return {name: empty[field["type"]]() for name, field in wishes.SCHEMA["properties"].items()}
-
-
-@pytest.fixture
 def pretend(silent):
     class Pretend:
         def __init__(self):

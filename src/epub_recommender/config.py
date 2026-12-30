@@ -11,6 +11,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, get_type_hints
 
 from .errors import AppError
+from .profiles import AUDIENCES, RATINGS
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "config.local.toml"
 PROVIDERS = ("openai", "gemini")
@@ -19,6 +20,7 @@ CHOICES = {
     "role": ("normal", "cleaned", "audio_output", "audiobook"),
     "layout": ("file_per_book", "folder_per_book"),
     "provider": PROVIDERS,
+    "highest_rating": RATINGS,
 }
 KINDS = {
     str: "text in quotes",
@@ -64,6 +66,8 @@ class Preferences:
     likes: tuple[str, ...] = ()
     turn_offs: tuple[str, ...] = ()
     loved_books: tuple[str, ...] = ()
+    audiences: tuple[str, ...] = ("young adult", "new adult", "adult")
+    highest_rating: str = RATINGS[-1]
 
 
 @dataclass(frozen=True)
@@ -156,6 +160,9 @@ def _check(config: Config) -> None:
             raise AppError(f"Source \"{source.label}\": path must be a folder inside the library root.")
         if labels.count(source.label) > 1:
             raise AppError(f"Two sources are both called \"{source.label}\". Give each its own label.")
+    audiences = config.preferences.audiences
+    if not audiences or not set(audiences) <= set(AUDIENCES):
+        raise AppError(f"[preferences]: audiences needs one or more of: {', '.join(AUDIENCES)}.")
     if not (math.isfinite(config.llm.monthly_budget_usd) and config.llm.monthly_budget_usd >= 0):
         raise AppError("[llm]: monthly_budget_usd must be 0 or more.")
     if not 0 <= config.app.port <= 65535:
