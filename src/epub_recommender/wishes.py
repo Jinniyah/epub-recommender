@@ -77,8 +77,11 @@ class Search(NamedTuple):
     wishes: Wishes
 
 
-def start(con: sqlite3.Connection, request: str, ask: Ask, settings: Llm) -> Search:
-    """Save a new search with its wishes. The AI is only asked about a request it hasn't seen before."""
+def start(con: sqlite3.Connection, request: str, ask: Ask, settings: Llm, mode: str | None = None) -> Search:
+    """Save a new search with its wishes. The AI is only asked about a request it hasn't seen before.
+
+    `mode` is the reader's own choice, "new" or "continue". It goes before what the request seems to say.
+    """
     request = " ".join(request.split())
     if not request:
         raise AppError("Type what you're in the mood for first.")
@@ -87,8 +90,19 @@ def start(con: sqlite3.Connection, request: str, ask: Ask, settings: Llm) -> Sea
     wishes = _remembered(con, request) or _understand(con, request, ask, settings)
     with con:
         saved = con.execute("INSERT INTO search (request, interpretation) VALUES (?, ?)",
-                            (request, json.dumps({"parser": VERSION, "wishes": wishes})))
-    return Search(saved.lastrowid, wishes)
+                            (request, json.dumps({"parser": VERSION, "wishes": wishes, "mode": mode})))
+    return Search(saved.lastrowid, _with_mode(wishes, mode))
+
+
+def load(con: sqlite3.Connection, search: int) -> tuple[str, Wishes]:
+    """The request and the wishes of a saved search."""
+    request, saved = con.execute("SELECT request, interpretation FROM search WHERE id = ?", (search,)).fetchone()
+    saved = json.loads(saved)
+    return request, _with_mode(saved["wishes"], saved["mode"])
+
+
+def _with_mode(wishes: Wishes, mode: str | None) -> Wishes:
+    return wishes | {"mode": mode} if mode else wishes
 
 
 def _remembered(con: sqlite3.Connection, request: str) -> Wishes | None:

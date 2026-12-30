@@ -12,7 +12,7 @@ from .profiles import Profile
 from .tastes import Adjustment, amount
 from .wishes import IMPORTANCE, UNWANTED, Wishes
 
-VERSION = "1"  # logged with every pick that is shown. Change it whenever a number below changes
+VERSION = "2"  # logged with every pick that is shown. Change it whenever a number below changes
 
 SCALE_WISH = dict(zip(IMPORTANCE, (3.0, 2.0, 1.0), strict=True))
 GENRE = 3.0  # half for a second genre
@@ -21,6 +21,7 @@ UNWANTED_WISH = 3.0
 AVOID = 7.0  # content the reader asked not to meet: more than the 6 between meeting and missing a main wish
 MOST_STANDING = 2.0  # that likes and turn-offs together can add or take, so the request leads
 LOVED = 1.0
+MOMENTUM = 2.0  # for the next book of a series the reader is in right now. Only when they want to continue one
 ALIKE = 0.6  # how much a book must be like a loved one to get anything for it
 
 FIELDS = {"tones": "tone", "styles": "style", "humor_styles": "humor_style"}
@@ -39,10 +40,10 @@ class Pick(NamedTuple):
 
 
 def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment] = (),
-         loved: Mapping[str, Profile] | None = None) -> list[Pick]:
-    """Every book, best first."""
+         loved: Mapping[str, Profile] | None = None, recent: Mapping[int, float] | None = None) -> list[Pick]:
+    """Every book, best first. `recent` says from 0 to 1 how lately the reader was in the book's series."""
     adjustments = _that_count(wishes, adjustments)
-    picks = [_score(work, profile, wishes, adjustments, loved or {}) for work, profile in books.items()]
+    picks = [_score(work, profile, wishes, adjustments, loved or {}, (recent or {}).get(work, 0.0)) for work, profile in books.items()]
     return sorted(picks, key=lambda pick: (-pick.score, pick.work_id))
 
 
@@ -58,15 +59,17 @@ def _that_count(wishes: Wishes, adjustments: Iterable[Adjustment]) -> list[Adjus
 
 
 def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjustment],
-           loved: Mapping[str, Profile]) -> Pick:
+           loved: Mapping[str, Profile], recent: float) -> Pick:
     request = _request(profile, wishes) + _adjusted(profile, [item for item in adjustments if not item.standing])
     standing = _adjusted(profile, [item for item in adjustments if item.standing])
-    likeness = _loved(profile, loved)
-    score = _total(request) + max(-MOST_STANDING, min(MOST_STANDING, _total(standing))) + _total(likeness)
+    others = _loved(profile, loved)
+    if recent:
+        others.append((MOMENTUM * recent, "goes on with a series you've been reading"))
+    score = _total(request) + max(-MOST_STANDING, min(MOST_STANDING, _total(standing))) + _total(others)
     if score > 0:  # an unsure profile only ever lowers a book
         score *= 0.5 + 0.5 * profile["confidence"]
     # Only what was really counted, so the reasons are honest
-    reasons = sorted(request + standing + likeness, key=lambda item: -abs(item[0]))
+    reasons = sorted(request + standing + others, key=lambda item: -abs(item[0]))
     return Pick(work, score, list(dict.fromkeys(reason for points, reason in reasons if points > 0)),
                 list(dict.fromkeys(reason for points, reason in reasons if points < 0)))
 
