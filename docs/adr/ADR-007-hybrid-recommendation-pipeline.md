@@ -7,7 +7,7 @@ This is a single-user, content-based, query-driven recommender over about 4,000 
 
 ## Decision
 1. **Hard filters:** an owned copy is present, format, read status, mode (new / continue), "don't recommend," collections or anthologies only when asked, the audience, and the highest film-style rating. The last two come from the request, else from the preferences. When a rating limit applies, a book whose profile is unsure is left out, because its rating is a guess.
-2. **Score** the whole catalog: **query match + personal fit**. In v1, personal fit comes from the config preferences, matched on this PC to the words that the profiles use; later, from a taste model built on the EventLog. **Genre is a soft boost**: near-misses rank lower and are labeled ("sci-fi, reads like fantasy").
+2. **Score** the whole catalog: **query match + personal fit**. In v1, personal fit comes from the config preferences, matched on this PC to the words that the profiles use; later, from a taste model built on the EventLog. **Genre is a soft boost**: near-misses rank lower and are labeled ("sci-fi, reads like fantasy"). Standing tastes together never count for more than one main wish, and are ignored where the request speaks about the same thing. Content the reader asks to avoid moves a book down further than missing a main wish does.
 3. **LLM rerank** of the top 20–40.
 4. **Post-processing:** series entry point or next unread (ADR-004), one card per Work, simple variety (one per series, one or two per author).
 

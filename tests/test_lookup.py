@@ -88,7 +88,7 @@ def test_a_book_shows_its_copies_history_and_profile(shelf, profile):
     for part in ("Series: Lantern #1", "Reading: didn't finish, 2.5 of 5 stars", "stopped 2001-02, from manual: Too damp",
                  "ebook, epub, original, Kindle, present\n    0.epub".replace("0.", "1."), "physical, paperback, original, Kindle, missing",
                  "Libib 77", "also in: all.epub (present)", "by pretend", "Rating: PG-13 (war)", "Genre: cozy fantasy",
-                 "romance: 2 of 3, major thread, M/F", "Later: Darker."):
+                 "romance: major thread (2 of 3), M/F", "Later: Darker."):
         assert part in text
 
 
