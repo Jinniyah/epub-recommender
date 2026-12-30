@@ -43,6 +43,8 @@ def merge_people(con: sqlite3.Connection, person: int, into: int) -> None:
     con.execute("UPDATE person_alias SET person_id = ? WHERE person_id = ?", (into, person))
     con.execute("UPDATE OR IGNORE work_author SET person_id = ? WHERE person_id = ?", (into, person))
     con.execute("DELETE FROM work_author WHERE person_id = ?", (person,))  # works that already had both
+    con.execute("INSERT OR IGNORE INTO series_person SELECT series_id, ? FROM series_person WHERE person_id = ?",
+                (into, person))
     con.execute("DELETE FROM person WHERE id = ?", (person,))
 
 
