@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, details, libib, lookup, matches, naming_check, people, scanner, series
+from . import catalog, details, libib, matches, naming_check, people, scanner, series, series_numbers
 from .config import Config
 from .errors import AppError
 from .reports import Problem
@@ -31,7 +31,7 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, lists: Path,
     """`lists` is the folder with the lists the reader can edit. A bad Libib export is only a problem to report: it doesn't undo the scan."""
     # Answers first, so a problem with a list stops before anything has been scanned
     matches.apply_edits(con, lists / matches.FILE)
-    lookup.apply_edits(con, lists / lookup.FILE)
+    series_numbers.apply_edits(con, lists / series_numbers.FILE)
     for editable in (series, people):
         editable.apply_edits(con, lists / editable.FILE)
         editable.update_list(con, lists / editable.FILE)  # if the scan fails, the same edits must not be read twice
@@ -52,4 +52,4 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, lists: Path,
     questions = matches.update_list(con, lists / matches.FILE, works.unsure)
     return Result(books, names, list(dict.fromkeys(problems)),  # one bad file can be found twice
                   shelf, error, look_alikes, works, questions,
-                  series.update_list(con, lists / series.FILE), lookup.update_list(con, lists / lookup.FILE))
+                  series.update_list(con, lists / series.FILE), series_numbers.update_list(con, lists / series_numbers.FILE))

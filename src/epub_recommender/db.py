@@ -19,6 +19,14 @@ def prepare(path: Path, backups_to_keep: int, migrations: Path = MIGRATIONS) -> 
     migrate(path, migrations)
 
 
+def is_current(path: Path) -> bool:
+    """Whether a command that only reads can use it as it is, without another backup."""
+    if not path.exists():
+        return False
+    with closing(connect(path)) as connection:
+        return connection.execute("PRAGMA user_version").fetchone()[0] == len(list(MIGRATIONS.glob("*.sql")))
+
+
 def connect(path: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row

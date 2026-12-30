@@ -1,142 +1,158 @@
+import json
+
 import pytest
-from builders import add_copy
+from builders import add_copy, add_row, add_work
 
-from epub_recommender import catalog, lookup, series
-from epub_recommender.common.authorities import Place
-from epub_recommender.common.csv_files import read_csv, write_csv
-from epub_recommender.errors import AppError
+from epub_recommender import catalog, db, lookup, names, profiles, series
+from epub_recommender.cli import main
 
 
 @pytest.fixture
-def path(tmp_path):
-    return tmp_path / "numbers.csv"
+def shelf(con):
+    """Books by Doe, who also writes as Roe: three in a series, one of them at an unknown place, and one alone."""
+    for number, (title, author, where, place) in enumerate([
+            ("Harbor", "Doe, Ann", "Lantern", 2), ("Quiet Lake", "Doe, Ann", "Lantern", 1),
+            ("Plumwick", "Doe, Ann", "Lantern", None), ("Harbor Fennimore", "Roe, Bo", None, None)]):
+        add_copy(con, path=f"{number}.epub", title=title, title_source="filename", author=author, author_source="filename",
+                 series=where, series_number=place, format="epub")
+    catalog.update_works(con)
+    names.merge_people(con, names.find_person(con, "Roe, Bo"), names.find_person(con, "Doe, Ann"))
+    series.place_works(con)
+    con.commit()
+    return con
+
+
+def found(con, kind, text):
+    return [hit.name for hit in lookup.KINDS[kind].find(con, text)]
+
+
+def shown(con, kind, text):
+    kind = lookup.KINDS[kind]
+    [hit] = kind.find(con, text)
+    return "\n".join(kind.lines(kind.gather(con, hit.id)))
+
+
+def give_profile(con, work, data, version=profiles.VERSION):
+    with con:
+        add_row(con, "profile", work_id=work, data=json.dumps(data), model="pretend", prompt_version=version, confidence=0.9)
+
+
+def test_the_exact_title_comes_before_titles_that_contain_it(shelf):
+    assert found(shelf, "book", "the HARBOR") == ["Harbor, by Doe, Ann", "Harbor Fennimore, by Doe, Ann"]
+    assert found(shelf, "book", "fennimore harbor") == ["Harbor Fennimore, by Doe, Ann"]
+    assert found(shelf, "book", "Harb") == found(shelf, "book", " ") == []
+
+
+def test_a_book_is_found_by_the_title_of_any_copy(shelf):
+    work = lookup.find_books(shelf, "Quiet Lake")[0].id
+    add_copy(shelf, work_id=work, path="9.epub", title="Quillet")
+    assert found(shelf, "book", "quillet") == ["Quiet Lake, by Doe, Ann"]
+
+
+def test_an_author_is_found_by_a_pen_name_and_shows_every_book(shelf):
+    assert shown(shelf, "author", "Bo Roe").split("\n") == [
+        "Doe, Ann", "Also: Roe, Bo", "", "Lantern", "  #1 Quiet Lake: not read", "  #2 Harbor: not read",
+        "  #ZZ Plumwick: not read", "", "Not in a series", "  Harbor Fennimore: not read"]
+
+
+def test_a_series_is_shown_in_order_with_where_to_start(shelf):
+    [number] = names.find_series(shelf, "Lantern")
+    universe = names.add_series(shelf, "Zarrow")
+    shelf.execute("UPDATE series SET parent_id = ? WHERE id = ?", (universe, number))
+    names.add_series_alias(shelf, number, "The Old Lamps")
+    text = shown(shelf, "series", "old lamps")
+    assert text.startswith("Lantern\nAlso: The Old Lamps\nPart of: Zarrow\nStart with: Quiet Lake\nPlace unknown (#ZZ): 1\n")
+    assert text.index("#1 Quiet Lake") < text.index("#2 Harbor") < text.index("#ZZ Plumwick")
+    assert "Contains: Lantern\nStart with: not known yet" in shown(shelf, "series", "Zarrow")
+
+
+def test_a_collection_is_never_the_start_but_the_readers_choice_is(shelf):
+    shelf.execute("UPDATE work SET work_type = 'collection' WHERE title = 'Quiet Lake'")
+    assert "Start with: Harbor" in shown(shelf, "series", "Lantern")
+    shelf.execute("UPDATE series SET entry_work_id = (SELECT id FROM work WHERE title = 'Plumwick')")
+    assert "Start with: Plumwick" in shown(shelf, "series", "Lantern")
+
+
+def test_a_book_shows_its_copies_history_and_profile(shelf, profile):
+    work = lookup.find_books(shelf, "Quiet Lake")[0].id
+    add_copy(shelf, work_id=work, libib_id="77", medium="physical", format="paperback", status="missing")
+    add_row(shelf, "reading_event", work_id=work, kind="didnt_finish", date="2001-02", rating=2.5, reason="Too damp",
+            source="manual")
+    omnibus = add_copy(shelf, path="all.epub", title="Lantern 1-3")
+    add_row(shelf, "omnibus_work", copy_id=omnibus, work_id=work)
+    profile["scores"]["romance"]["value"] = 2
+    give_profile(shelf, work, profile | {"romance_pairing": [{"pairing": "M/F", "role": "main"}],
+                                         "content_warnings": ["war"], "changes_over_time": "Darker."})
+    text = shown(shelf, "book", "Quiet Lake")
+    for part in ("Series: Lantern #1", "Reading: didn't finish, 2.5 of 5 stars", "stopped 2001-02, from manual: Too damp",
+                 "ebook, epub, original, Kindle, present\n    0.epub".replace("0.", "1."), "physical, paperback, original, Kindle, missing",
+                 "Libib 77", "also in: all.epub (present)", "by pretend", "Rating: PG-13 (war)", "Genre: cozy fantasy",
+                 "romance: 2 of 3, major thread, M/F", "Later: Darker."):
+        assert part in text
+
+
+def test_a_book_without_a_present_copy_is_marked(shelf):
+    shelf.execute("UPDATE copy SET status = 'missing' WHERE title = 'Harbor'")
+    assert "#2 Harbor: not read, not owned" in shown(shelf, "series", "Lantern")
+
+
+def test_only_the_newest_profile_from_the_current_question_counts(shelf, profile):
+    work = lookup.find_books(shelf, "Plumwick")[0].id
+    give_profile(shelf, work, {"old": True}, version="older")
+    assert "Profile: none yet" in shown(shelf, "book", "Plumwick")
+    give_profile(shelf, work, profile)
+    give_profile(shelf, work, profile | {"hook": "The newest."})
+    assert "The newest." in shown(shelf, "book", "Plumwick")
 
 
 @pytest.fixture
-def add(con):
-    def run(title, name="Lantern", number=None, **values):
-        count = con.execute("SELECT count(*) FROM copy").fetchone()[0]
-        return add_copy(con, **{"path": f"{count}.epub", "title": title, "title_source": "filename", "author": "Doe, Ann",
-                                "series": name, "series_number": number} | values)
+def command(shelf, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
+
+    def run(*words):
+        code = main(["lookup", *words])
+        out = capsys.readouterr()
+        return code, out.out, out.err
     return run
 
 
-@pytest.fixture
-def scan(con, path):
-    """What a scan does with the list. Returns how many books are waiting for an answer."""
-    def run():
-        lookup.apply_edits(con, path)
-        catalog.update_works(con)
-        series.place_works(con)
-        return lookup.update_list(con, path)
-    return run
+def test_several_hits_are_listed_to_pick_from(command):
+    code, out, _ = command("book", "harbor")
+    assert code == 0 and "2 found." in out and "  2. Harbor Fennimore, by Doe, Ann" in out
+    assert command("book", "harbor", "--pick", "2")[1].startswith("Harbor Fennimore\n")
+    assert "only 2 to pick from" in command("book", "harbor", "--pick", "3")[2]
 
 
-@pytest.fixture
-def look_up(con, scan):
-    """Scan, ask services that answer with these places, then list what they said."""
-    def run(**places):
-        scan()
-        asked = []
-
-        def service(place):
-            def ask(title, last_name):
-                asked.append((title, last_name))
-                if isinstance(place, Exception):
-                    raise place
-                return place
-            return ask
-        lookup.run(con, {name: service(place) for name, place in places.items()}, lambda *progress: None)
-        scan()
-        return asked
-    return run
+def test_nothing_found_says_so(command):
+    code, _, error = command("author", "Fennimore")
+    assert code == 1 and "No author found" in error
 
 
-@pytest.fixture
-def answer(path, scan):
-    def run(number, **cells):
-        rows = read_csv(path)
-        for row in rows:
-            if row[lookup.NUMBER] == number:
-                row.update({getattr(lookup, column): value for column, value in cells.items()})
-        write_csv(path, lookup.COLUMNS, rows)
-        return scan()
-    return run
+def test_long_lists_are_cut(command, shelf):
+    with shelf:
+        for number in range(30):
+            add_work(shelf, f"Ottermere {number}")
+    assert "and 10 more" in command("book", "ottermere")[1]
 
 
-def number(con):
-    return tuple(con.execute("SELECT series_number, series_number_source FROM work").fetchone())
+def test_json_is_for_scripts(command):
+    assert json.loads(command("book", "Quiet", "Lake", "--json")[1])["series"] == "Lantern"
+    assert [hit["name"] for hit in json.loads(command("book", "harbor", "--json")[1])] == [
+        "Harbor, by Doe, Ann", "Harbor Fennimore, by Doe, Ann"]
 
 
-def test_only_owned_books_at_an_unknown_place_are_looked_up_and_only_once(add, look_up):
-    add("Plumwick")
-    add("Fennimore", number=1)
-    add("Ottermere", name=None)
-    add("Zarrow", status="missing")
-    add("Quillets", number=1, series_last_number=3)
-    assert look_up(ISFDB=Place()) == [("Plumwick", "Doe")]
-    assert look_up(ISFDB=Place(), Wikidata=Place()) == [("Plumwick", "Doe")]  # only the service that wasn't asked yet
+def test_looking_things_up_makes_no_backup(command, tmp_path):
+    """It only reads, and only so many backups are kept: these would push out the useful ones."""
+    command("book", "harbor")
+    assert not (tmp_path / "backups").exists()
 
 
-def test_a_suggestion_is_used_only_after_a_yes(con, add, path, look_up, answer):
-    add("Plumwick")
-    look_up(ISFDB=Place("The Lanterns", 3), Wikidata=Place("Lantern", 3))
-    [row] = read_csv(path)
-    assert (row[lookup.NUMBER], row[lookup.SAID_BY]) == ("3", "ISFDB: The Lanterns #3; Wikidata: Lantern #3")
-    assert number(con) == (None, None)
-    assert answer("3", ANSWER="yes") == 0
-    assert number(con) == (3, "authority")
-    assert answer("3", ANSWER="") == 1
-    assert number(con) == (None, None)
+def test_control_characters_never_reach_the_terminal(command, shelf):
+    with shelf:
+        add_work(shelf, "Zarrow \x1b[2J", title_key="zarrow")
+    assert "\x1b" not in command("book", "zarrow")[1]
 
 
-def test_a_no_isnt_asked_again(con, add, look_up, answer, scan):
-    add("Plumwick")
-    look_up(ISFDB=Place("Lantern", 3))
-    assert (answer("3", ANSWER="no"), scan(), number(con)) == (0, 0, (None, None))
-
-
-def test_only_one_of_two_different_numbers_can_be_right(con, add, path, look_up, answer):
-    add("Plumwick")
-    look_up(ISFDB=Place("Lantern", 3), Wikidata=Place("Lakes", 12))
-    assert len(read_csv(path)) == 2
-    assert answer("12", ANSWER="yes") == 0  # the other one doesn't need an answer any more
-    with pytest.raises(AppError, match="a yes for two numbers"):
-        answer("3", ANSWER="yes")
-    assert number(con) == (12, "authority")
-
-
-def test_a_number_in_a_file_name_goes_before_an_accepted_one(con, add, path, look_up, answer, scan):
-    add("Plumwick")
-    look_up(ISFDB=Place("Lantern", 3))
-    answer("3", ANSWER="yes")
-    con.execute("UPDATE copy SET series_number = 4, series_source = 'filename'")
-    scan()
-    assert number(con) == (4, "filename") and read_csv(path) == []
-
-
-def test_a_changed_book_id_is_refused(add, look_up, answer):
-    add("Plumwick")
-    look_up(ISFDB=Place("Lantern", 3))
-    with pytest.raises(AppError, match="was changed"):
-        answer("3", BOOK="x")
-
-
-@pytest.mark.parametrize("error", [TimeoutError(), ValueError(), KeyError()])
-def test_a_service_that_fails_is_asked_again_later(con, add, look_up, error):
-    add("Plumwick")
-    assert look_up(ISFDB=error) == [("Plumwick", "Doe")]
-    assert look_up(ISFDB=Place()) == [("Plumwick", "Doe")]
-
-
-def test_a_service_that_keeps_failing_stops_the_lookup(add, look_up):
-    for title in ("Plumwick", "Quillet", "Zarrow", "Ottermere"):
-        add(title)
-    with pytest.raises(AppError, match="ISFDB isn't answering"):
-        look_up(ISFDB=TimeoutError())
-
-
-def test_the_real_services_are_asked_through_their_own_connection(monkeypatch):
-    monkeypatch.setattr(lookup.Web, "get", lambda self, url, params: "")
-    assert set(lookup.ask_services()) == {"ISFDB", "Wikidata"}
-    assert lookup.ask_services()["ISFDB"]("Plumwick", "Doe") == Place()
+def test_the_old_name_of_the_number_search_sends_nothing():
+    with pytest.raises(SystemExit):
+        main(["lookup", "--send"])

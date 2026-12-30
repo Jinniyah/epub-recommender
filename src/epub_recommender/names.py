@@ -6,6 +6,10 @@ import sqlite3
 from .common.normalize import author_key, series_key
 from .errors import AppError
 
+# For a query on `work w`: its authors, the first on the cover first
+AUTHORS = """(SELECT group_concat(name, '; ') FROM (SELECT p.name FROM work_author a JOIN person p ON p.id = a.person_id
+                                                       WHERE a.work_id = w.id ORDER BY a.position))"""
+
 
 def add_person(con: sqlite3.Connection, name: str) -> int:
     """The person with this name or alias, added if new."""
