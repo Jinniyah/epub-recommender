@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from . import copies
+from .common.authors import SUFFIX, last_first
 from .common.csv_files import read_csv
 from .common.sanitize import safe_html
 from .config import Libib
@@ -85,6 +86,20 @@ def _read(path: Path) -> list[dict[str, str]]:
     return [{name: value.strip() for name, value in row.items()} for row in rows]
 
 
+def _authors(creators: str, last_name: str) -> list[str]:
+    """Everyone in 'Ann B. Doe, Bo Roe' as 'Last, First'. Libib's own first name leaves out middle names."""
+    people: list[str] = []
+    for part in (part.strip() for part in re.split(r"[,;]|\s&\s|\sand\s", creators)):
+        if people and SUFFIX.fullmatch(part):
+            people[-1] += f" {part}"  # "Ann Doe, Jr."
+        elif part:
+            people.append(part)
+    authors = [last_first(person) for person in people]
+    if people and last_name and people[0].lower().endswith(f" {last_name.lower()}") and not SUFFIX.fullmatch(last_name):
+        authors[0] = f"{last_name}, {people[0][:-len(last_name)].strip()}"  # knows that "Le Guin" is one last name
+    return authors
+
+
 def _physical_copy(row: dict[str, str], settings: Libib) -> dict[str, Any] | None:
     tags = {tag.strip().lower() for tag in row["tags"].split(",")}
     formats = [tag for tag in settings.physical_format_tags if tag.lower() in tags]
@@ -93,7 +108,7 @@ def _physical_copy(row: dict[str, str], settings: Libib) -> dict[str, Any] | Non
     form, _, stated = formats[0].partition(" - ")  # "paperback - new" is a format and a condition
     conditions = [tag for tag in settings.condition_tags if tag.lower() in tags]
     condition = max(conditions, key=len, default=stated or None)  # "used - like new" says more than "used"
-    author = f"{row['last_name']}, {row['first_name']}" if row["last_name"] and row["first_name"] else row["creators"]
+    author = "; ".join(_authors(row["creators"], row["last_name"]))
     blurb = safe_html(row["description"])
     number, last_number = position(row["notes"]) if row["group"] else (None, None)
     return {

@@ -1,4 +1,4 @@
-"""The lists a scan leaves for the reader to act on: problems and names that aren't standard."""
+"""The lists a scan leaves for the reader to act on, and reading back the ones they can edit."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .common.book_files import BookFileError
-from .common.csv_files import write_csv
+from .common.csv_files import read_csv, write_csv
 from .errors import AppError
 
 
@@ -29,3 +29,20 @@ def write(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]])
     except PermissionError:
         raise AppError(f"The books were scanned, but {path} is open in another program. "
                        "Close it and scan again to bring it up to date.") from None
+
+
+def read_edited(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
+    """Read a list the reader edited in Excel. It must be closed there, because the scan writes it again afterwards."""
+    try:
+        path.open("r+b").close()
+        try:
+            rows = read_csv(path)
+        except UnicodeDecodeError:  # Excel's plain "CSV" type
+            rows = read_csv(path, encoding="cp1252")
+    except PermissionError:
+        raise AppError(f"{path} is open in another program. Close it, then scan again.") from None
+    except UnicodeDecodeError:
+        raise AppError(f"{path} can't be read. In Excel, save it as \"CSV UTF-8\".") from None
+    if rows and not rows[0].keys() >= set(columns):
+        raise AppError(f"{path} is missing a column. Undo that change, or delete the file and scan to get a new one.")
+    return rows

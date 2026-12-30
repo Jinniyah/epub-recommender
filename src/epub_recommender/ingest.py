@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import details, libib, naming_check, scanner
+from . import details, libib, naming_check, people, scanner
 from .config import Config
 from .errors import AppError
 from .reports import Problem
@@ -19,10 +19,13 @@ class Result:
     problems: list[Problem]  # from every step, each listed once
     libib: libib.Result | None  # None if there is no export, or it couldn't be used
     libib_error: str | None
+    look_alikes: int  # author names waiting for an answer
 
 
-def run(con: sqlite3.Connection, settings: Config, covers: Path, progress: Callable[[int, int], None]) -> Result:
+def run(con: sqlite3.Connection, settings: Config, covers: Path, authors: Path,
+        progress: Callable[[int, int], None]) -> Result:
     """A bad Libib export is only a problem to report: it doesn't undo the scan."""
+    people.apply_edits(con, authors)  # first, so a problem with the list stops before anything has changed
     root = Path(settings.library.root)
     books = scanner.scan(con, settings.library, settings.sources)
     names = naming_check.check(con, root)
@@ -34,4 +37,5 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, progress: Calla
         except AppError as bad_export:
             error = str(bad_export)
             problems.append(Problem(settings.libib.export_path, error))
-    return Result(books, names, list(dict.fromkeys(problems)), shelf, error)  # one bad file can be found twice
+    return Result(books, names, list(dict.fromkeys(problems)),  # one bad file can be found twice
+                  shelf, error, people.update_list(con, authors))

@@ -79,6 +79,20 @@ def test_a_set_keeps_its_first_and_last_number(load, copies, notes):
     assert (copies()[0]["series_number"], copies()[0]["series_last_number"]) == (1, 3)
 
 
+@pytest.mark.parametrize("creators,last_name,author", [
+    ("Ann B. Doe", "Doe", "Doe, Ann B."),
+    ("Ann Le Doe", "Le Doe", "Le Doe, Ann"),
+    ("A. B. Doe, Jr.", "Jr.", "Doe Jr., A. B."),
+    ("Ann Doe, Bo C. Roe", "Doe", "Doe, Ann; Roe, Bo C."),
+    ("Ann Doe & Bo Roe", "Roe", "Doe, Ann; Roe, Bo"),
+    ("Homer", "Homer", "Homer"),
+    ("", "", None),
+])
+def test_the_author_is_the_full_name_and_co_authors_are_kept(load, copies, creators, last_name, author):
+    load(book(creators=creators, first_name="Ann", last_name=last_name))
+    assert copies()[0]["author"] == author
+
+
 def test_description_is_sanitized(load, copies):
     load(book(description="Calm.<script>x()</script>"))
     assert (copies()[0]["blurb"], copies()[0]["blurb_source"]) == ("Calm.", "libib")
