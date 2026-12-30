@@ -109,3 +109,11 @@ def test_mistakes_in_other_settings_are_refused(load_text, extra, message):
 def test_a_config_without_sources_is_refused(load_text):
     with pytest.raises(AppError, match="at least one"):
         load_text("[library]\nroot = 'F:\\Books'\n")
+
+
+def test_audiences_and_highest_rating_have_defaults_and_are_checked(load_text):
+    preferences = load_text(MINIMAL).preferences
+    assert (preferences.audiences, preferences.highest_rating) == (("young adult", "new adult", "adult"), "NC-17")
+    for wrong in ('audiences = ["grown-ups"]', "audiences = []", 'highest_rating = "X"'):
+        with pytest.raises(AppError, match="audiences|highest_rating"):
+            load_text(f"{MINIMAL}\n[preferences]\n{wrong}")

@@ -6,7 +6,7 @@
 This is a single-user, content-based, query-driven recommender over about 4,000 works, so collaborative filtering doesn't apply. Explanations must be honest. Many books blend genres, so a hard genre filter would hide good picks. Over time, hard negative signals trap a reader in one corner of the library (a filter bubble), and LLMs favor famous books (popularity bias).
 
 ## Decision
-1. **Hard filters:** an owned copy is present, format, read status, mode (new / continue), "don't recommend," and collections or anthologies only when asked.
+1. **Hard filters:** an owned copy is present, format, read status, mode (new / continue), "don't recommend," collections or anthologies only when asked, the audience, and the highest film-style rating. The last two come from the request, else from the preferences. When a rating limit applies, a book whose profile is unsure is left out, because its rating is a guess.
 2. **Score** the whole catalog: **query match + personal fit**. In v1, personal fit comes from the config preferences; later, from a taste model built on the EventLog. **Genre is a soft boost**: near-misses rank lower and are labeled ("sci-fi, reads like fantasy").
 3. **LLM rerank** of the top 20–40.
 4. **Post-processing:** series entry point or next unread (ADR-004), one card per Work, simple variety (one per series, one or two per author).

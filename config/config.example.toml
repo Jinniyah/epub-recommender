@@ -106,6 +106,8 @@ bn       = false
 [preferences]
 likes     = ["dry, sarcastic humor", "fantasy", "science fiction"]
 turn_offs = ["heavy politics", "slapstick or silly humor"]
+audiences = ["young adult", "new adult", "adult"]   # for a search that doesn't say. Also: "children", "middle grade"
+highest_rating = "NC-17"   # never show books rated higher, unless a search says otherwise: G, PG, PG-13, R or NC-17 (no limit)
 loved_books = []   # e.g., "Author, First — Series #01 — Title" as it appears in your library
 
 # Client ported from epub-automation (ADR-006). Key in Windows Credential Manager.
