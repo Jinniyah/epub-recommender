@@ -102,7 +102,8 @@ kobo     = false
 nook     = false
 bn       = false
 
-# v1 taste: used for scoring and in the rerank prompt (REC-3). Replaced by a setup screen later.
+# v1 taste, for scoring. Replaced by a setup screen later. The app looks for words it knows from the book profiles: genres,
+# tones, writing styles, kinds of humor, and politics, violence, swearing, sex, romance, funny or sad. Nothing here is sent.
 [preferences]
 likes     = ["dry, sarcastic humor", "fantasy", "science fiction"]
 turn_offs = ["heavy politics", "slapstick or silly humor"]
