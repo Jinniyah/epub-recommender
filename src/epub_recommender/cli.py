@@ -14,16 +14,20 @@ from . import (
     config,
     db,
     details,
+    enrich,
     ingest,
     logs,
     lookup,
     matches,
     naming_check,
     people,
+    profiles,
     reports,
     series,
     server,
+    spending,
 )
+from .common import llm
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -41,10 +45,20 @@ def build_parser() -> argparse.ArgumentParser:
     numbers = commands.add_parser("lookup", help="look up unknown series numbers on ISFDB and Wikidata")
     numbers.add_argument("--send", action="store_true", help="really look them up. Without this, only say what would be sent")
     numbers.set_defaults(run=look_up)
+    describe = commands.add_parser("profiles", help="have the AI describe your books, so they can be matched to a mood")
+    describe.add_argument("--send", action="store_true", help="really ask, which costs money. Without this, only say how much")
+    describe.add_argument("--books", type=_count, metavar="N", help="only this many, to try it out")
+    describe.set_defaults(run=make_profiles)
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
     key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
     return parser
+
+
+def _count(text: str) -> int:
+    if not text.isdecimal() or int(text) == 0:
+        raise argparse.ArgumentTypeError("must be a whole number above 0")
+    return int(text)
 
 
 def serve(args: argparse.Namespace) -> None:
@@ -102,6 +116,37 @@ def look_up(args: argparse.Namespace) -> None:
             waiting = lookup.update_list(con, path)
     print(f"{waiting} books have a suggested number."
           + (f" Answer yes or no in {path}, then scan." if waiting else ""))
+
+
+def make_profiles(args: argparse.Namespace) -> None:
+    settings = config.load()
+    ai = settings.llm
+    model = spending.model_for(ai)
+    db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
+    with closing(db.connect(db.DATABASE_PATH)) as con:
+        waiting = enrich.pending(con)
+        books = waiting[:args.books]
+        print(f"{len(waiting)} books have no profile yet.")
+        print(f"Asking {ai.model} about {len(books)} of them costs about ${enrich.estimate(books, ai):.2f}.")
+        print(f"This month's limit is ${ai.monthly_budget_usd:.2f}, and ${spending.this_month(con):.2f} of it is used.")
+        if not args.send:
+            print("Nothing was sent. To make the profiles, run this again with --send.")
+            return
+        if not books:
+            return
+        provider = llm.connect(ai.provider, api_keys.get(ai.provider), ai.model, **model.options)
+        before = spending.this_month(con)
+        try:
+            failed = enrich.run(con, books, lambda details: llm.ask(provider, profiles.PROMPT, details, profiles.SCHEMA),
+                                ai, _show_profiles)
+        finally:
+            print(f"\nThis run cost at most ${spending.this_month(con) - before:.4f}.")
+    print(f"{len(books) - failed} profiles made." + (f" {failed} books got no usable answer. Run it again to retry them."
+                                                    if failed else ""))
+
+
+def _show_profiles(done: int, total: int) -> None:
+    print(f"\rProfiles: {done} of {total}", end="", flush=True)
 
 
 def _show_lookup(service: str, done: int, total: int) -> None:

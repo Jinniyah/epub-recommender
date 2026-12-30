@@ -14,6 +14,8 @@ import jsonschema
 
 TIMEOUT = 60  # seconds for each try
 TRIES = 3  # when the service is busy or the connection drops; the libraries wait longer each time
+ANSWERS = 2  # how often `ask` asks for an answer that fits
+MOST_CALLS = TRIES * ANSWERS  # that one question can lead to
 
 
 @dataclass(frozen=True)
@@ -39,11 +41,15 @@ class Answer:
 
 
 class LLMError(Exception):
-    """No usable answer. The message is safe to show. `usage` still has to be paid for and logged."""
+    """No usable answer. The message is safe to show. `usage` still has to be paid for and logged.
 
-    def __init__(self, message: str, usage: Usage | None = None) -> None:
+    `may_be_billed`: the connection failed after the question was sent, so nobody knows what it cost.
+    """
+
+    def __init__(self, message: str, usage: Usage | None = None, may_be_billed: bool = False) -> None:
         super().__init__(message)
         self.usage = usage or Usage()
+        self.may_be_billed = may_be_billed
 
 
 class Provider(Protocol):
@@ -52,15 +58,16 @@ class Provider(Protocol):
 
 
 class OpenAIProvider:
-    def __init__(self, api_key: str, model: str, base_url: str | None = None) -> None:
+    def __init__(self, api_key: str, model: str, base_url: str | None = None, **options: Any) -> None:
         from openai import OpenAI  # here, because it's slow to import and often not needed
         self.model = model
+        self.options = options  # such as a limit on the answer; models differ in what they accept
         self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=TIMEOUT, max_retries=TRIES - 1)
 
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> Reply:
         try:
             reply = self.client.chat.completions.create(
-                model=self.model, temperature=0,
+                model=self.model, **self.options,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                 response_format={"type": "json_schema",
                                  "json_schema": {"name": "answer", "strict": True, "schema": dict(schema)}})
@@ -107,18 +114,19 @@ class NullProvider:
 PROVIDERS = {"openai": OpenAIProvider, "gemini": GeminiProvider, "none": NullProvider}
 
 
-def connect(provider: str, api_key: str, model: str) -> Provider:
-    return PROVIDERS[provider](api_key, model)
+def connect(provider: str, api_key: str, model: str, **options: Any) -> Provider:
+    """`options` go to the service with every question. Only OpenAI's are supported."""
+    return PROVIDERS[provider](api_key, model, **options)
 
 
 def ask(provider: Provider, system: str, user: str, schema: Mapping[str, Any]) -> Answer:
     """An answer that matches `schema`. An answer that doesn't is asked for once more, then refused."""
     usage = Usage()
-    for _ in range(2):
+    for _ in range(ANSWERS):
         try:
             reply = provider.complete(system, user, schema)
         except LLMError as error:
-            raise LLMError(str(error), usage + error.usage) from None
+            raise LLMError(str(error), usage + error.usage, error.may_be_billed) from None
         usage += reply.usage
         try:
             data = json.loads(reply.text)
@@ -132,6 +140,9 @@ def ask(provider: Provider, system: str, user: str, schema: Mapping[str, Any]) -
 def _unavailable(error: Exception, status: int | None) -> LLMError:
     if status in (401, 403):
         return LLMError("The AI service refused the API key.")
+    if status == 404:
+        return LLMError("The AI service doesn't have this model. It may have been retired.")
     if status == 429:
         return LLMError("The AI service says the limit was reached. Wait a while, or check your plan with the provider.")
-    return LLMError(f"The AI service couldn't be reached or had a problem ({type(error).__name__}).")
+    return LLMError(f"The AI service couldn't be reached or had a problem ({type(error).__name__}).",
+                    may_be_billed=status is None)

@@ -1,0 +1,52 @@
+"""What the AI costs, and the monthly limit that no call may pass (ADR-006)."""
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from .common.llm import MOST_CALLS, Usage
+from .config import Llm
+from .errors import AppError
+
+MOST_OUT = 2_000  # tokens in one answer; a profile takes about 500
+
+
+@dataclass(frozen=True)
+class Model:
+    """Dollars for a million tokens, and the options the model needs."""
+    price_in: float
+    price_out: float
+    options: Mapping[str, Any]
+
+    def cost(self, usage: Usage) -> float:
+        return (usage.tokens_in * self.price_in + usage.tokens_out * self.price_out) / 1_000_000
+
+    def most(self, *sent: str) -> Usage:
+        """More than one question can ever use, all its tries included. A token is at least one byte."""
+        return Usage(MOST_CALLS * sum(len(text.encode()) for text in sent), MOST_CALLS * MOST_OUT)
+
+
+# From developers.openai.com/api/docs/pricing on 2026-12-30. price_in is the rate for text that OpenAI stores to reuse,
+# the highest one, because the answer doesn't say which rate applied: the real bill is lower. No thinking: it's billed too.
+MODELS = {"gpt-6-luna": Model(0.125, 0.50, {"reasoning_effort": "none", "max_completion_tokens": MOST_OUT})}
+
+
+def model_for(settings: Llm) -> Model:
+    if settings.provider != "openai" or settings.model not in MODELS:
+        raise AppError(f"The app doesn't know what {settings.model} costs, so it can't keep to your spending limit. "
+                       f"In [llm] in config.local.toml, set provider to \"openai\" and model to: {', '.join(MODELS)}.")
+    return MODELS[settings.model]
+
+
+def this_month(con: sqlite3.Connection) -> float:
+    """Dollars logged since the first of the month (UTC), whatever they were for."""
+    return con.execute("SELECT coalesce(sum(cost_usd), 0) FROM cost_log"
+                       " WHERE created_at >= strftime('%Y-%m-01', 'now')").fetchone()[0]
+
+
+def record(con: sqlite3.Connection, purpose: str, settings: Llm, usage: Usage) -> None:
+    con.execute("INSERT INTO cost_log (purpose, provider, model, tokens_in, tokens_out, cost_usd) VALUES (?, ?, ?, ?, ?, ?)",
+                (purpose, settings.provider, settings.model, usage.tokens_in, usage.tokens_out,
+                 model_for(settings).cost(usage)))

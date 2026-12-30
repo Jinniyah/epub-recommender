@@ -1,12 +1,14 @@
+import json
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from builders import add_copy, make_libib_csv
+from builders import add_copy, add_work, make_libib_csv
 
-from epub_recommender import catalog, config, db, details, ingest, lookup, people, scanner, series, server
+from epub_recommender import api_keys, catalog, config, db, details, ingest, lookup, people, scanner, series, server
 from epub_recommender.cli import main
+from epub_recommender.common import llm
 from epub_recommender.common.authorities import Place
 from epub_recommender.common.csv_files import read_csv, write_csv
 from epub_recommender.errors import AppError
@@ -102,6 +104,43 @@ def test_lookup_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
     assert sent == [] and "ISFDB: 1 titles, by authors with 1 last names.\nNothing was sent." in capsys.readouterr().out
     assert main(["lookup", "--send"]) == 0
     assert sent == [("One", "Doe")] and "1 books have a suggested number. Answer yes or no" in capsys.readouterr().out
+
+
+def test_profiles_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys, profile):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    monkeypatch.setattr(config, "load", lambda: settings)
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
+    db.migrate(db.DATABASE_PATH)
+    with closing(db.connect(db.DATABASE_PATH)) as con, con:
+        for title in ("One", "Two", "Three"):
+            add_copy(con, work_id=add_work(con, title), path=f"{title}.epub")
+    connected = []
+
+    class Pretend:
+        def complete(self, system, user, schema):
+            return llm.Reply(json.dumps(profile), llm.Usage(1000, 100))
+
+    def connect(*args, **options):
+        connected.append((args, options))
+        return Pretend()
+    monkeypatch.setattr(llm, "connect", connect)
+    monkeypatch.setattr(api_keys, "get", lambda provider: "synthetic-key")
+    assert main(["profiles"]) == 0
+    assert connected == []
+    assert "3 books have no profile yet." in (out := capsys.readouterr().out) and "Nothing was sent." in out
+    assert main(["profiles", "--send", "--books", "2"]) == 0
+    assert connected[0][1]["reasoning_effort"] == "none"  # thinking would be billed as well
+    assert "2 profiles made." in capsys.readouterr().out
+    assert main(["profiles", "--send"]) == 0
+    assert "1 profiles made." in capsys.readouterr().out
+    assert main(["profiles", "--send"]) == 0
+    assert len(connected) == 2  # nothing left to ask
+
+
+@pytest.mark.parametrize("number", ["0", "-1", "ten"])
+def test_a_wrong_number_of_books_is_refused(number):
+    with pytest.raises(SystemExit):
+        main(["profiles", "--books", number])
 
 
 def test_unknown_command_is_an_error(capsys):

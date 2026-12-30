@@ -69,7 +69,7 @@ class Preferences:
 @dataclass(frozen=True)
 class Llm:
     provider: str = "openai"
-    model: str = "gpt-4o-mini"
+    model: str = "gpt-6-luna"
     monthly_budget_usd: float = 10.0
 
 
