@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, details, libib, naming_check, people, scanner
+from . import catalog, details, libib, matches, naming_check, people, scanner
 from .config import Config
 from .errors import AppError
 from .reports import Problem
@@ -21,12 +21,15 @@ class Result:
     libib_error: str | None
     look_alikes: int  # author names waiting for an answer
     works: catalog.Result
+    match_questions: int  # titles that may be the same book, waiting for an answer
 
 
-def run(con: sqlite3.Connection, settings: Config, covers: Path, authors: Path,
+def run(con: sqlite3.Connection, settings: Config, covers: Path, lists: Path,
         progress: Callable[[int, int], None]) -> Result:
-    """A bad Libib export is only a problem to report: it doesn't undo the scan."""
-    people.apply_edits(con, authors)  # first, so a problem with the list stops before anything has changed
+    """`lists` is the folder with the lists the reader can edit. A bad Libib export is only a problem to report: it doesn't undo the scan."""
+    # Answers first, so a problem with a list stops before anything has been scanned
+    matches.apply_edits(con, lists / matches.FILE)
+    people.apply_edits(con, lists / people.FILE)
     root = Path(settings.library.root)
     books = scanner.scan(con, settings.library, settings.sources)
     names = naming_check.check(con, root)
@@ -38,5 +41,8 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, authors: Path,
         except AppError as bad_export:
             error = str(bad_export)
             problems.append(Problem(settings.libib.export_path, error))
+    look_alikes = people.update_list(con, lists / people.FILE)
+    works = catalog.update_works(con)
+    questions = matches.update_list(con, lists / matches.FILE, works.unsure)
     return Result(books, names, list(dict.fromkeys(problems)),  # one bad file can be found twice
-                  shelf, error, people.update_list(con, authors), catalog.update_works(con))
+                  shelf, error, look_alikes, works, questions)

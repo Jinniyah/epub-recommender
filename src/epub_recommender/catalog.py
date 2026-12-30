@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from . import libib, names
+from . import libib, matches, names
 from .common.authors import split_authors
 from .common.normalize import author_key, series_key, title_key
 
@@ -29,7 +29,7 @@ class Result:
     works: int = 0  # with at least one present copy
     copies: int = 0
     added: int = 0
-    disagreeing: int = 0  # titles whose copies have different series numbers
+    unsure: list[list[sqlite3.Row]] = field(default_factory=list)  # copies of a title with different series numbers
 
 
 @dataclass
@@ -44,14 +44,14 @@ def update_works(con: sqlite3.Connection) -> Result:
     aliases = names.author_aliases(con)
     with con:
         copies = con.execute("SELECT * FROM copy ORDER BY id").fetchall()
-        groups, disagreeing = _groups(copies, aliases)
+        groups, unsure = _groups(copies, aliases, matches.decisions(con, aliases))
         added = _assign(con, groups)
         _link_originals(con)
         _link_omnibuses(con, aliases)
         _link_libib(con, aliases)
         _take_history(con, aliases)
     works, present = con.execute("SELECT count(DISTINCT work_id), count(*) FROM copy WHERE status = 'present'").fetchone()
-    return Result(works, present, added, disagreeing)
+    return Result(works, present, added, unsure)
 
 
 def merge_works(con: sqlite3.Connection, work: int, into: int) -> None:
@@ -68,7 +68,9 @@ def _keys(authors: Iterable[str], title: str, aliases: dict[str, str]) -> list[K
     return [(aliases.get(key, key), title_key(title)) for key in keys]
 
 
-def _groups(copies: list[sqlite3.Row], aliases: dict[str, str]) -> tuple[list[_Group], int]:
+def _groups(copies: list[sqlite3.Row], aliases: dict[str, str],
+            decided: dict[matches.Pair, bool]) -> tuple[list[_Group], list[list[sqlite3.Row]]]:
+    """The groups, and the copies of each title whose numbers disagree, decided or not."""
     leader: dict[Key, Key] = {}
 
     def find(key: Key) -> Key:
@@ -76,22 +78,31 @@ def _groups(copies: list[sqlite3.Row], aliases: dict[str, str]) -> tuple[list[_G
             key = leader[key]
         return key
 
-    known, alone = [], []
+    known, groups, unsure = [], [], []
     for copy in copies:
         keys = _keys(split_authors(copy["author"] or ""), copy["title"], aliases)
         if not keys:
-            alone.append(_Group([], [copy]))
+            groups.append(_Group([], [copy]))
             continue
         known.append((copy, keys))
         for key in keys[1:]:
             leader[find(key)] = find(keys[0])
+    for (author, one, other), same in decided.items():
+        if same:
+            leader[find((author, other))] = find((author, one))
     together: dict[Key, _Group] = {}
     for copy, keys in known:
         group = together.setdefault(find(keys[0]), _Group([]))
         group.copies.append(copy)
         group.keys += [key for key in keys if key not in group.keys]
-    parts = [_split(group) for group in together.values()]
-    return [group for part in parts for group in part] + alone, sum(len(part) > 1 for part in parts)
+    for group in together.values():
+        parts = _split(group)
+        if len(parts) > 1:
+            unsure.append(group.copies)
+            if any(decided.get((author, title, title)) for author, title in group.keys):
+                parts = [group]
+        groups += parts
+    return groups, unsure
 
 
 def _split(group: _Group) -> list[_Group]:
@@ -212,26 +223,30 @@ def _link_libib(con: sqlite3.Connection, aliases: dict[str, str]) -> None:
         work = copies.get(row["libib_id"])
         if work is None:
             book = libib.describe(json.loads(row["data"]), series_names)
-            matches = set().union(*(works[key] for key in _keys(book.authors, book.title, aliases) if key in works))
-            if len(matches) == 1:
-                work = matches.pop()
-            elif not matches or row["work_id"] in matches:
+            found = set().union(*(works[key] for key in _keys(book.authors, book.title, aliases) if key in works))
+            if len(found) == 1:
+                work = found.pop()
+            elif not found or row["work_id"] in found:
                 work = row["work_id"]  # nothing better is known
         if work != row["work_id"]:
             con.execute("UPDATE libib_row SET work_id = ? WHERE libib_id = ?", (work, row["libib_id"]))
 
 
-def _works_by_key(con: sqlite3.Connection) -> dict[Key, set[int]]:
-    works = defaultdict(set)
+def _works_by_key(con: sqlite3.Connection) -> defaultdict[Key, set[int]]:
+    works: defaultdict[Key, set[int]] = defaultdict(set)
     for work, title, author in con.execute("SELECT w.id, w.title_key, p.name FROM work w"
                                            " JOIN work_author a ON a.work_id = w.id JOIN person p ON p.id = a.person_id"):
         works[author_key(author), title].add(work)
+    for work, title, author in con.execute("SELECT c.work_id, c.title, p.name FROM copy c"
+                                           " JOIN work_author a USING (work_id) JOIN person p ON p.id = a.person_id"):
+        works[author_key(author), title_key(title)].add(work)  # a copy can have another title than its work
     return works
 
 
 def _take_history(con: sqlite3.Connection, aliases: dict[str, str]) -> None:
     """Turn each Libib status into one reading event. A book read elsewhere becomes a work without copies."""
     series_names = libib.known_series(con)
+    works = _works_by_key(con)
     rows = con.execute("SELECT libib_id, data, work_id FROM libib_row WHERE NOT history_taken"
                        " AND data ->> 'status' IS NOT NULL ORDER BY data ->> 'completed' IS NULL, libib_id").fetchall()
     for row in rows:
@@ -242,11 +257,13 @@ def _take_history(con: sqlite3.Connection, aliases: dict[str, str]) -> None:
         book = libib.describe(data, series_names)
         work = row["work_id"]
         if work is None:
-            matches = set().union(*(_works_by_key(con).get(key, set()) for key in _keys(book.authors, book.title, aliases)))
-            work = min(matches, default=None)
+            keys = _keys(book.authors, book.title, aliases)
+            work = min(set().union(*(works[key] for key in keys)), default=None)
         if work is None:
             work = _new_work(con, book.title, "libib")
             _set_authors(con, work, book.authors, title_key(book.title))
+            for key in keys:
+                works[key].add(work)
         if not con.execute("SELECT 1 FROM reading_event WHERE work_id = ? AND kind = ? AND source = 'libib'",
                            (work, kind)).fetchone():  # an ebook and an audiobook row both say it was read
             date = data.get(dated, "")

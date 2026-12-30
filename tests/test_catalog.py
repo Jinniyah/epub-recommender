@@ -64,13 +64,13 @@ def test_different_numbers_in_the_same_series_are_never_joined(con, add, work_of
     unknown = add(series="Lantern")
     result = catalog.update_works(con)
     assert len({work_of(copy) for copy in (one, two, unknown)}) == 3
-    assert result.disagreeing == 1
+    assert [[copy["id"] for copy in copies] for copies in result.unsure] == [[one, two, unknown]]
 
 
 def test_numbers_in_two_different_series_dont_keep_a_book_apart(con, add, work_of):
     one, two = add(series="Lantern", series_number=1), add(series="Lakes", series_number=12)
     unknown = add(series="Lantern")
-    assert catalog.update_works(con).disagreeing == 0
+    assert catalog.update_works(con).unsure == []
     assert work_of(one) == work_of(two) == work_of(unknown)
 
 

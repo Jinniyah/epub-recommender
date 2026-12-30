@@ -9,7 +9,7 @@ from contextlib import closing
 from getpass import getpass
 from importlib.metadata import version
 
-from . import api_keys, config, db, details, ingest, logs, naming_check, reports, server
+from . import api_keys, config, db, details, ingest, logs, matches, naming_check, people, reports, server
 from .errors import AppError
 
 log = logging.getLogger(__name__)
@@ -41,8 +41,8 @@ def scan(args: argparse.Namespace) -> None:
     db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
     print("Looking through your library folders...")
     with closing(db.connect(db.DATABASE_PATH)) as con:
-        authors = db.DATABASE_PATH.with_name("authors.csv")
-        result = ingest.run(con, settings, details.COVERS, authors, _show_progress)
+        lists = db.DATABASE_PATH.parent
+        result = ingest.run(con, settings, details.COVERS, lists, _show_progress)
     books, shelf = result.books, result.libib
     if result.libib_error:
         print(result.libib_error)
@@ -54,7 +54,9 @@ def scan(args: argparse.Namespace) -> None:
         print(f"{books.unfinished} may still be copying. Scan again in a few minutes to add them.")
     print(f"That makes {result.works.works} different books from {result.works.copies} copies, {result.works.added} new.")
     print(f"{result.look_alikes} author names look like another one."
-          + (f" Answer yes or no in {authors}, then scan again." if result.look_alikes else ""))
+          + (f" Answer yes or no in {lists / people.FILE}, then scan again." if result.look_alikes else ""))
+    print(f"{result.match_questions} titles may be the same book as another one."
+          + (f" Answer yes or no in {lists / matches.FILE}, then scan again." if result.match_questions else ""))
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
     _report("problems", "problems.csv", ("File", "Problem"), problems)
     _report("names that aren't standard", "naming_check.csv", naming_check.COLUMNS, result.names)

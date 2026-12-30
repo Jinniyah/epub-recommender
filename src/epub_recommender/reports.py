@@ -31,6 +31,14 @@ def write(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]])
                        "Close it and scan again to bring it up to date.") from None
 
 
+def yes_or_no(answer: str, question: str) -> bool | None:
+    """None if it isn't answered yet. `question` says which answer to correct."""
+    answers = {"": None, "yes": True, "y": True, "no": False, "n": False}
+    if (word := answer.strip().lower()) not in answers:
+        raise AppError(f"The answer for {question} must be yes or no, not \"{answer}\".")
+    return answers[word]
+
+
 def read_edited(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
     """Read a list the reader edited in Excel. It must be closed there, because the scan writes it again afterwards."""
     try:
