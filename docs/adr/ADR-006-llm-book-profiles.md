@@ -13,7 +13,8 @@ Mood requests ("dry humor, not political") can't be answered from blurbs. An LLM
 - A **film-style rating** (G to NC-17) and the romance pairing label are worked out from the profile each time and never stored, so correcting a score corrects them. The rating is the highest one any single trait reaches. The pairing is information only and never hides a book.
 - Small faults in a valid answer, such as a list that is too long, are repaired instead of paying for another try.
 - Each profile records **model, prompt version, date, and confidence**.
-- Cost preview, monthly budget cap, resumable runs.
+- Cost preview, monthly budget cap, resumable runs. The most a question could cost, retries included, must fit in what is left of the cap before it is asked. A call with an unknown cost counts as that most. A model without a known price is refused.
+- The model is **gpt-6-luna**. The spike's gpt-4o-mini is retired on 2027-01-14.
 - The **LLM client is ported from epub-automation** (provider registry; OpenAI, Gemini, and a null provider), with schema validation, retry, and token usage added. Provider and model are config settings; the key lives in Windows Credential Manager. Prompts belong to the app, not the client. The LLM gets no tools, and its output is untrusted.
 
 ## Consequences

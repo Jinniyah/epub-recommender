@@ -143,6 +143,26 @@ def test_busy_service_is_tried_again(service):
     assert answer.data == {"humor": 2} and len(service.requests) == 2
 
 
+def test_options_go_with_every_openai_question(service):
+    service.replies = [openai_reply('{"humor": 2}')]
+    ask(OpenAIProvider("synthetic-key", "test-model", service.url, max_completion_tokens=9), "Rate it.", "Quiet", SCHEMA)
+    assert service.requests[0][2]["max_completion_tokens"] == 9
+
+
+def test_a_retired_model_is_explained(provider, service):
+    service.replies = [(404, {"error": {"message": "gone", "code": 404}})]
+    with pytest.raises(LLMError, match="retired") as error:
+        ask(provider, "Rate it.", "Quiet", SCHEMA)
+    assert not error.value.may_be_billed
+
+
+def test_a_lost_connection_may_still_be_billed(monkeypatch):
+    monkeypatch.setattr(llm, "TRIES", 1)
+    with pytest.raises(LLMError) as error:
+        ask(OpenAIProvider("synthetic-key", "test-model", "http://127.0.0.1:9"), "Rate it.", "Quiet", SCHEMA)
+    assert error.value.may_be_billed
+
+
 def test_ai_turned_off_makes_no_request():
     with pytest.raises(LLMError, match="turned off"):
         ask(llm.connect("none", "", ""), "Rate it.", "Quiet", SCHEMA)

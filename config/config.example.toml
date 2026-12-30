@@ -112,8 +112,8 @@ loved_books = []   # e.g., "Author, First — Series #01 — Title" as it appear
 # Gemini free tier: Google sees the text sent; never enable billing on that project.
 [llm]
 provider           = "openai"        # "openai" or "gemini"
-model              = "gpt-4o-mini"   # e.g., a Gemini Flash model when provider = "gemini"
-monthly_budget_usd = 10.0
+model              = "gpt-6-luna"    # the only one the app knows the price of, which it needs to keep to the limit
+monthly_budget_usd = 10.0            # the app stops asking before this is passed
 
 [app]
 port           = 0      # 0 = pick a free port at launch; always bound to 127.0.0.1

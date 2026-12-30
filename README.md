@@ -92,6 +92,11 @@ preferred name (for a pen name, the author's main name). `data/matches.csv` work
 [ISFDB](https://www.isfdb.org) and [Wikidata](https://www.wikidata.org), which sends them the titles and the authors' last names, and lists what it found in
 `data/numbers.csv`. A number is only used after your yes.
 
+`run.bat profiles` shows how many books the AI hasn't described yet and about what that costs. `run.bat profiles --send` makes the
+profiles, and `--books 20` tries it on 20 books first. It sends OpenAI the title, author, series, page count and description of each book, and
+nothing about you. It stops before your monthly limit (`monthly_budget_usd` in the settings) is passed. You can stop it with Ctrl+C and run it
+again later: finished books aren't paid for twice. It needs your API key, saved once with `run.bat set-key openai`.
+
 ## Documentation
 
 | Document | What's in it |

@@ -13,18 +13,6 @@ PINNED = {"3": "d16d7ebf957d8698"}
 
 
 @pytest.fixture
-def profile():
-    """A made-up answer for a book where nothing special happens."""
-    return {
-        "known_book": True, "work_type": "novel", "genre_primary": "cozy fantasy", "genre_secondary": [],
-        "audience": "adult", "length": "novel", "story_line": "balanced", "tone": ["cozy"], "style": ["plain"],
-        "humor_style": ["none"], "content_warnings": [], "world": "invented world", "era": "timeless / invented",
-        "ending": "happy", "nonfiction": {"subject": "not nonfiction", "kind": "not nonfiction", "depth": "not nonfiction"},
-        "scores": {scale: {"why": "Made up.", "value": 0} for scale in profiles.SCALES}, "romance_pairing": [],
-        "changes_over_time": "", "hook": "A lamp keeper counts lamps.", "dont_recommend": False, "confidence": 0.9}
-
-
-@pytest.fixture
 def scored(profile):
     def run(warnings=(), **scores):
         for scale, value in scores.items():
