@@ -9,7 +9,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
-from . import history, profiles
+from . import history, profiles, tastes
 from .config import Preferences
 from .lookup import current_profiles
 from .profiles import Profile
@@ -30,7 +30,9 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
         media[work].add(medium)
     works = {row["id"]: row for row in con.execute("SELECT id, series_id, work_type FROM work")}
     readings = history.readings(con)
+    loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
     started = {works[work]["series_id"] for work, reading in readings.items() if reading.status in ("read", "reading")}
+    started |= {works[work]["series_id"] for work in loved}
     never = {work for (work,) in con.execute("SELECT work_id FROM feedback WHERE outcome = 'never' AND undone_at IS NULL")}
     known = current_profiles(con)
 
@@ -41,7 +43,7 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
             return "another format"
         if work in never:
             return "never recommend"
-        if readings.get(work, history.Reading()).status != "unread":
+        if work in loved or readings.get(work, history.Reading()).status != "unread":
             return "already read or started"
         if wishes["mode"] == "continue" and not in_started_series:
             return "not in a series you started"
