@@ -1,11 +1,13 @@
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from builders import add_copy, make_libib_csv
 
-from epub_recommender import catalog, config, db, details, ingest, people, scanner, series, server
+from epub_recommender import catalog, config, db, details, ingest, lookup, people, scanner, series, server
 from epub_recommender.cli import main
+from epub_recommender.common.authorities import Place
 from epub_recommender.common.csv_files import read_csv, write_csv
 from epub_recommender.errors import AppError
 
@@ -83,6 +85,23 @@ def test_answers_are_read_once_even_if_the_scan_fails(con, monkeypatch, tmp_path
     for module, column in ((people, people.PREFERRED), (series, series.PREFERRED)):
         assert {row[column] for row in read_csv(tmp_path / module.FILE)} == {"Changed, Name"}
     assert len(read_csv(tmp_path / people.FILE)) == 2  # both names, so the list was written again
+
+
+def test_lookup_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    monkeypatch.setattr(config, "load", lambda: settings)
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
+    db.migrate(db.DATABASE_PATH)
+    with closing(db.connect(db.DATABASE_PATH)) as con:
+        add_copy(con, path="1.epub", title="One", title_source="filename", author="Doe, Ann", series="Lantern")
+        catalog.update_works(con)
+        series.place_works(con)
+    sent = []
+    monkeypatch.setattr(lookup, "ask_services", lambda: {"ISFDB": lambda *asked: sent.append(asked) or Place("Lantern", 3)})
+    assert main(["lookup"]) == 0
+    assert sent == [] and "ISFDB: 1 titles, by authors with 1 last names.\nNothing was sent." in capsys.readouterr().out
+    assert main(["lookup", "--send"]) == 0
+    assert sent == [("One", "Doe")] and "1 books have a suggested number. Answer yes or no" in capsys.readouterr().out
 
 
 def test_unknown_command_is_an_error(capsys):
