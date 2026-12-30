@@ -35,6 +35,7 @@ def test_scan_says_what_it_found_and_writes_the_problems_beside_the_database(mon
     out = capsys.readouterr().out
     assert "1 new, 0 changed, 0 moved, 0 missing." in out
     assert "0 names that aren't standard." in out
+    assert "1 different books from 1 copies, 1 new." in out
     report = (tmp_path / "data" / "problems.csv").read_text(encoding="utf-8")
     assert report.count("Harbor_bad") == 1 and report.count("Harbor.epub") == 1  # damaged, listed once
     monkeypatch.setattr(scanner, "SETTLE_SECONDS", 9999)

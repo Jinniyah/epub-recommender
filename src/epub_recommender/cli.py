@@ -52,6 +52,7 @@ def scan(args: argparse.Namespace) -> None:
               + (f", {shelf.missing} no longer listed." if shelf.missing else "."))
     if books.unfinished:
         print(f"{books.unfinished} may still be copying. Scan again in a few minutes to add them.")
+    print(f"That makes {result.works.works} different books from {result.works.copies} copies, {result.works.added} new.")
     print(f"{result.look_alikes} author names look like another one."
           + (f" Answer yes or no in {authors}, then scan again." if result.look_alikes else ""))
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]

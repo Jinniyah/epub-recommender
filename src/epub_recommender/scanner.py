@@ -6,6 +6,7 @@ scan, so parser fixes reach old copies; a file is only opened when it's new or c
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 import stat
 import time
@@ -26,6 +27,7 @@ from .reports import Problem, unreadable
 
 EXTENSIONS = {"ebook": {".epub", ".azw", ".azw3", ".mobi"}, "audiobook": {".mp3", ".m4a", ".m4b"}}
 TEMPORARY = ("~", ".")  # how unfinished and hidden files start
+VERSION = re.compile(r"[\[(](dramatized|abridged)\b[^\])]*[\])]", re.IGNORECASE)  # "[Dramatized Adaptation]"
 SETTLE_SECONDS = 300  # a file newer than this may still be being written
 
 
@@ -228,11 +230,13 @@ def _position(text: str | None) -> float | None:
 
 def _save(con: sqlite3.Connection, book: _Found, row: sqlite3.Row | None, details: dict[str, Any],
           result: Result) -> None:
-    cleaned = book.source.role == "cleaned"  # the folder says so, never the file name
+    version, version_source = "original", None
+    if book.source.role == "cleaned":  # the folder says so, never the file name
+        version, version_source = "cleaned", "folder"
+    elif marked := VERSION.search(book.name):
+        version, version_source = marked[1].lower(), "folder" if book.source.layout == "folder_per_book" else "filename"
     values = {"path": book.path, "medium": book.source.type, "format": book.format, "file_stamp": book.stamp,
-              "collection": book.source.collection, "source_label": book.source.label, **details}
-    if cleaned or (row and row["version_kind"] == "cleaned"):
-        values |= {"version_kind": "cleaned" if cleaned else "original", "version_source": "folder" if cleaned else None}
+              "collection": book.source.collection, "source_label": book.source.label, "version_kind": version, "version_source": version_source, **details}
     if row is None:
         copies.insert(con, values | {"added_on": date.today().isoformat()})
         result.added += 1

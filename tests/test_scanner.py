@@ -80,6 +80,13 @@ def test_cleaned_comes_from_the_folder_and_never_the_name(root, scan, copies):
     assert copies()["Doe, Ann — Plain.epub"]["version_kind"] == "cleaned"
 
 
+def test_a_dramatization_is_marked_so_it_never_passes_for_the_novel(root, scan, copies):
+    make_audio_folder(root / "Audio" / "Doe, Ann — Harbor [Dramatized Adaptation]", title="t", author="a")
+    scan(AUDIO)
+    [row] = copies().values()
+    assert (row["version_kind"], row["version_source"]) == ("dramatized", "folder")
+
+
 def test_a_name_that_isnt_standard_is_read_from_the_file(root, scan, copies):
     add(root, "harbor_final")
     scan()

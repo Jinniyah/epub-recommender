@@ -8,6 +8,7 @@ The same story can exist as an original EPUB, a cleaned EPUB, an AI audiobook, a
 ## Decision
 - **Work** = the story. It has a **stable internal ID**; author + series + number + title is a *matching attribute*, never the key. Profiles and reading history attach to the Work. A Work may have **zero copies** (a book read elsewhere: it informs taste but is never recommended).
 - **Copy** = a thing you have (file, audio folder, physical book). Version is **columns on Copy**, not a table: `version_kind` (original, cleaned, dramatized, abridged, translated) and `derived_from_copy_id`. Also format, path or Libib ID, `collection` (the store account it came from — a label, not an owner), narrator, condition, and status (present / missing / withdrawn).
+- Copies are grouped by author (any co-author) and title. Copies with different known numbers in the same series stay separate Works until a person decides. When Works join, the one with reading history keeps its ID.
 - Matching uses confidence scores; manual merge/split decisions are stored and survive re-scans.
 - **Schema ready, features later:** columns needed by post-v1 features (collection, zero-copy Works) exist from the first migration; their features do not.
 

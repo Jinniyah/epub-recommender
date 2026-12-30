@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import details, libib, naming_check, people, scanner
+from . import catalog, details, libib, naming_check, people, scanner
 from .config import Config
 from .errors import AppError
 from .reports import Problem
@@ -20,6 +20,7 @@ class Result:
     libib: libib.Result | None  # None if there is no export, or it couldn't be used
     libib_error: str | None
     look_alikes: int  # author names waiting for an answer
+    works: catalog.Result
 
 
 def run(con: sqlite3.Connection, settings: Config, covers: Path, authors: Path,
@@ -38,4 +39,4 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, authors: Path,
             error = str(bad_export)
             problems.append(Problem(settings.libib.export_path, error))
     return Result(books, names, list(dict.fromkeys(problems)),  # one bad file can be found twice
-                  shelf, error, people.update_list(con, authors))
+                  shelf, error, people.update_list(con, authors), catalog.update_works(con))
