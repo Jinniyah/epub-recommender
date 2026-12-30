@@ -62,10 +62,22 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
     return Choice(allowed, left_out)
 
 
+def _wants_nonfiction(wishes: Wishes) -> bool:
+    return "nonfiction" not in wishes["not_genres"] and ("nonfiction" in wishes["genres"] or bool(wishes["subjects"]))
+
+
+def _is_nonfiction(profile: Profile) -> bool:
+    """Essays are a collection or an anthology, so their subject tells."""
+    return ("nonfiction" in (profile["work_type"], profile["genre_primary"])
+            or (profile["work_type"] in SHORT_STORIES and profile["nonfiction"]["subject"] != "not nonfiction"))
+
+
 def _profile_reason(profile: Profile, work_type: str | None, wishes: Wishes, preferences: Preferences) -> str | None:
     """`work_type` is what the catalog knows. It goes before the AI's answer."""
     if profile["dont_recommend"]:
         return "never recommend"
+    if _is_nonfiction(profile) and not _wants_nonfiction(wishes):
+        return "nonfiction"
     if ((work_type or profile["work_type"]) in SHORT_STORIES) != wishes["short_stories"]:
         return "not short stories" if wishes["short_stories"] else "short stories"
     if profile["audience"] not in (wishes["audiences"] or preferences.audiences):

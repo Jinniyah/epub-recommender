@@ -42,6 +42,25 @@ def test_only_owned_books_are_shown(con, add, choose):
     assert choose() == (["Harbor"], {})
 
 
+MEMOIR = {"work_type": "nonfiction", "genre_primary": "humor / satire",
+          "nonfiction": {"subject": "food", "kind": "narrative", "depth": "introduction"}}
+
+
+def test_nonfiction_is_only_shown_when_asked_for(add, choose):
+    add("Harbor")
+    add("Lantern", **MEMOIR)
+    add("Zarrow", genre_primary="nonfiction")
+    assert choose() == (["Harbor"], {"nonfiction": 2})
+    assert choose(genres=["nonfiction"])[0] == choose(subjects=["food"])[0] == ["Harbor", "Lantern", "Zarrow"]
+    assert choose(subjects=["food"], not_genres=["nonfiction"])[0] == ["Harbor"]
+
+
+def test_essays_are_nonfiction_among_the_short_stories(add, choose):
+    add("Harbor", work_type="collection")
+    add("Lantern", **MEMOIR | {"work_type": "collection"})
+    assert choose(short_stories=True)[0] == ["Harbor"]
+
+
 def test_the_format_must_be_one_that_is_owned(con, add, choose):
     both = add("Harbor")
     add_copy(con, work_id=both, path="Harbor", medium="audiobook")
