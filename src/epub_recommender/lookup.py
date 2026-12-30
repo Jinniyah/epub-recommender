@@ -133,6 +133,24 @@ def current_profiles(con: sqlite3.Connection, work: int | None = None) -> dict[i
         "model": row["model"], "prompt_version": row["prompt_version"], "created_at": row["created_at"]} for row in rows}
 
 
+def with_pairing(con: sqlite3.Connection, pairing: str) -> list[Facts]:
+    """Every owned book with this romance pairing, main or side plot, and its present copies."""
+    copies = defaultdict(list)
+    for copy in con.execute("SELECT work_id, medium, format, collection, path, libib_id FROM copy"
+                            " WHERE status = 'present' AND work_id IS NOT NULL ORDER BY id"):
+        copies[copy["work_id"]].append({name: copy[name] for name in copy.keys() if name != "work_id"})  # noqa: SIM118
+    wanted = {work: profile for work, profile in current_profiles(con).items()
+              if work in copies and pairing in profiles.pairings(profile)}
+    books = con.execute(f"SELECT w.id, w.title, {AUTHORS} AS authors FROM work w ORDER BY authors COLLATE NOCASE, w.title COLLATE NOCASE")
+    return [dict(row) | {"pairing": profiles.pairing_label(wanted[row["id"]]), "copies": copies[row["id"]]}
+            for row in books if row["id"] in wanted]
+
+
+def without_profile(con: sqlite3.Connection) -> int:
+    return con.execute("SELECT count(DISTINCT work_id) FROM copy WHERE status = 'present' AND work_id NOT IN"
+                       " (SELECT work_id FROM profile WHERE prompt_version = ?)", (profiles.VERSION,)).fetchone()[0]
+
+
 # ---- Showing as plain text
 
 def book_lines(facts: Facts) -> list[str]:
@@ -208,6 +226,27 @@ def _place(item: Facts) -> str:
 def _reading(facts: Facts) -> str:
     reading = facts["reading"]
     return STATUS[reading["status"]] + (f", {reading['rating']:g} of 5 stars" if reading["rating"] else "")
+
+
+def pairing_lines(books: Iterable[Facts]) -> list[str]:
+    return [line for item in books for line in (
+        f"{item['title']}, by {item['authors'] or 'unknown'}: {item['pairing']}",
+        *(f"    {copy['path'] or _shelf(copy)}" for copy in item["copies"]))]
+
+
+PAIRING_FILE = "romance_pairing.csv"
+PAIRING_COLUMNS = ("Title", "Author", "Romance pairing", "Format", "Collection", "Path")
+
+
+def pairing_rows(books: Iterable[Facts]) -> list[dict[str, str]]:
+    """One row for each copy."""
+    return [dict(zip(PAIRING_COLUMNS, (item["title"], item["authors"] or "", item["pairing"], copy["format"] or copy["medium"],
+                                       copy["collection"], copy["path"] or _shelf(copy)), strict=True))
+            for item in books for copy in item["copies"]]
+
+
+def _shelf(copy: Facts) -> str:
+    return f"{copy['medium']}, Libib {copy['libib_id']}"
 
 
 class Kind(NamedTuple):

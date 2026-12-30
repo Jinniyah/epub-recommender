@@ -27,8 +27,8 @@ def write(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, Any]])
     try:
         write_csv(path, columns, rows)
     except PermissionError:
-        raise AppError(f"The books were scanned, but {path} is open in another program. "
-                       "Close it and scan again to bring it up to date.") from None
+        raise AppError(f"{path} is open in another program, so it couldn't be updated. "
+                       "Everything else is saved. Close it and run this again.") from None
 
 
 def yes_or_no(answer: str, question: str) -> bool | None:

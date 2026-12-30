@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, details, libib, matches, naming_check, people, scanner, series, series_numbers
+from . import catalog, details, libib, lookup, matches, naming_check, people, scanner, series, series_numbers
 from .config import Config
 from .errors import AppError
 from .reports import Problem
@@ -46,6 +46,9 @@ def run(con: sqlite3.Connection, settings: Config, covers: Path, lists: Path,
         except AppError as bad_export:
             error = str(bad_export)
             problems.append(Problem(settings.libib.export_path, error))
+    if unknown := len(lookup.with_pairing(con, "unknown")):
+        problems.append(Problem("Book profiles", f"{unknown} books have an unknown romance pairing. "
+                                                 "To list them, run: run.bat lookup romance-pairing unknown"))
     look_alikes = people.update_list(con, lists / people.FILE)
     works = catalog.update_works(con)
     series.place_works(con)
