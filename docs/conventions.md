@@ -31,7 +31,7 @@
 
 ## LLM (ADR-006, 007)
 - Structured JSON validated against a schema; retry on malformed output.
-- 0–3 scales anchored with real books from the library; prompts in version control.
+- 0–3 scales anchored with famous books, not taken from the library (the prompt is public); prompts in version control.
 - Profiles record model, prompt version, date, confidence.
 - No tools or actions for the LLM; its output is untrusted input.
 - "Why this" is built from actual scoring signals.

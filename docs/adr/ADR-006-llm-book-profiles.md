@@ -8,8 +8,10 @@ Mood requests ("dry humor, not political") can't be answered from blurbs. An LLM
 ## Decision
 - **One profile per Work**, generated once and cached, as **structured JSON**: the provider's **strict Structured Outputs** mode, then validation against the full schema; retry once on failure. Plain JSON mode drifted off the controlled lists in 95% of spike profiles (ADR-011).
 - Fields are organized by **appeal factor**, plus what matters to this reader: humor style, politics, reading weight, profanity, content warnings, setting, length, work type (novel / collection / anthology).
-- Scales are **0–3** (none / light / moderate / heavy), with **an example book at every level**, preferring well-known books from the library. The model writes a short justification before each score. End-point-only anchors let scores bunch in the middle.
+- Scales are **0–3** (none / light / moderate / heavy), with **an example book at every level**: famous books that the model knows well. They aren't taken from the library, because the prompt is public. The model writes a short justification before each score. End-point-only anchors let scores bunch in the middle.
 - **Genre, subgenre, and audience come from a controlled list** (trimmed from Library of Congress genre terms and BISAC). Anything else fails validation.
+- A **film-style rating** (G to NC-17) and the romance pairing label are worked out from the profile each time and never stored, so correcting a score corrects them. The rating is the highest one any single trait reaches. The pairing is information only and never hides a book.
+- Small faults in a valid answer, such as a list that is too long, are repaired instead of paying for another try.
 - Each profile records **model, prompt version, date, and confidence**.
 - Cost preview, monthly budget cap, resumable runs.
 - The **LLM client is ported from epub-automation** (provider registry; OpenAI, Gemini, and a null provider), with schema validation, retry, and token usage added. Provider and model are config settings; the key lives in Windows Credential Manager. Prompts belong to the app, not the client. The LLM gets no tools, and its output is untrusted.
