@@ -88,6 +88,10 @@ To load your books, or after adding some, run `run.bat scan`. It only reads your
 The scan also writes `data/authors.csv`, with every author and the names that look alike. Open it in Excel to answer yes or no, or to type a
 preferred name (for a pen name, the author's main name). `data/matches.csv` works the same way for titles that may be the same book, and `data/series.csv` for series: answer same, part or no, and type the series it's part of or the book to start with where you want to. Save and close the file, then scan again.
 
+`run.bat lookup` shows how many books have an unknown place in their series. `run.bat lookup --send` looks them up on
+[ISFDB](https://www.isfdb.org) and [Wikidata](https://www.wikidata.org), which sends them the titles and the authors' last names, and lists what it found in
+`data/numbers.csv`. A number is only used after your yes.
+
 ## Documentation
 
 | Document | What's in it |

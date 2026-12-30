@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
-from . import libib, names, reports
+from . import libib, lookup, names, reports
 from .catalog import SOURCES
 from .common.normalize import series_key, title_key
 from .errors import AppError
@@ -42,11 +42,12 @@ def place_works(con: sqlite3.Connection) -> None:
     with con:
         _join_same_names(con)
         mentions = _mentions(con)
+        accepted = lookup.accepted_numbers(con)
         parents = dict(con.execute("SELECT id, parent_id FROM series").fetchall())
         works = con.execute("SELECT * FROM work ORDER BY id").fetchall()
         orders = {row["work_id"]: (row["order_code"], row["order_number"]) for row in con.execute(
             "SELECT * FROM copy WHERE order_number IS NOT NULL ORDER BY status = 'present', id DESC")}
-        places = {work["id"]: _place(work, mentions[work["id"]], parents) for work in works}
+        places = {work["id"]: _place(work, mentions[work["id"]], parents, accepted.get(work["id"])) for work in works}
         universes = _universes(con, places, orders, parents)
         for work in works:
             place, order = places[work["id"]], orders.get(work["id"], (None, None))
@@ -104,8 +105,12 @@ def _series_for(con: sqlite3.Connection, name: str, people: list[int], now: int 
     return series
 
 
-def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int | None]) -> tuple:
-    """Series, its source, number, its source. Between a series and the universe it's in, the series wins."""
+def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int | None],
+           accepted: float | None) -> tuple:
+    """Series, its source, number, its source. Between a series and the universe it's in, the series wins.
+
+    `accepted` is a number from an outside source that a person agreed with. The files and Libib go first.
+    """
     if work["series_source"] == "manual":
         series, source = work["series_id"], "manual"
     else:
@@ -115,7 +120,11 @@ def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int |
     if work["series_number_source"] == "manual" and work["series_id"] == series:
         return series, source, work["series_number"], "manual"
     numbered = next((m for m in mentions if m.series == series and m.number is not None), None)
-    return (series, source, numbered.number, numbered.source) if numbered else (series, source, None, None)
+    if numbered:
+        return series, source, numbered.number, numbered.source
+    if series is not None and accepted is not None:
+        return series, source, accepted, "authority"
+    return series, source, None, None
 
 
 def _universes(con: sqlite3.Connection, places: dict[int, tuple], orders: dict[int, tuple],
