@@ -173,6 +173,11 @@ def content_rating(profile: Profile) -> Rating:
     return Rating(label, [] if label == "G" else [trait for trait, rating in reached.items() if rating == label])
 
 
+def level_text(scale: str, level: int) -> str:
+    """Such as "violence: on the page"."""
+    return f"{scale.replace('_', ' ')}: {SCALES[scale][level].split(':')[0]}"
+
+
 def pairings(profile: Profile) -> dict[str, str]:
     """Each romance pairing with its role, the main one first. Just "none", or "unknown" if the AI wasn't sure enough."""
     if profile["scores"]["romance"]["value"] == 0:

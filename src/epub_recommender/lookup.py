@@ -183,9 +183,8 @@ def _profile_lines(profile: Facts | None) -> list[str]:
              f"  Rating: {rating.label}" + (f" ({', '.join(rating.because)})" if rating.because else "")]
     lines += [f"  {label}: {', '.join(profile[field]) or 'none'}" for label, field in many.items()]
     for scale, score in profile["scores"].items():
-        level = profiles.SCALES[scale][score["value"]].split(":")[0]
         pairing = f", {profiles.pairing_label(profile)}" if scale == "romance" and score["value"] else ""
-        lines.append(f"  {scale.replace('_', ' ')}: {score['value']} of 3, {level}{pairing}")
+        lines.append(f"  {profiles.level_text(scale, score['value'])} ({score['value']} of 3){pairing}")
     if profile["changes_over_time"]:
         lines.append(f"  Later: {profile['changes_over_time']}")
     return lines + (["  Marked as not something to recommend"] if profile["dont_recommend"] else [])
