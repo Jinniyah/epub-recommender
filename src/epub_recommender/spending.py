@@ -1,14 +1,17 @@
 """What the AI costs, and the monthly limit that no call may pass (ADR-006)."""
 from __future__ import annotations
 
+import json
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .common.llm import MOST_CALLS, LLMError, Usage
+from .common.llm import MOST_CALLS, Answer, LLMError, Usage
 from .config import Llm
 from .errors import AppError
+
+Ask = Callable[[str], Answer]  # sends one question to the AI
 
 MOST_OUT = 2_000  # tokens in one answer; a profile takes about 500
 
@@ -58,6 +61,26 @@ def limit_reached(settings: Llm) -> str:
 def owed(settings: Llm, error: LLMError, *sent: str) -> Usage:
     """What to log for a failed question. If nobody said what it cost, that's the most it can be."""
     return model_for(settings).most(*sent) if error.may_be_billed else error.usage
+
+
+def ask(con: sqlite3.Connection, purpose: str, settings: Llm, send: Ask, system: str, schema: Mapping[str, Any],
+        question: str) -> Answer:
+    """Ask one question if the most it could cost still fits in the limit, and log what it did cost.
+
+    An AppError means that nothing was sent, an LLMError that there was no usable answer.
+    """
+    model, sent = model_for(settings), (system, json.dumps(schema), question)
+    if model.cost(model.most(*sent)) > left(con, settings):
+        raise AppError(limit_reached(settings))
+    try:
+        answer = send(question)
+    except LLMError as error:
+        with con:
+            record(con, purpose, settings, owed(settings, error, *sent))
+        raise
+    with con:
+        record(con, purpose, settings, answer.usage)
+    return answer
 
 
 def record(con: sqlite3.Connection, purpose: str, settings: Llm, usage: Usage) -> None:

@@ -75,6 +75,7 @@ class Llm:
     provider: str = "openai"
     model: str = "gpt-6-luna"
     monthly_budget_usd: float = 10.0
+    rerank: bool = False
 
 
 @dataclass(frozen=True)

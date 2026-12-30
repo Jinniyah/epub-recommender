@@ -34,7 +34,7 @@ Risky assumptions were tested first by throwaway **spikes** (scripts not kept in
   Libib export (CSV)┼─► ingest ─► catalog ─► enrich ─► recommend ─► web UI (127.0.0.1)
   Audiobook output ─┘     │          │          │           │            │
                           └──────────┴──── SQLite (local, WAL) ◄─────────┘
-                                                cloud LLM (profiles, query parse, rerank)
+                                                cloud LLM (profiles, query parse, optional rerank)
 ```
 
 Each stage is a CLI command; the Flask UI calls the same functions (ADR-001).
@@ -44,7 +44,7 @@ Each stage is a CLI command; the Flask UI calls the same functions (ADR-001).
 | **Ingest** | Scans configured sources; reads EPUB metadata, covers, audio folders; imports Libib rows. Creates **Copies**. | Read-only library; files are the truth; safe file reading (ADR-002, 008) |
 | **Catalog** | Groups copies into **Works**; resolves name and series aliases; sets version columns and series positions. | Stable IDs; matcher with confidence and stored review decisions (ADR-003, 004) |
 | **Enrich** | One LLM profile per Work: appeal factors, anchored 0–3 scales, controlled genres. | Schema-validated; cost preview and budget cap (ADR-006) |
-| **Recommend** | Filters → score (query + preferences) → LLM rerank → series entry point, variety. | Honest "why this" from the scores (ADR-007) |
+| **Recommend** | Filters → score (query + preferences) → optional LLM rerank (off by default) → series entry point, variety. | Honest "why this" from the scores (ADR-007) |
 | **Track / UI** | Results with Start reading and Read it; reading events; Exit. | History as events; secure local server (ADR-005, 008) |
 
 Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LLM client) lives in `common/`, which never imports app code (ADR-010).
