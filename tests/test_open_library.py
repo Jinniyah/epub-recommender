@@ -52,4 +52,4 @@ def test_a_description_becomes_plain_text_without_extras(found, given):
 
 
 def test_a_very_long_description_is_cut(found):
-    assert len(found(text="word " * 5000).text) == open_library.LONGEST
+    assert len(found(text="to the harbor " * 5000).text) == open_library.LONGEST

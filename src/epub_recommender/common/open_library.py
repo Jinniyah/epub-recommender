@@ -15,7 +15,7 @@ SEARCH = "https://openlibrary.org/search.json"
 FIELDS = "key,title,subtitle,author_name,author_alternative_name,description"
 MOST_RECORDS = 20
 SHORTEST, LONGEST = 40, 4000  # in letters. Less than a sentence, such as "A novel.", says nothing
-ENGLISH = {"the", "and", "to", "with", "for"}  # two of these are in any real English description, and in no other language
+ENGLISH = {"the", "and", "to", "with", "for", "from", "his", "her", "their"}  # a text without two of these isn't in English
 # After the description, some records list other editions or say where the text comes from.
 EXTRAS = re.compile(r"\n\s*[-_*]{3,}|\(?\[source\]|\n\W*(?:also )?contain(?:s|ed in)\b", re.IGNORECASE)
 LINK = re.compile(r"\[([^\]]*)\](?:\([^)]*\)|\[\d+\])")
