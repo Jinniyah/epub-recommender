@@ -34,10 +34,10 @@ def test_running_without_a_command_prepares_the_database_and_opens_the_app(monke
     monkeypatch.setattr(config, "load", lambda: settings)
     monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
     started = []
-    monkeypatch.setattr(server, "serve", lambda port, open_browser: started.append((port, open_browser)))
+    monkeypatch.setattr(server, "serve", lambda settings, database, open_browser: started.append((database.name, open_browser)))
     assert main([]) == 0
     assert main(["serve", "--no-browser"]) == 0
-    assert started == [(0, True), (0, False)]
+    assert started == [("library.db", True), ("library.db", False)]
     assert len(list((tmp_path / "backups").iterdir())) == 1  # the second start backed up what the first one made
 
 

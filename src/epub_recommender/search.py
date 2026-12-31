@@ -48,6 +48,15 @@ def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | N
     return Results(found, choice.left_out, problems, version)
 
 
+def log_shown(con: sqlite3.Connection, search: int, shown: list[Pick], version: str) -> None:
+    """For measuring the picks later. A book counts once in a search, at the place where it was first shown."""
+    with con:
+        con.executemany("""INSERT INTO event_log (kind, search_id, work_id, position, scoring_version)
+                           SELECT 'shown', ?1, ?2, ?3, ?4 WHERE NOT EXISTS
+                               (SELECT 1 FROM event_log WHERE kind = 'shown' AND search_id = ?1 AND work_id = ?2)""",
+                        [(search, pick.work_id, place, version) for place, pick in enumerate(shown, 1)])
+
+
 def _momentum(con: sqlite3.Connection, today: date) -> dict[int, float]:
     """For each book of a series, how recently the reader was in it: 1 is now, and it halves every year."""
     latest: dict[int, float] = {}

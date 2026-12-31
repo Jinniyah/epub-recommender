@@ -120,6 +120,17 @@ def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] =
     return added
 
 
+def pages(con: sqlite3.Connection, ranked: Sequence[Pick], number: int) -> tuple[list[Pick], list[Pick]]:
+    """The picks on the first `number` pages together, and those that "Show more" adds. Every page has its own variety."""
+    shown: list[Pick] = []
+    more = fill(con, ranked)
+    for _ in range(number):
+        shown += more
+        done = {pick.work_id for pick in shown}
+        more = fill(con, [pick for pick in ranked if pick.work_id not in done])
+    return shown, more
+
+
 def best_copy(con: sqlite3.Connection, work: int, wishes: Wishes, prefer_cleaned: bool) -> sqlite3.Row:
     """The owned copy to offer. A dramatization or other version is only offered if there is nothing else."""
     cleaned = wishes["version"] == "cleaned" or (wishes["version"] == NOT_SAID and prefer_cleaned)

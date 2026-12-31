@@ -1,0 +1,38 @@
+<article class="card" id="book-{{ book.id }}" tabindex="-1" aria-labelledby="title-{{ book.id }}">
+  <div class="card-top">
+    <img class="cover" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="132" height="198">
+    <div class="stack">
+      <h2 id="title-{{ book.id }}">{{ book.title }}</h2>
+      {% if book.authors %}<p>{{ book.authors }}</p>{% endif %}
+      {% if book.series %}<p>{{ book.series }}. {{ book.owned }}</p>{% endif %}
+      {% if book.note %}<p class="note">{{ book.note }}</p>{% endif %}
+      {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
+    </div>
+  </div>
+  {% if book.why or book.but %}
+  <p>{% if book.why %}<strong>Why this one:</strong> {{ book.why|join("; ") }}.{% endif %}
+    {% if book.but %}<span class="quiet">Doesn't fit as well: {{ book.but|join("; ") }}.</span>{% endif %}</p>
+  {% endif %}
+  {% if book.profile %}
+  <div class="row">
+    <strong class="rating">{{ book.profile.rating.label }}</strong>
+    {% if book.profile.rating.because %}<span class="quiet">because of {{ book.profile.rating.because|join(", ") }}</span>{% endif %}
+  </div>
+  {% if book.profile.unsure %}<p class="note">The app isn't sure about this book, so take the scores as a guess.</p>{% endif %}
+  <dl class="scores">
+    {% for score in book.profile.scores %}
+    <div class="score {{ score.scale }}">
+      <dt>{{ score.name }}</dt>
+      <dd><span class="level" aria-hidden="true">{% for step in (1, 2, 3) %}<i{% if step <= score.level %} class="on"{% endif %}></i>{% endfor %}</span>
+        <strong>{{ score.level }} of 3</strong> {{ score.words }}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+  {% endif %}
+  <p class="row">{% if book.profile %}{% for genre in book.profile.genres %}<span class="tag">{{ genre }}</span>{% endfor %}{% endif %}
+    {% for format in book.formats %}<span class="tag">{{ format }}</span>{% endfor %}</p>
+  {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
+  {% if book.described %}
+  <details><summary>Description from {{ book.described.source }}</summary><p>{{ book.described.text }}</p></details>
+  {% endif %}
+</article>

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Books for you{% endblock %}
+{% macro choice(legend, name) %}
+<fieldset class="choice" data-post="/searches/{{ number }}/change">
+  <legend>{{ legend }}</legend>
+  {% for value, label in choices[name].items() %}
+  <label><input type="radio" id="{{ name }}-{{ loop.index }}" name="{{ name }}" value="{{ value }}"{% if wanted[name] == value %} checked{% endif %}>{{ label }}</label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+{% block main %}
+<h1>Books for you</h1>
+<form class="ask" data-post="/searches">
+  <label for="ask">You asked for</label>
+  <div class="row">
+    <input class="field" id="ask" name="request" value="{{ asked }}" maxlength="500" autocomplete="off">
+    <input type="hidden" name="mode" value="{{ wanted.mode }}">
+    <input type="hidden" name="format" value="{{ wanted.format }}">
+    <button class="button main">Find books</button>
+  </div>
+</form>
+<section class="stack" aria-label="How the app understood it">
+  <p class="quiet">{% if chips %}This is how the app understood it. Take one off, and the picks change.
+    {% else %}The app found nothing in your words to search with, so these picks only follow your settings.{% endif %}
+    Unless you ask for something else, it shows fiction, for {{ audiences|join(", ") }} readers.</p>
+  <div class="row">
+    {% for chip in chips %}
+    <button type="button" class="chip" data-post="/searches/{{ number }}/change" data-send='{{ {"take_off": chip.code}|tojson }}'
+            aria-label="Take off {{ chip.label }}">{{ chip.label }} <span aria-hidden="true">×</span></button>
+    {% endfor %}
+    {% if wanted.version != "cleaned" %}
+    <button type="button" class="chip add" data-post="/searches/{{ number }}/change"
+            data-send='{{ {"choices": {"version": "cleaned"}}|tojson }}'>Add cleaned copies only</button>
+    {% endif %}
+  </div>
+</section>
+<div class="box choices">
+  {{ choice("Show", "mode") }}
+  {{ choice("Format", "format") }}
+</div>
+{% for problem in problems %}<p class="note">{{ problem }}</p>{% endfor %}
+<div class="cards">
+  {% for book in books %}{% include "card.html" %}{% endfor %}
+</div>
+<div class="stack end">
+  {% if not books %}<p>Nothing you own fits all of that.</p>
+  {% elif more %}<p>Showing {{ books|length }} of {{ "{:,}".format(total) }} books, the best fit first.</p>
+  <a class="button" href="?pages={{ page + 1 }}#book-{{ more[0].work_id }}">Show {{ more|length }} more</a>
+  {% elif total == 1 %}<p>This is the only book that fits. Taking off a word above may bring more.</p>
+  {% else %}<p>These are all {{ total }} books that fit. Taking off a word above may bring more.</p>{% endif %}
+  {% if not more and (wanted.mode != "not said" or wanted.format != "not said") %}
+  <button type="button" class="button" data-post="/searches/{{ number }}/change"
+          data-send='{{ {"choices": {"mode": "not said", "format": "not said"}}|tojson }}'>Show every kind and format</button>
+  {% endif %}
+</div>
+{% endblock %}

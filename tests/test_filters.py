@@ -149,5 +149,16 @@ def test_what_only_changes_the_order_never_hides_a_book(add, choose):
     """ADR-007: turn-offs and genres are soft. The romance pairing isn't used at all."""
     add("Harbor", genre_primary="horror", content_warnings=["war"], length="doorstopper", scores={"romance": 2},
         romance_pairing=[{"pairing": "other", "role": "main"}])
-    assert choose(genres=["cozy fantasy"], not_genres=["horror"], avoid=["war"], lengths=["short"], version="cleaned",
+    assert choose(genres=["cozy fantasy"], not_genres=["horror"], avoid=["war"], lengths=["short"],
                   scales=[{"scale": "romance", "lowest": 0, "highest": 0, "importance": "main wish"}])[0] == ["Harbor"]
+
+
+def test_format_and_version_are_about_the_same_copy(con, add, choose):
+    """A cleaned ebook and an ordinary audiobook don't make a cleaned audiobook."""
+    work = add("Harbor")
+    con.execute("DELETE FROM copy")
+    add_copy(con, work_id=work, path="1.epub", version_kind="cleaned")
+    add_copy(con, work_id=work, path="2", medium="audiobook")
+    assert choose(version="cleaned")[0] == choose(format="digital", version="cleaned")[0] == ["Harbor"]
+    assert choose(format="audio", version="cleaned") == ([], {"no cleaned copy": 1})
+    assert choose(format="paper") == ([], {"another format": 1})

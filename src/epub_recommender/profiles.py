@@ -176,7 +176,12 @@ def content_rating(profile: Profile) -> Rating:
 
 def level_text(scale: str, level: int) -> str:
     """Such as "violence: on the page"."""
-    return f"{scale.replace('_', ' ')}: {SCALES[scale][level].split(':')[0]}"
+    return f"{scale.replace('_', ' ')}: {level_words(scale, level)}"
+
+
+def level_words(scale: str, level: int) -> str:
+    """Such as "on the page"."""
+    return SCALES[scale][level].split(":")[0]
 
 
 def pairings(profile: Profile) -> dict[str, str]:
