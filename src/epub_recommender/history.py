@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -19,6 +19,7 @@ class Reading:
     times_read: int = 0
     last_read: str | None = None  # as exact as we know: '2019', '2019-05' or '2019-05-20'
     rating: float | None = None  # the newest one given
+    unwanted: bool = False  # the reader said "Life is too short" without ever starting it
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Event:
     kind: str
     date: str | None
     rating: float | None
+    source: str = "manual"
 
 
 def summarize(events: Sequence[Event]) -> Reading:
@@ -44,13 +46,14 @@ def summarize(events: Sequence[Event]) -> Reading:
         status = "didnt_finish"
     rated = [event for event in ends if event.rating is not None]
     return Reading(status, len(finished), max((e.date for e in finished if e.date), default=None),
-                   max(rated, key=lambda event: event.id).rating if rated else None)
+                   max(rated, key=lambda event: event.id).rating if rated else None,
+                   status == "didnt_finish" and all(event.kind != "started" and event.source == "manual" for event in events))
 
 
 def readings(con: sqlite3.Connection) -> dict[int, Reading]:
     """Every work that has history, by work ID. Any other work is `Reading()`: unread."""
     events = defaultdict(list)
-    for work, *event in con.execute("SELECT work_id, id, kind, date, rating FROM reading_event ORDER BY id"):
+    for work, *event in con.execute("SELECT work_id, id, kind, date, rating, source FROM reading_event ORDER BY id"):
         events[work].append(Event(*event))
     return {work: summarize(items) for work, items in events.items()}
 
@@ -68,6 +71,25 @@ def finish(con: sqlite3.Connection, work: int, today: date, search: int | None =
                    (work, today.isoformat())).fetchone():
         raise AppError("That book is already marked as read today.")
     return _record(con, work, "finished", today, search)
+
+
+def give_up(con: sqlite3.Connection, work: int, today: date, search: int | None = None) -> int:
+    """"Life is too short": no search shows the book again, whether it was started or not. Returns the event."""
+    if readings(con).get(work, Reading()).status == "didnt_finish":
+        raise AppError("You already said that about this book.")
+    return _record(con, work, "didnt_finish", today, search)
+
+
+def begun(con: sqlite3.Connection, loved: Collection[int] = ()) -> set[int]:
+    """Books that count as read or started for their series. `loved` books were read.
+
+    An unwanted book is only passed over in a series that was begun with another book. If it's all there is of a series,
+    the reader never began it, and the rest stays away: nobody starts with book 2.
+    """
+    all_readings, series = readings(con), dict(con.execute("SELECT id, series_id FROM work").fetchall())
+    read = {work for work, reading in all_readings.items() if reading.status != "unread" and not reading.unwanted} | set(loved)
+    known = {series[work] for work in read if series[work] is not None}
+    return read | {work for work, reading in all_readings.items() if reading.unwanted and series[work] in known}
 
 
 def _record(con: sqlite3.Connection, work: int, kind: str, today: date, search: int | None) -> int:

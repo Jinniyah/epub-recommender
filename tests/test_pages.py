@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from builders import add_copy, add_row, add_work
 
-from epub_recommender import db, history, profiles
+from epub_recommender import db, folders, history, profiles
 from epub_recommender.common.llm import Answer, Usage
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
 from epub_recommender.pages import add_pages
@@ -339,3 +339,39 @@ def test_unknown_books_and_answers_are_refused(app, add):
     assert app.post("/books/9/finish").status_code == 404
     event = re.search(r"/readings/\d+", app.post(f"/books/{add('Harbor')}/finish").json["more"])[0]
     assert app.post(event + "/rating", rating=4).status_code == 400
+
+
+def test_life_is_too_short_keeps_a_book_out_of_every_search_until_undone(app, add, con):
+    work = add("Harbor")
+    path, other = app.search(), app.search("another tale")
+    done = app.post(f"/books/{work}/give-up", search=1).json
+    assert app.titles(path) == app.titles(other) == []
+    assert app.post(f"/books/{work}/give-up").status_code == 400
+    undo(app, done)
+    assert app.titles(path) == app.titles(other) == ["Harbor"]
+
+
+def test_not_today_only_counts_for_this_search(app, add):
+    work = add("Harbor")
+    path, other = app.search(), app.search("another tale")
+    done = app.post(path + "/answers", work=work).json
+    assert app.titles(path) == [] and app.titles(other) == ["Harbor"]
+    undo(app, done)
+    assert app.titles(path) == ["Harbor"]
+
+
+def test_show_in_folder_asks_which_copy_and_knows_paper(app, add, con, monkeypatch):
+    shown = []
+    monkeypatch.setattr(folders, "show", lambda _con, copy, _settings: shown.append(copy))
+    paper = add("Harbor", copies=[{"medium": "physical"}])
+    one = add("Quillet", author="Roe, Bo")
+    two = add("Zarrow", author="Poe, Cy", copies=[{"version_kind": "cleaned"}, {"medium": "audiobook"}])
+    con.execute("UPDATE copy SET path = NULL, libib_id = '1' WHERE work_id = ?", (paper,))
+    con.commit()
+    assert app.post(f"/books/{paper}/show").json["message"] == "Check your physical library."
+    app.post(f"/books/{one}/show")
+    more = app.post(f"/books/{two}/show").json["more"]
+    copies = {work: [row[0] for row in con.execute("SELECT id FROM copy WHERE work_id = ? ORDER BY id", (work,))] for work in (one, two)}
+    assert shown == copies[one] and "Cleaned ebook" in more and "Audiobook" in more
+    app.post(re.search(r"/copies/\d+/show", more)[0])
+    assert shown[1] in copies[two]

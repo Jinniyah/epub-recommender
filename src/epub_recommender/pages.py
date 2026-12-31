@@ -9,7 +9,7 @@ from typing import Any
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import cards, chips, db, history, picks, rerank, search, wishes
+from . import answers, cards, chips, db, folders, history, picks, rerank, search, wishes
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
@@ -98,6 +98,41 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     @app.post("/books/<int:work>/finish")
     def read_it(work: int):
         return finished(history.finish(library(), saved(work, "work"), date.today(), picked_in()))
+
+    @app.post("/books/<int:work>/give-up")
+    def life_is_too_short(work: int):
+        event = history.give_up(library(), saved(work, "work"), date.today(), picked_in())
+        return jsonify(message=f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.", undo=_undo(event))
+
+    @app.post("/books/<int:work>/show")
+    def show_in_folder(work: int):
+        copies = folders.digital_copies(library(), saved(work, "work"))
+        if not copies:
+            return jsonify(message=folders.PAPER, stay=True)
+        if len(copies) > 1:
+            return jsonify(message=f"Which copy of \u201c{title_of(work)}\u201d?", stay=True,
+                           more=render_template("which_copy.html", copies=[(copy, cards.format_of(copy)) for copy in copies]))
+        return shown_in_folder(copies[0]["id"])
+
+    @app.post("/copies/<int:copy>/show")
+    def show_copy(copy: int):
+        return shown_in_folder(saved(copy, "copy"))
+
+    def shown_in_folder(copy: int):
+        folders.show(library(), copy, settings)
+        return jsonify(message="The file is selected in its folder. If you don't see the window, look on the taskbar.", stay=True)
+
+    @app.post("/searches/<int:number>/answers")
+    def answer(number: int):
+        work = _sent(work=0)["work"]
+        given = answers.give(library(), saved(number), saved(work, "work"), settings.llm)
+        return jsonify(message=f"Not today: \u201c{title_of(work)}\u201d is gone from this search.",
+                       undo={"url": f"/answers/{given.id}/undo", "data": {}})
+
+    @app.post("/answers/<int:number>/undo")
+    def take_back_answer(number: int):
+        answers.undo(library(), saved(number, "feedback"))
+        return jsonify(message="Undone.")
 
     @app.post("/readings/<int:event>/rating")
     def rate(event: int):

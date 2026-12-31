@@ -71,11 +71,12 @@ def test_the_format_must_be_one_that_is_owned(con, add, choose):
     assert choose()[0] == ["Harbor", "Lantern", "Quillet"]
 
 
-@pytest.mark.parametrize("kind", ["started", "finished", "didnt_finish"])
-def test_a_book_that_was_started_or_read_is_never_shown(con, add, choose, kind):
+@pytest.mark.parametrize("kind, reason", [("started", "already read or started"), ("finished", "already read or started"),
+                                          ("didnt_finish", "life is too short")])
+def test_a_book_that_was_started_or_read_is_never_shown(con, add, choose, kind, reason):
     read(con, add("Harbor"), kind)
     for mode in ("new", "continue", wishes.NOT_SAID):
-        assert choose(mode=mode) == ([], {"already read or started": 1})
+        assert choose(mode=mode) == ([], {reason: 1})
 
 
 def test_new_and_continue_go_by_the_series(con, add, choose):
@@ -96,7 +97,7 @@ def test_never_recommend_holds_until_it_is_undone(con, add, choose):
     search = add_row(con, "search", request="made up", interpretation="{}")
     answer = add_row(con, "feedback", search_id=search, work_id=work, outcome="never")
     add_row(con, "feedback", search_id=search, work_id=add("Quillet"), outcome="not_today")
-    assert choose() == (["Quillet"], {"never recommend": 2})
+    assert choose() == (["Quillet"], {"never recommend": 1, "life is too short": 1})
     con.execute("UPDATE feedback SET undone_at = '2001-02-04' WHERE id = ?", (answer,))
     assert choose()[0] == ["Lantern", "Quillet"]
 

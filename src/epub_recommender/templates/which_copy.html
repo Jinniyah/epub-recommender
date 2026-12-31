@@ -1,0 +1,5 @@
+<div class="row">
+  {% for copy, kind in copies %}
+  <button type="button" class="button" data-post="/copies/{{ copy.id }}/show" data-send="{}">{{ kind }}, {{ copy.collection }}</button>
+  {% endfor %}
+</div>

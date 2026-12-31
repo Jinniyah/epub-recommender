@@ -35,7 +35,7 @@ def card(con: sqlite3.Connection, pick: Pick, best: sqlite3.Row, covers: Path) -
                       best["id"]),
         "series": _place(work), "owned": lookup.owned_of_series(con, work["series_id"]) if work["series_id"] else "",
         "note": pick.note, "why": pick.why[:MOST_REASONS], "but": pick.but[:MOST_REASONS],
-        "formats": list(dict.fromkeys(_format(copy) for copy in copies)), "size": _size(con, pick.work_id, best, profile),
+        "formats": list(dict.fromkeys(format_of(copy) for copy in copies)), "size": _size(con, pick.work_id, best, profile),
         "described": described, "profile": about(profile) if profile else None,
     }
 
@@ -57,7 +57,7 @@ def _place(work: sqlite3.Row) -> str:
     return f"Book {number:g} of {work['series']}" if number is not None else f"In {work['series']}, place unknown"
 
 
-def _format(copy: sqlite3.Row) -> str:
+def format_of(copy: sqlite3.Row) -> str:
     kind = "" if copy["version_kind"] == "original" else copy["version_kind"] + " "
     return (kind + MEDIA[copy["medium"]]).capitalize()
 
