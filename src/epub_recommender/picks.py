@@ -4,6 +4,7 @@ The rank stays as it is. A book is only passed over, and the next best takes its
 """
 from __future__ import annotations
 
+import math
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
@@ -29,7 +30,10 @@ class Book(NamedTuple):
 
 
 def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wishes, loved: Collection[int] = ()) -> list[Pick]:
-    """Without the books that aren't the next one to read in their series. `loved` books count as read."""
+    """Without the books that aren't the next one to read in their series. `loved` books count as read.
+
+    A pick gets a note if a book before it is missing from the library.
+    """
     if wishes["short_stories"]:  # a collection is never the start of a series, but here it's what was asked for
         return list(ranked)
     books = [Book(*row) for row in con.execute("""
@@ -62,7 +66,9 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
         return _next(members[series], read, owned, starts[series])
 
     following = {series: next_book(series) for series in parents}
-    return [pick for pick in ranked if series_of[pick.work_id] is None or following[series_of[pick.work_id]] == pick.work_id]
+    return [pick if (series := series_of[pick.work_id]) is None else pick._replace(note=_gap(members[series], read, owned, pick.work_id))
+            for pick in ranked
+            if series_of[pick.work_id] is None or following[series_of[pick.work_id]] == pick.work_id]
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], start: int | None) -> int | None:
@@ -77,6 +83,23 @@ def _next(books: list[Book], read: Collection[int], owned: Collection[int], star
     if not ahead or (not began and ahead[0].number > FIRST):
         return None
     return ahead[0].id
+
+
+def _gap(books: list[Book], read: Collection[int], owned: Collection[int], work: int) -> str:
+    """Names the whole numbers between the last book read and this one that aren't owned. Empty if there are none."""
+    number = next(book.number for book in books if book.id == work)
+    if number is None or not any(book.id in read for book in books):
+        return ""
+    done = [book.last_number or book.number for book in books if book.id in read and book.number is not None]
+    here = [(book.number, book.last_number or book.number) for book in books if book.id in owned and book.number is not None]
+    missing = [place for place in range(math.floor(max(done, default=0)) + 1, math.ceil(number))
+               if not any(first <= place <= last for first, last in here)]
+    if not missing:
+        return ""
+    if len(missing) == 1:
+        return f"Book {missing[0]} comes before this, and the app can't find it in your library."
+    return (f"{len(missing)} books come before this, starting with book {missing[0]},"
+            " and the app can't find them in your library.")
 
 
 def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] = (), gone: Collection[int] = ()) -> list[Pick]:

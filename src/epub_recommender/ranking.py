@@ -35,6 +35,7 @@ class Pick(NamedTuple):
     score: float
     why: list[str]  # what counted for it, the most important first
     but: list[str]  # what counted against it
+    note: str = ""  # something to know before starting it
 
 
 def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment] = (),

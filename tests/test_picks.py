@@ -70,6 +70,43 @@ def test_a_started_series_goes_on_after_the_last_book_read(add, lantern, left):
     assert left(works[0], works[3], works[2]) == [works[2]]
 
 
+@pytest.fixture
+def notes(con, silent):
+    """The note on each of these works that stays."""
+    def notes(*works, loved=()):
+        return [pick.note for pick in picks.in_reading_order(con, ranked(*works), silent, loved)]
+    return notes
+
+
+@pytest.mark.parametrize(("read", "number", "missing"), [(1, 3, "Book 2 comes"), (1, 2.5, "Book 2 comes"), (0.5, 2, "Book 1 comes"),
+                                                         (1, 5, "3 books come before this, starting with book 2,")])
+def test_the_pick_says_so_if_a_book_in_between_is_missing(add, lantern, notes, read, number, missing):
+    add("Read", lantern, read, read=True)
+    [note] = notes(add("Following", lantern, number))
+    assert note.startswith(missing) and "can't find" in note
+
+
+@pytest.mark.parametrize(("read", "number"), [(2, 3), (2, 2.5), (2.5, 3)])
+def test_the_next_book_in_line_has_no_note(add, lantern, notes, read, number):
+    add("Read", lantern, read, read=True)
+    assert notes(add("Following", lantern, number)) == [""]
+
+
+def test_a_book_known_but_not_owned_is_missing_too(add, lantern, notes):
+    add("One", lantern, 1, read=True), add("Two", lantern, 2, owned=False)
+    assert notes(add("Three", lantern, 3))[0].startswith("Book 2 comes")
+
+
+def test_owned_short_stories_in_between_arent_called_missing(add, lantern, notes):
+    add("One", lantern, 1, read=True), add("Tales", lantern, 2, work_type="collection")
+    assert notes(add("Three", lantern, 3)) == [""]
+
+
+def test_nothing_is_missing_after_an_omnibus_or_outside_a_series(add, lantern, notes):
+    add("All Three", lantern, 1, last=3, read=True)
+    assert notes(add("Four", lantern, 4), add("Quillet")) == ["", ""]
+
+
 def test_a_loved_book_counts_as_read(add, lantern, left):
     one, two = add("One", lantern, 1), add("Two", lantern, 2)
     assert left(two, loved={one}) == [two]
