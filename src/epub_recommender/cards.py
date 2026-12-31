@@ -11,7 +11,7 @@ from .details import cover_path
 from .history import Reading
 from .names import natural
 from .profiles import Profile
-from .ranking import Pick
+from .ranking import ON_TBR, Pick
 
 SCORES = {"violence": "Violence", "profanity": "Profanity", "sexual_content": "Sexual content", "romance": "Romance",
           "humor_level": "Humor"}
@@ -22,7 +22,10 @@ MOST_REASONS = 4
 
 def card(con: sqlite3.Connection, pick: Pick, best: sqlite3.Row, covers: Path) -> dict[str, Any]:
     """What the top of the book page has too, and why it was picked."""
-    return top(con, pick.work_id, best, covers) | {"note": pick.note, "why": pick.why[:MOST_REASONS], "but": pick.but[:MOST_REASONS]}
+    why = pick.why[:MOST_REASONS]
+    if ON_TBR in pick.why[MOST_REASONS:]:  # always said, also when other things counted for more
+        why[-1] = ON_TBR
+    return top(con, pick.work_id, best, covers) | {"note": pick.note, "why": why, "but": pick.but[:MOST_REASONS]}
 
 
 def top(con: sqlite3.Connection, number: int, best: sqlite3.Row | None, covers: Path) -> dict[str, Any]:

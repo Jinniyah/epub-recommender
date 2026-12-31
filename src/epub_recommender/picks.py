@@ -36,7 +36,7 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
     """
     if wishes["short_stories"]:  # a collection is never the start of a series, but here it's what was asked for
         return list(ranked)
-    books, read, owned = _books(con, loved)
+    books, read, owned, begun = _books(con, loved)
     members = defaultdict(list)
     for book in books:
         members[book.series].append(book)
@@ -45,7 +45,7 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
         parents[series], starts[series] = parent, start
     series_of = {book.id: book.series for book in books}
     started = set()
-    for work in read:
+    for work in begun:
         series = series_of[work]
         while series is not None and series not in started:
             started.add(series)
@@ -55,9 +55,9 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
         above = series
         while (parent := parents[above]) is not None:
             above = parent
-            if starts[above] and above not in started:
+            if starts[above] and above not in started and starts[above] not in read:
                 return starts[above]  # the reader says where to start this whole universe
-        return _next(members[series], read, owned, starts[series])
+        return _next(members[series], read, owned, begun, starts[series])
 
     following = {series: next_book(series) for series in parents}
     return [pick if (series := series_of[pick.work_id]) is None else pick._replace(note=_gap(members[series], read, owned, pick.work_id))
@@ -73,28 +73,31 @@ def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
 
 def next_in_series(con: sqlite3.Connection, series: int, also_read: Collection[int] = ()) -> tuple[int, str] | None:
     """The book to read now in this series, as `next_owned`. It isn't owned if the reader wants to start with such a book."""
-    books, read, owned = _books(con, also_read)
+    books, read, owned, begun = _books(con, also_read)
     [start] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (series,)).fetchone()
     members = [book for book in books if book.series == series]
-    following = _next(members, read, owned, start)
+    following = _next(members, read, owned, begun, start)
     return (following, _gap(members, read, owned, following)) if following else None
 
 
-def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int]]:
-    """Every book, the ones the reader is done with or started, and the owned ones. "Life is too short" is about one book only."""
+def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int], set[int]]:
+    """Every book, the ones the reader is done with or started, the owned ones, and the ones that begin their series.
+
+    "Life is too short" is about one book only: a series where nothing else was said is still a new one."""
     books = [Book(*row) for row in con.execute("""
         SELECT w.id, w.series_id, w.series_number,
                (SELECT max(series_last_number) FROM copy WHERE work_id = w.id AND status = 'present'), w.work_type
         FROM work w ORDER BY w.id""")]
-    read = {work for work, reading in history.readings(con).items() if reading.status != "unread"} | set(loved)
-    return books, read, {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    known = {work: reading for work, reading in history.readings(con).items() if reading.status != "unread"}
+    owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    return books, {*known, *loved}, owned, {work for work, reading in known.items() if not reading.unwanted} | set(loved)
 
 
-def _next(books: list[Book], read: Collection[int], owned: Collection[int], start: int | None) -> int | None:
+def _next(books: list[Book], read: Collection[int], owned: Collection[int], begun: Collection[int], start: int | None) -> int | None:
     """The start of a series, or the next unread book after the last one read. None if that isn't known or owned."""
     done = [book.last_number or book.number for book in books if book.id in read and book.number is not None]
     began = any(book.id in read for book in books)
-    if start and not began:
+    if start and start not in read and not any(book.id in begun for book in books):
         return start
     ahead = sorted((book for book in books if book.id in owned and book.id not in read and book.number is not None
                     and book.work_type not in SHORT_STORIES and (not done or book.number > max(done))),

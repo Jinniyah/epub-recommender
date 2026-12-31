@@ -60,7 +60,7 @@ def add_finding_pages(app: Flask, library: Callable[[], sqlite3.Connection], sav
         facts = lookup.series(con, saved(number, "series"))
         books = rows(con, facts["books"], covers)
         return render_template("series.html", number=number, facts=facts, books=books, authors=_people(con, number),
-                               progress=_progress(books), begun=any(book["now"] != "unread" for book in books),
+                               progress=_progress(books), begun=any(book["begun"] for book in books),
                                start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
                                **_next_step(books, picks.next_in_series(con, number)))
 
@@ -78,11 +78,13 @@ def add_finding_pages(app: Flask, library: Callable[[], sqlite3.Connection], sav
 
 def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[Facts]:
     """What a list of books shows about each: its place, copies, cover and reading status."""
-    readings, copies = history.readings(con), defaultdict(list)
+    readings, listed, copies = history.readings(con), set(history.tbr(con)), defaultdict(list)
     for copy in con.execute("""SELECT id, work_id, medium, version_kind FROM copy WHERE status = 'present'
                                AND work_id IN (SELECT value FROM json_each(?)) ORDER BY id""", (json.dumps([book["id"] for book in books]),)):
         copies[copy["work_id"]].append(copy)
-    return [book | {"now": history.choice_of(readings.get(book["id"], history.Reading())),
+    unread = history.Reading()
+    return [book | {"now": history.choice_of(reading := readings.get(book["id"], unread), book["id"] in listed),
+                    "begun": reading.status != "unread" and not reading.unwanted,
                     "place": f"{book['series_number']:g}" if book["series_number"] is not None else "Not sure",
                     "authors": " and ".join(natural(name) for name in (book["authors"] or "").split("; ") if name),
                     "cover": next((copy["id"] for copy in copies[book["id"]] if cover_path(covers, copy["id"]).is_file()), 0),
@@ -110,7 +112,7 @@ def _progress(books: Sequence[Facts]) -> str:
     owned = [book for book in books if book["owned"]]
     if read := sum(book["now"] in ("read", "loved") for book in owned):
         return f"You've read {read} of the {len(owned)} you own."
-    return "You've started this series." if any(book["now"] != "unread" for book in books) else "You haven't started this series."
+    return "You've started this series." if any(book["begun"] for book in books) else "You haven't started this series."
 
 
 def _next_step(books: Sequence[Facts], following: tuple[int, str] | None) -> Facts:
@@ -124,7 +126,7 @@ def _next_step(books: Sequence[Facts], following: tuple[int, str] | None) -> Fac
     book, note = next(book for book in books if book["id"] == following[0]), following[1]
     if not book["owned"]:
         return {"step": f"Start with {named(book)}.", "why": "The app can't find it in your library.", "can_start": None}
-    begun = any(book["now"] != "unread" for book in books)
+    begun = any(book["begun"] for book in books)
     return {"step": f"{'Next is' if begun else 'Start with'} {named(book)}.",
             "why": note or ("It comes after the last one you read or gave up on." if begun else ""), "can_start": book["id"]}
 

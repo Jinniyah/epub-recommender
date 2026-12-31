@@ -12,7 +12,7 @@ from .profiles import Profile
 from .tastes import Adjustment, amount
 from .wishes import IMPORTANCE, UNWANTED, Wishes
 
-VERSION = "3"  # logged with every pick that is shown. Change it whenever a number below changes
+VERSION = "4"  # logged with every pick that is shown. Change it whenever a number below changes
 
 SCALE_WISH = dict(zip(IMPORTANCE, (3.0, 2.0, 1.0), strict=True))
 GENRE = 3.0  # half for a second genre
@@ -22,6 +22,8 @@ AVOID = 7.0  # content the reader asked not to meet: more than the 6 between mee
 MOST_STANDING = 2.0  # that likes and turn-offs together can add or take, so the request leads
 LOVED = 1.0
 MOMENTUM = 2.0  # for the next book of a series the reader is in right now. Only when they want to continue one
+TBR = 1.5  # for the first book on the TBR list, if it fits everything that was asked for. The less it fits, the less it gets
+ON_TBR = "it's on your TBR list"
 ALIKE = 0.6  # how much a book must be like a loved one to get anything for it
 
 FIELDS = {"tones": "tone", "styles": "style", "humor_styles": "humor_style"}
@@ -40,10 +42,13 @@ class Pick(NamedTuple):
 
 
 def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment] = (),
-         loved: Mapping[str, Profile] | None = None, recent: Mapping[int, float] | None = None) -> list[Pick]:
-    """Every book, best first. `recent` says from 0 to 1 how lately the reader was in the book's series."""
+         loved: Mapping[str, Profile] | None = None, recent: Mapping[int, float] | None = None,
+         listed: Mapping[int, float] | None = None) -> list[Pick]:
+    """Every book, best first. From 0 to 1, `recent` says how lately the reader was in the book's series, and `listed` how high
+    it is on the TBR list."""
     adjustments = _that_count(wishes, adjustments)
-    picks = [_score(work, profile, wishes, adjustments, loved or {}, (recent or {}).get(work, 0.0)) for work, profile in books.items()]
+    picks = [_score(work, profile, wishes, adjustments, loved or {}, (recent or {}).get(work, 0.0), (listed or {}).get(work, 0.0))
+             for work, profile in books.items()]
     return sorted(picks, key=lambda pick: (-pick.score, pick.work_id))
 
 
@@ -59,12 +64,14 @@ def _that_count(wishes: Wishes, adjustments: Iterable[Adjustment]) -> list[Adjus
 
 
 def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjustment],
-           loved: Mapping[str, Profile], recent: float) -> Pick:
+           loved: Mapping[str, Profile], recent: float, listed: float) -> Pick:
     request = _request(profile, wishes) + _adjusted(profile, [item for item in adjustments if not item.standing])
     standing = _adjusted(profile, [item for item in adjustments if item.standing])
     others = _loved(profile, loved)
     if recent:
         others.append((MOMENTUM * recent, "goes on with a series you've been reading"))
+    if boost := TBR * listed * _fit(request, wishes):
+        others.append((boost, ON_TBR))
     score = _total(request) + max(-MOST_STANDING, min(MOST_STANDING, _total(standing))) + _total(others)
     if score > 0:  # an unsure profile only ever lowers a book
         score *= 0.5 + 0.5 * profile["confidence"]
@@ -72,6 +79,14 @@ def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjust
     reasons = sorted(request + standing + others, key=lambda item: -abs(item[0]))
     return Pick(work, score, list(dict.fromkeys(reason for points, reason in reasons if points > 0)),
                 list(dict.fromkeys(reason for points, reason in reasons if points < 0)))
+
+
+def _fit(request: Points, wishes: Wishes) -> float:
+    """From 0 to 1: how much of what was asked for a book has, so the TBR list can't lift one that doesn't fit."""
+    wanted = [GENRE] * bool(wishes["genres"]) + [SCALE_WISH[wish["importance"]] for wish in wishes["scales"]]
+    wanted += [OTHER_WISH] * (sum(len(wishes[name]) for name in FIELDS) + sum(bool(wishes[name]) for name in (*SINGLE, "subjects")))
+    total = _total(request)
+    return max(0.0, total) / sum(wanted) if wanted else float(total >= 0)
 
 
 def _total(points: Points) -> float:

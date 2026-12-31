@@ -206,3 +206,20 @@ def test_show_more_goes_on_in_the_same_order_and_brings_back_who_was_passed_over
     first, more = picks.pages(con, everything, 1)
     assert [pick.work_id for pick in more] == [by_doe[2], *others[4:]]
     assert picks.pages(con, everything, 2) == ([*first, *more], [])
+
+
+def test_the_readers_start_still_counts_when_only_another_book_was_turned_down(con, add, lantern, left):
+    works = [add(title, lantern, number) for number, title in enumerate(("One", "Two", "Three"), 1)]
+    add_row(con, "reading_event", work_id=works[0], kind="didnt_finish", source="manual")
+    assert left(*works) == [works[1]]
+    con.execute("UPDATE series SET entry_work_id = ?", (works[2],))
+    assert left(*works) == [works[2]] and picks.next_in_series(con, lantern) == (works[2], "")
+
+
+def test_a_universe_goes_on_when_its_start_was_turned_down(con, add, lantern, left):
+    part = add_row(con, "series", name="Zarrow", parent_id=lantern)
+    start, other = add("Start", lantern, 1), add("Other", part, 1)
+    con.execute("UPDATE series SET entry_work_id = ? WHERE id = ?", (start, lantern))
+    assert left(other) == []
+    add_row(con, "reading_event", work_id=start, kind="didnt_finish", source="manual")
+    assert left(other) == [other]

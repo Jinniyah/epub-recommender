@@ -189,10 +189,10 @@ document.addEventListener("click", (event) => {
   box.focus();
 });
 
-// Home: dragging a book in progress to its new place. The arrow buttons do the same
+// Dragging a book to its new place in a list. The arrow buttons do the same
 let dragged = null;
 function mark(name, item) {
-  for (const old of document.querySelectorAll(`.progress .${name}`)) old.classList.remove(name);
+  for (const old of document.querySelectorAll(`.order .${name}`)) old.classList.remove(name);
   item?.classList.add(name);
 }
 document.addEventListener("dragstart", (event) => {
@@ -210,7 +210,7 @@ document.addEventListener("drop", (event) => {
   const place = dragged && event.target.closest("[data-drag]");
   if (!place) return;
   event.preventDefault();
-  if (place !== dragged) act(`/reading/${dragged.dataset.drag}/place`, { place: Number(place.dataset.place) });
+  if (place !== dragged) act(`${place.closest("[data-list]").dataset.list}/${dragged.dataset.drag}/place`, { place: Number(place.dataset.place) });
 });
 document.addEventListener("dragend", () => {
   dragged = null;

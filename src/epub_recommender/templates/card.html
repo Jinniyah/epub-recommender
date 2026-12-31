@@ -15,7 +15,7 @@
     {% if book.but %}<span class="quiet">Doesn't fit as well: {{ book.but|join("; ") }}.</span>{% endif %}</p>
   {% endif %}
   {% include "scores.html" %}
-  <p class="row">{% if book.profile %}{% for genre in book.profile.genres %}<span class="tag">{{ genre }}</span>{% endfor %}{% endif %}
+  <p class="row">{% if book.tbr %}<span class="tag on">TBR</span>{% endif %}{% if book.profile %}{% for genre in book.profile.genres %}<span class="tag">{{ genre }}</span>{% endfor %}{% endif %}
     {% for format in book.formats %}<span class="tag">{{ format }}</span>{% endfor %}</p>
   {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
   {% if book.described %}

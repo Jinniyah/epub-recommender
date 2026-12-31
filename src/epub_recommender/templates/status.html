@@ -1,7 +1,8 @@
 {# The one dropdown for the reading status, the same on every page. #}
-{% macro status(id, title, now, here=false) %}
+{# TBR is only for owned books that were never read. #}
+{% macro status(id, title, now, here=false, owned=true) %}
 <select class="field status" id="status-{{ id }}" aria-label="Reading status of {{ title }}" data-status="/books/{{ id }}/status"
         data-now="{{ now }}" data-with='{{ {"here": here}|tojson }}'>
-  {% for choice, name in STATUSES.items() %}<option value="{{ choice }}"{% if choice == now %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  {% for choice, name in STATUSES.items() if choice != "tbr" or now == "tbr" or (owned and now not in ("read", "loved")) %}<option value="{{ choice }}"{% if choice == now %} selected{% endif %}>{{ name }}</option>{% endfor %}
 </select>
 {% endmacro %}

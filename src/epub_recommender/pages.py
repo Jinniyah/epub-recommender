@@ -37,6 +37,7 @@ from .wishes import NOT_SAID
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adventure, nothing above PG-13",
          "a true story about the sea", "something sad with a hopeful end, on audio")
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list"}  # pages without a name of their own
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
@@ -70,11 +71,11 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         """The page of the app that the reader came from, unless it's Home, which every page has a button for."""
         came = urlsplit(request.referrer or "")
         page = re.fullmatch(r"/(searches|books|series|authors)/(\d{1,18})", came.path)
-        if came.netloc != request.host or came.path == request.path or not (page or came.path == "/lookup"):
+        if came.netloc != request.host or came.path == request.path or not (page or came.path in LISTS):
             return None
         names = {"searches": "SELECT 'your picks' FROM search WHERE id = ?", "books": "SELECT title FROM work WHERE id = ?",
                  "series": "SELECT name FROM series WHERE id = ?", "authors": "SELECT name FROM person WHERE id = ?"}
-        name = library().execute(names[page[1]], (int(page[2]),)).fetchone() if page else ("your search",)
+        name = library().execute(names[page[1]], (int(page[2]),)).fetchone() if page else (LISTS[came.path],)
         if name is None:
             return None
         return {"url": came.path + (f"?{came.query}" if came.query else ""), "name": natural(name[0]) if page and page[1] == "authors" else name[0]}
@@ -92,11 +93,23 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     @app.post("/reading/<int:work>/place")
     def move_book(work: int):
         """Another place in the list of books in progress."""
+        return move(ordering.READING, list(history.in_progress(library())), work)
+
+    @app.get("/tbr")
+    def tbr():
+        con = library()
+        return render_template("tbr.html", books=finding.rows(con, lookup.books(con, history.tbr(con)), covers))
+
+    @app.post("/tbr/<int:work>/place")
+    def move_tbr(work: int):
+        return move(ordering.TBR, history.tbr(library()), work)
+
+    def move(name: str, now: list[int], work: int):
         con, place = library(), _sent(place=0)["place"]
-        now = list(history.in_progress(con))
         if work not in now or not 1 <= place <= len(now):
             raise AppError("That list has changed. Refresh the page and try again.")
-        ordering.move(con, ordering.READING, now, work, place)
+        with con:
+            ordering.move(con, name, now, work, place)
         return jsonify(message=f"“{title_of(work)}” is now number {place} of {len(now)}.")
 
     @app.post("/searches")
@@ -118,8 +131,9 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         page = max(1, request.args.get("pages", 1, int))
         shown, more = picks.pages(con, found.picks, page)
         search.log_shown(con, number, shown, found.version)
+        listed = set(history.tbr(con))
         books = [cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, settings.app.prefer_cleaned), covers)
-                 for pick in shown]
+                 | {"tbr": pick.work_id in listed} for pick in shown]
         return render_template("found.html", number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
                                choices=chips.CHOICES, total=len(found.picks), more=more, page=page, problems=found.problems,
                                audiences=settings.preferences.audiences)
@@ -157,7 +171,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         best = picks.best_copy(con, work, wishes_now, settings.app.prefer_cleaned) if owned else None
         reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
         return render_template(
-            "book.html", book=cards.top(con, work, best, covers), now=history.choice_of(reading), times=reading.times_read,
+            "book.html", book=cards.top(con, work, best, covers), now=history.choice_of(reading, work in history.tbr(con)), owned=owned, times=reading.times_read,
             line=cards.reading_line(reading, facts["reading_events"]), event=event, opinions=OPINIONS, today=date.today().isoformat(),
             since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
             found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
@@ -168,18 +182,24 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     def change_status(work: int):
         """Start reading, Read it and Life is too short, on a card, on the book page and in every dropdown."""
         con, sent = library(), _sent(status="", here=False)
+        listed = work in history.tbr(con)
         number = history.change(con, saved(work, "work"), sent["status"], date.today(), picked_in())
         now, title = history.readings(con).get(work, history.Reading()), title_of(work)
         if sent["status"] in ("read", "loved"):
             return finished(work, number, sent["here"])
         if now.status == "read":
             message = f"You read “{title}” before, so it still counts as read."
+        elif sent["status"] == "tbr":
+            message = f"“{title}” is on top of your TBR list."
+        elif sent["status"] == "unread" and listed:
+            message = f"“{title}” is off your TBR list."
         else:
             message = {"reading": f"Started “{title}”.", "unread": f"“{title}” is marked as not read.",
                        "didnt_finish": f"Life is too short for “{title}”. It won't be suggested again."}[now.status]
         done = {"message": message, "undo": _undo(number), "mark": True}
-        if sent["status"] == "reading" and not sent["here"]:
-            done["swap"] = {f"actions-{work}": render_template("actions.html", book={"id": work, "started": number})}
+        if sent["status"] in ("reading", "tbr") and not sent["here"]:  # a card stays where it is, and only its buttons change
+            pick = {"id": work, "started": number if sent["status"] == "reading" else 0, "tbr": sent["status"] == "tbr"}
+            done["swap"] = {f"actions-{work}": render_template("actions.html", book=pick, number=picked_in())}
         return jsonify(done)
 
     @app.post("/changes/<int:number>/undo")

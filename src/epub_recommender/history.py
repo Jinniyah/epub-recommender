@@ -14,7 +14,7 @@ from .errors import AppError
 
 Status = Literal["unread", "reading", "read", "didnt_finish"]
 LOVED = 5  # stars
-CHOICES = {"unread": "Not read", "reading": "In progress", "read": "Read", "loved": "Read, loved it", "didnt_finish": "Life is too short"}
+CHOICES = {"unread": "Not read", "tbr": "TBR", "reading": "In progress", "read": "Read", "loved": "Read, loved it", "didnt_finish": "Life is too short"}
 EVENTS = {"reading": "started", "read": "finished", "loved": "finished", "didnt_finish": "didnt_finish"}  # what a choice records
 COLUMNS = ("id", "work_id", "kind", "date", "rating", "reason", "source", "batch_id", "created_at")  # of reading_event
 
@@ -62,8 +62,17 @@ def readings(con: sqlite3.Connection) -> dict[int, Reading]:
     return {work: summarize(items) for work, items in events.items()}
 
 
-def choice_of(reading: Reading) -> str:
+def choice_of(reading: Reading, listed: bool = False) -> str:
+    """`listed`: it's on the TBR list."""
+    if listed:
+        return "tbr"
     return "loved" if reading.status == "read" and reading.rating == LOVED else reading.status
+
+
+def tbr(con: sqlite3.Connection) -> list[int]:
+    """The TBR list, in the reader's order. A book that was started or read keeps its place unseen, in case that is undone."""
+    done = {work for work, reading in readings(con).items() if reading.status != "unread"}
+    return [work for work in ordering.listed(con, ordering.TBR) if work not in done]
 
 
 def change(con: sqlite3.Connection, work: int, choice: str, today: date, search: int | None = None) -> int:
@@ -74,11 +83,21 @@ def change(con: sqlite3.Connection, work: int, choice: str, today: date, search:
     now = readings(con).get(work, Reading())
     if choice not in CHOICES:
         raise AppError("Choose one of the reading statuses.")
-    if choice == choice_of(now):
+    listed = tbr(con)
+    place = listed.index(work) + 1 if work in listed else 0
+    if choice == choice_of(now, bool(place)):
         raise AppError(f"That book is already marked as “{CHOICES[choice]}”.")
+    if choice == "tbr" and now.times_read:
+        raise AppError("You've read that book before. The TBR list is for books you haven't read yet.")
+    if choice == "tbr" and con.execute("SELECT 1 FROM copy WHERE work_id = ? AND status = 'present'", (work,)).fetchone() is None:
+        raise AppError("The app can't find that book in your library. Only books you own can be on the TBR list.")
     before = _events(con, work)
     with con:
-        if choice == "unread" and now.status == "reading":
+        ordering.forget(con, ordering.TBR, work)
+        if choice == "tbr":
+            con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
+            ordering.move(con, ordering.TBR, tbr(con), work, 1)
+        elif choice == "unread" and now.status == "reading":
             _delete(con, _open_starts([Event(**{name: row[name] for name in Event.__annotations__}) for row in before]))
         elif choice == "unread":
             con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
@@ -93,7 +112,7 @@ def change(con: sqlite3.Connection, work: int, choice: str, today: date, search:
                         (work, EVENTS[choice], today.isoformat(), LOVED if choice == "loved" else None))
             if choice == "reading":
                 ordering.forget(con, ordering.READING, work)
-        return _log(con, EVENTS.get(choice, choice), work, before, search)
+        return _log(con, EVENTS.get(choice, choice), work, before, place, search)
 
 
 def in_progress(con: sqlite3.Connection) -> dict[int, str | None]:
@@ -145,29 +164,36 @@ def _edit(con: sqlite3.Connection, event: int, column: str, value: object, since
         con.execute(f"UPDATE reading_event SET {column} = ? WHERE id = ?", (value, event))
         first = _saved_change(con, since) if since else None
         together = first and first["work_id"] == row["work_id"] and first["after"] == before
-        return _log(con, column, row["work_id"], first["before"] if together else before)
+        return _log(con, column, row["work_id"], *((first["before"], first.get("place", 0)) if together else (before, 0)))
 
 
 def take_back(con: sqlite3.Connection, number: int) -> None:
-    """Puts a book's history back as it was before a change. Refused if it changed again since."""
+    """Puts a book's history and its place on the TBR list back as before a change. Refused if it changed again since."""
     saved = _saved_change(con, number)
-    if _events(con, saved["work_id"]) != saved["after"]:
+    work = saved["work_id"]
+    if _events(con, work) != saved["after"] or (work in tbr(con)) != saved.get("listed", False):
         raise AppError("That can't be undone any more, because the book was changed again.")
     with con:
-        con.execute("DELETE FROM reading_event WHERE work_id = ?", (saved["work_id"],))
+        ordering.forget(con, ordering.TBR, work)
+        con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
         for event in saved["before"]:
             con.execute(f"INSERT INTO reading_event ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
                         [event[name] for name in COLUMNS])
-        con.execute("INSERT INTO event_log (kind, work_id) VALUES ('undo', ?)", (saved["work_id"],))
+        if saved.get("place"):
+            ordering.move(con, ordering.TBR, tbr(con), work, saved["place"])
+        con.execute("INSERT INTO event_log (kind, work_id) VALUES ('undo', ?)", (work,))
 
 
 def _events(con: sqlite3.Connection, work: int) -> list[dict[str, Any]]:
     return [dict(row) for row in con.execute(f"SELECT {', '.join(COLUMNS)} FROM reading_event WHERE work_id = ? ORDER BY id", (work,))]
 
 
-def _log(con: sqlite3.Connection, kind: str, work: int, before: list[dict[str, Any]], search: int | None = None) -> int:
-    """Every change keeps the book's whole history from before and after it, so an undo restores exactly that."""
-    detail = json.dumps({"before": before, "after": _events(con, work)})
+def _log(con: sqlite3.Connection, kind: str, work: int, before: list[dict[str, Any]], place: int, search: int | None = None) -> int:
+    """Every change keeps the book's whole history from before and after it, so an undo restores exactly that.
+
+    `place` is where it was on the TBR list, 0 if it wasn't.
+    """
+    detail = json.dumps({"before": before, "after": _events(con, work), "place": place, "listed": work in tbr(con)})
     number = con.execute("INSERT INTO event_log (kind, search_id, work_id, detail) VALUES (?, ?, ?, ?)", (kind, search, work, detail)).lastrowid
     assert number is not None
     return number

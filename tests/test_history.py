@@ -2,10 +2,10 @@ import datetime
 import sqlite3
 
 import pytest
-from builders import add_row, add_work
+from builders import add_copy, add_row, add_work
 
 from epub_recommender.errors import AppError
-from epub_recommender.history import CHOICES, Reading, change, choice_of, readings, take_back, undo
+from epub_recommender.history import CHOICES, Reading, change, choice_of, rate, readings, take_back, tbr, undo
 
 
 def add_event(con, work, kind, date=None, **values):
@@ -98,8 +98,9 @@ PASTS = [[], [("started", "2001-02-02")], [("finished", "2001")], [("finished", 
 @pytest.mark.parametrize("choice", CHOICES)
 @pytest.mark.parametrize("past", PASTS)
 def test_a_choice_becomes_the_status_and_undo_restores_the_whole_past(con, past, choice):
-    """The one exception: a book that was read before stays read when a reread stops."""
+    """A book that was read before stays read when a reread stops, and can't go on the TBR list."""
     work = add_work(con)
+    add_copy(con, work_id=work, path="1")
     for kind, day in past:
         add_event(con, work, kind, day)
     before = readings(con).get(work, Reading())
@@ -107,11 +108,60 @@ def test_a_choice_becomes_the_status_and_undo_restores_the_whole_past(con, past,
         with pytest.raises(AppError, match="already marked"):
             change(con, work, choice, LATER)
         return
+    if choice == "tbr" and before.times_read:
+        with pytest.raises(AppError, match="read that book before"):
+            change(con, work, choice, LATER)
+        return
     number = change(con, work, choice, LATER)
     stopped_reread = before.status == "reading" and before.times_read and choice in ("unread", "didnt_finish")
-    assert choice_of(readings(con).get(work, Reading())) == ("read" if stopped_reread else choice)
+    assert choice_of(readings(con).get(work, Reading()), work in tbr(con)) == ("read" if stopped_reread else choice)
     take_back(con, number)
-    assert readings(con).get(work, Reading()) == before
+    assert readings(con).get(work, Reading()) == before and tbr(con) == []
+
+
+@pytest.fixture
+def three(con):
+    """Three owned books on the TBR list. The one added last is on top."""
+    works = [add_work(con, title) for title in ("Harbor", "Quillet", "Zarrow")]
+    for work in works:
+        add_copy(con, work_id=work, path=str(work))
+        change(con, work, "tbr", LATER)
+    assert tbr(con) == works[::-1]
+    return works
+
+
+@pytest.mark.parametrize("choice", ["unread", "reading", "read", "loved", "didnt_finish"])
+def test_a_book_leaves_the_tbr_list_by_itself_and_undo_puts_it_back_in_its_place(con, three, choice):
+    number = change(con, three[1], choice, LATER)
+    assert tbr(con) == [three[2], three[0]]
+    take_back(con, number)
+    assert tbr(con) == [three[2], three[1], three[0]]
+
+
+def test_one_undo_for_read_it_and_its_rating_puts_the_book_back_on_the_list(con, three):
+    number = rate(con, 1, 3, since=change(con, three[1], "read", LATER))
+    take_back(con, number)
+    assert tbr(con) == [three[2], three[1], three[0]]
+
+
+def test_a_book_marked_not_read_after_reading_isnt_on_the_list_again(con, three):
+    for choice in ("read", "unread"):
+        change(con, three[1], choice, LATER)
+    assert tbr(con) == [three[2], three[0]]
+
+
+def test_an_old_undo_is_refused_when_the_book_left_the_list_since(con, three):
+    [number] = con.execute("SELECT max(id) FROM event_log").fetchone()
+    change(con, three[2], "unread", LATER)
+    with pytest.raises(AppError, match="changed again"):
+        take_back(con, number)
+
+
+def test_only_an_owned_book_can_be_on_the_tbr_list(con):
+    work = add_work(con)
+    add_copy(con, work_id=work, path="1", status="missing")
+    with pytest.raises(AppError, match="Only books you own"):
+        change(con, work, "tbr", LATER)
 
 
 def test_a_choice_that_isnt_on_the_list_is_refused(con):
