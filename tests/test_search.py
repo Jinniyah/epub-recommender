@@ -96,12 +96,13 @@ def test_giving_up_on_a_book_doesnt_stop_its_series(con, add, find, source):
     assert find()[0] == find("continue")[0] == ["Lantern Two"]
 
 
-def test_a_series_never_begun_stays_away_when_its_first_book_is_unwanted(con, add, find):
-    """Nobody starts with book 2, and "Life is too short" about book 1 doesn't count as having begun."""
+def test_an_unwanted_first_book_leaves_the_rest_of_a_series_never_begun(con, add, find):
+    """The rest is worth a try, and it's still a new series to the reader."""
     one = add("Lantern One", "Lantern", 1)
     add("Lantern Two", "Lantern", 2)
+    add("Lantern Three", "Lantern", 3)
     add_row(con, "reading_event", work_id=one, kind="didnt_finish", source="manual")
-    assert [find(mode)[0] for mode in (None, "new", "continue")] == [[], [], []]
+    assert [find(mode)[0] for mode in (None, "new", "continue")] == [["Lantern Two"], ["Lantern Two"], []]
 
 
 def test_an_unwanted_book_is_passed_over_in_a_series_that_was_begun(con, add, find):
