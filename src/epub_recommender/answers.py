@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Collection, Mapping
+from datetime import date
 from typing import Literal, NamedTuple
 
 from . import profiles, spending
@@ -21,7 +22,7 @@ from .spending import Ask
 from .tastes import Adjustment
 
 STRENGTH = 3.0  # like a main wish
-OUTCOMES = ("not_today", "read", "never")
+OUTCOMES = {"not_today": None, "read": "finished", "never": "didnt_finish"}  # and the reading event that goes with it
 LONGEST_WORDS = 500
 
 SCALES = {  # what a reader says about too much of it, and about too little
@@ -60,6 +61,14 @@ class Reason(NamedTuple):
                 "author": f"not this author: {value}"}.get(field) or LISTS[field].format(value)
 
 
+class Said(NamedTuple):
+    id: int
+    title: str
+    outcome: str
+    reasons: list[str]
+    words: str
+
+
 class Given(NamedTuple):
     id: int
     problem: str = ""  # for the reader: why their own words weren't used
@@ -85,7 +94,7 @@ def offered(con: sqlite3.Connection, work: int) -> dict[str, Reason]:
 
 
 def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: Collection[str] = (), words: str = "",
-         outcome: str = "not_today", carry_forward: bool = True, ask: Ask | None = None) -> Given:
+         outcome: str = "not_today", carry_forward: bool = True, ask: Ask | None = None, today: date | None = None) -> Given:
     """Save why a pick doesn't fit. The next results of this search take it into account.
 
     `ask` matches the reader's own words to the same reasons. If that fails, the words and the tapped reasons are still saved.
@@ -112,9 +121,9 @@ def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: 
                              (search, work, outcome, words or None, carry_forward)).lastrowid
         con.executemany("INSERT INTO feedback_reason (feedback_id, trait, wants, level, given) VALUES (?, ?, ?, ?, ?)",
                         [(answer, known[code].trait, known[code].wants, known[code].level, how) for code, how in given.items()])
-        if outcome == "read":
-            con.execute("INSERT INTO reading_event (work_id, kind, source, batch_id) VALUES (?, 'finished', 'manual', ?)",
-                        (work, _batch(answer)))
+        if kind := OUTCOMES[outcome]:
+            con.execute("INSERT INTO reading_event (work_id, kind, date, source, batch_id) VALUES (?, ?, ?, 'manual', ?)",
+                        (work, kind, (today or date.today()).isoformat(), _batch(answer)))
     return Given(answer, problem)
 
 
@@ -124,6 +133,26 @@ def undo(con: sqlite3.Connection, answer: int) -> None:
         con.execute("UPDATE feedback SET undone_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND undone_at IS NULL",
                     (answer,))
         con.execute("DELETE FROM reading_event WHERE batch_id = ?", (_batch(answer),))
+
+
+def said(con: sqlite3.Connection, search: int) -> list[Said]:
+    """What the reader said in this search and didn't undo, the newest first."""
+    reasons: dict[int, list[str]] = {}
+    for answer, *reason in con.execute("SELECT feedback_id, trait, wants, level FROM feedback_reason ORDER BY id"):
+        reasons.setdefault(answer, []).append(Reason(*reason).label)
+    return [Said(row["id"], row["title"], row["outcome"], reasons.get(row["id"], []), row["typed_reason"] or "") for row in con.execute(
+        """SELECT f.id, w.title, f.outcome, f.typed_reason FROM feedback f JOIN work w ON w.id = f.work_id
+           WHERE f.search_id = ? AND f.undone_at IS NULL ORDER BY f.id DESC""", (search,))]
+
+
+def of_event(con: sqlite3.Connection, event: int) -> int | None:
+    """The answer that a reading event came with. Undoing that answer also undoes the event."""
+    row = con.execute("SELECT f.id FROM feedback f JOIN reading_event e ON e.batch_id = 'answer ' || f.id WHERE e.id = ?", (event,)).fetchone()
+    return row[0] if row else None
+
+
+def event_of(con: sqlite3.Connection, answer: int) -> int:
+    return con.execute("SELECT id FROM reading_event WHERE batch_id = ?", (_batch(answer),)).fetchone()[0]
 
 
 def gone(con: sqlite3.Connection, search: int) -> set[int]:

@@ -14,8 +14,10 @@ from .common.llm import Answer
 from .config import Config
 from .details import COVERS
 from .errors import AppError
+from .names import natural
 from .wishes import NOT_SAID
 
+SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
@@ -63,7 +65,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         search.log_shown(con, number, shown, found.version)
         books = [cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, settings.app.prefer_cleaned), covers)
                  for pick in shown]
-        return render_template("found.html", number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books,
+        return render_template("found.html", number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
                                choices=chips.CHOICES, total=len(found.picks), more=more, page=page, problems=found.problems,
                                audiences=settings.preferences.audiences)
 
@@ -102,7 +104,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     @app.post("/books/<int:work>/give-up")
     def life_is_too_short(work: int):
         event = history.give_up(library(), saved(work, "work"), date.today(), picked_in())
-        return jsonify(message=f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.", undo=_undo(event))
+        return jsonify(message=f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.", undo=_undo(event), mark=True)
 
     @app.post("/books/<int:work>/show")
     def show_in_folder(work: int):
@@ -122,12 +124,26 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         folders.show(library(), copy, settings)
         return jsonify(message="The file is selected in its folder. If you don't see the window, look on the taskbar.", stay=True)
 
-    @app.post("/searches/<int:number>/answers")
-    def answer(number: int):
-        work = _sent(work=0)["work"]
-        given = answers.give(library(), saved(number), saved(work, "work"), settings.llm)
-        return jsonify(message=f"Not today: \u201c{title_of(work)}\u201d is gone from this search.",
-                       undo={"url": f"/answers/{given.id}/undo", "data": {}})
+    @app.get("/searches/<int:number>/books/<int:work>/doubt")
+    def doubt(number: int, work: int):
+        """The panel that asks why a pick doesn't fit."""
+        con, outcome = library(), request.args.get("outcome", "not_today")
+        reasons = {code: _with_natural_name(reason.label) for code, reason in answers.offered(con, saved(work, "work")).items()}
+        return render_template("doubt.html", number=saved(number), work=work, title=title_of(work), reasons=reasons, outcome=outcome,
+                               service=SERVICES[settings.llm.provider], longest=answers.LONGEST_WORDS)
+
+    @app.post("/searches/<int:number>/books/<int:work>/answer")
+    def answer(number: int, work: int):
+        con, sent = library(), _sent(codes=[], words="", outcome="not_today", remember=True)
+        if not all(isinstance(code, str) for code in sent["codes"]):
+            raise AppError("The app didn't understand that. Refresh the page and try again.")
+        given = answers.give(con, saved(number), saved(work, "work"), settings.llm, sent["codes"], sent["words"], sent["outcome"],
+                             sent["remember"], lambda question: ask_ai(answers.PROMPT, question, answers.SCHEMA))
+        if sent["outcome"] == "read":
+            return finished(answers.event_of(con, given.id), given.problem)
+        message = (f"Not today: \u201c{title_of(work)}\u201d is gone from this search." if sent["outcome"] == "not_today"
+                   else f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.")
+        return jsonify(message=f"{message} {given.problem}".strip(), undo=_undo_answer(given.id), mark=True)
 
     @app.post("/answers/<int:number>/undo")
     def take_back_answer(number: int):
@@ -152,18 +168,30 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         history.take_back(library(), event)
         return jsonify(message="Undone.")
 
-    def finished(event: int):
+    def finished(event: int, problem: str = ""):
         """What the message bar shows after Read it: how it was, when, and the next book after a loved one."""
         con = library()
         row = con.execute("SELECT id, work_id, date, rating FROM reading_event WHERE id = ?", (event,)).fetchone()
         loved, following = row["rating"] == 5, picks.next_owned(con, row["work_id"])
         offer = {"id": following[0], "title": title_of(following[0]), "note": following[1]} if loved and following else None
-        return jsonify(message=f"Marked \u201c{title_of(row['work_id'])}\u201d as read.", undo=_undo(event),
+        answered = answers.of_event(con, event)
+        return jsonify(message=f"Marked \u201c{title_of(row['work_id'])}\u201d as read. {problem}".strip(), mark=True,
+                       undo=_undo_answer(answered) if answered else _undo(event),
                        more=render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), offer=offer))
 
 
 def _undo(event: int) -> dict[str, Any]:
     return {"url": f"/readings/{event}/undo", "data": {}}
+
+
+def _undo_answer(answer: int) -> dict[str, Any]:
+    return {"url": f"/answers/{answer}/undo", "data": {}}
+
+
+def _with_natural_name(label: str) -> str:
+    """Such as "Not this author: Ann Doe"."""
+    start, colon, name = label.partition(": ")
+    return label[0].upper() + label[1:] if start != "not this author" else f"Not this author{colon}{natural(name)}"
 
 
 def _sent(**defaults: Any) -> dict[str, Any]:

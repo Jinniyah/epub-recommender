@@ -10,8 +10,9 @@
   <details class="menu">
     <summary class="button">More</summary>
     <div class="menu-items">
-      <button type="button" data-post="/searches/{{ number }}/answers" data-send='{{ {"work": book.id}|tojson }}'>Not today</button>
-      <button type="button" data-post="/books/{{ book.id }}/give-up" data-send='{{ {"search": number}|tojson }}'>Life is too short</button>
+      <button type="button" data-open="/searches/{{ number }}/books/{{ book.id }}/doubt">Why doesn't it fit?</button>
+      <button type="button" data-open="/searches/{{ number }}/books/{{ book.id }}/doubt">Not today</button>
+      <button type="button" data-open="/searches/{{ number }}/books/{{ book.id }}/doubt?outcome=never">Life is too short</button>
       <button type="button" data-post="/books/{{ book.id }}/show" data-send="{}">Show in folder</button>
     </div>
   </details>
