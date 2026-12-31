@@ -4,8 +4,8 @@
     <div class="stack">
       <span class="new-tag">New</span>
       <h2 id="title-{{ book.id }}"><a href="/books/{{ book.id }}">{{ book.title }}</a></h2>
-      {% if book.authors %}<p>{{ book.authors }}</p>{% endif %}
-      {% if book.series %}<p>{{ book.series }}. {{ book.owned }}</p>{% endif %}
+      {% if book.authors %}<p>{% for author in book.authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
+      {% if book.series %}<p><a href="/series/{{ book.series_id }}">{{ book.series }}</a>. {{ book.owned }}</p>{% endif %}
       {% if book.note %}<p class="note">{{ book.note }}</p>{% endif %}
       {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
     </div>

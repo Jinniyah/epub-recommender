@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "status.html" import status %}
+{% block title %}{{ facts.name }}{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>{{ facts.name }}</h1>
+  {% if authors %}<p>{% for author in authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
+  <p>{{ facts.owned_of_series }} {{ progress }}</p>
+  {% if facts.other_names %}<p class="quiet">Also called {{ facts.other_names|join(", ") }}.</p>{% endif %}
+  {% if facts.part_of %}<p class="quiet">Part of {{ facts.part_of }}.</p>{% endif %}
+  {% if facts.contains %}<p class="quiet">Contains {{ facts.contains|join(", ") }}.</p>{% endif %}
+</div>
+{% if books|selectattr("owned")|list %}
+<ul class="shelf">
+  {% for book in books if book.owned %}
+  <li><a href="/books/{{ book.id }}" aria-label="{{ book.title }}, number {{ book.place|lower }}">
+    <img class="cover" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="96" height="144"><span aria-hidden="true">{{ book.place }}</span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+<section class="box stack">
+  <p><strong>{{ step }}</strong> {{ why }}</p>
+  {% if can_start %}<button type="button" class="button main" id="start-next" data-post="/books/{{ can_start }}/status" data-send='{"status": "reading"}'>Start reading</button>{% endif %}
+  {% if not begun and books|length > 1 %}
+  <details>
+    <summary>Start with another book</summary>
+    <form class="row" data-post="/series/{{ number }}/begin">
+      <select class="field status" name="work" id="begin" aria-label="The book to start with">
+        <option value="0">The first one, by number</option>
+        {% for book in books if book.owned %}<option value="{{ book.id }}"{% if book.id == start %} selected{% endif %}>{{ book.title }}</option>{% endfor %}
+      </select>
+      <button class="button">Save</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+<section class="box">{% with numbered = true %}{% include "books_table.html" %}{% endwith %}</section>
+{% endblock %}

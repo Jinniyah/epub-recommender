@@ -5,7 +5,7 @@ import json
 import math
 import sqlite3
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, NamedTuple
 
@@ -91,11 +91,11 @@ def author(con: sqlite3.Connection, person: int) -> Facts:
     name = con.execute("SELECT name FROM person WHERE id = ?", (person,)).fetchone()[0]
     aliases = con.execute("SELECT name FROM person_alias WHERE person_id = ? ORDER BY name", (person,))
     books = _books(con, "w.id IN (SELECT work_id FROM work_author WHERE person_id = ?)", person)
-    groups: dict[str | None, list[Facts]] = defaultdict(list)
+    groups: dict[tuple[int | None, str | None], list[Facts]] = defaultdict(list)
     for item in sorted(books, key=lambda item: (item["series"] is None, (item["series"] or "").casefold())):
-        groups[item["series"]].append(item)
+        groups[item["series_id"], item["series"]].append(item)
     return {"id": person, "name": name, "other_names": [alias for (alias,) in aliases if alias != name],
-            "series": [{"name": series, "books": items} for series, items in groups.items()]}
+            "series": [{"id": number, "name": series, "books": items} for (number, series), items in groups.items()]}
 
 
 def series(con: sqlite3.Connection, number: int) -> Facts:
@@ -149,11 +149,17 @@ def _spans(places: Iterable[float]) -> str:
     return " and ".join(part for part in (", ".join(parts[:-1]), parts[-1]) if part)
 
 
-def _books(con: sqlite3.Connection, which: str, value: int) -> list[Facts]:
+def books(con: sqlite3.Connection, works: Sequence[int]) -> list[Facts]:
+    """Short facts of these books, in this order."""
+    found = {item["id"]: item for item in _books(con, "w.id IN (SELECT value FROM json_each(?))", json.dumps(works))}
+    return [found[work] for work in works]
+
+
+def _books(con: sqlite3.Connection, which: str, value: int | str) -> list[Facts]:
     """In series order, the ones with an unknown place last. `which` is always one of the fixed texts above."""
     read = history.readings(con)
     rows = con.execute(f"""
-        SELECT w.id, w.title, {AUTHORS} AS authors, s.name AS series, w.series_number,
+        SELECT w.id, w.title, {AUTHORS} AS authors, w.series_id, s.name AS series, w.series_number,
                EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present') AS owned
         FROM work w LEFT JOIN series s ON s.id = w.series_id WHERE {which}
         ORDER BY w.series_number IS NULL, w.series_number, w.order_number, w.title COLLATE NOCASE, w.id""", (value,))

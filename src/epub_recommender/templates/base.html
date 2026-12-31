@@ -16,6 +16,10 @@
         <svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 L15.5 8 H13.5 V15 H9.8 V10.5 H6.2 V15 H2.5 V8 H0.5 Z"/></svg>Home</a>
     </nav>
     <span class="name">What to read next</span>
+    <form class="row find" role="search" data-go="/lookup">
+      <input class="field" type="search" name="q" value="{{ sought or "" }}" maxlength="200" required aria-label="A title, author or series" placeholder="A title, author or series">
+      <button class="button">Look up</button>
+    </form>
     <button type="button" class="button" id="exit">Exit</button>
   </div>
   <div class="spines" aria-hidden="true"></div>

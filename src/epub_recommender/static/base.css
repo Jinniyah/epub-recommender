@@ -125,7 +125,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .score.sexual_content { --back: var(--sexual); --level: var(--sexual-level); }
 .score.romance { --back: var(--romance); --level: var(--romance-level); }
 .score.humor_level { --back: var(--humor); --level: var(--humor-level); }
-.card > details > summary { min-height: var(--touch); padding-block: .625rem; color: var(--action); font-weight: 600; cursor: pointer; }
+.card > details > summary, .box > details > summary { min-height: var(--touch); padding-block: .625rem; color: var(--action); font-weight: 600; cursor: pointer; }
 
 /* ---- The book page */
 .back { max-width: var(--page); margin: 0 auto; padding: var(--space) var(--space-xl) 0; }
@@ -139,6 +139,19 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .facts dd { margin: 0; }
 .between { align-self: stretch; justify-content: space-between; }
 .copy > :first-child { flex: 1 1 12rem; }
+
+/* ---- Finding a book, and lists of books */
+.find { flex: 1 1 20rem; flex-wrap: nowrap; }
+.find .button { flex: none; }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: var(--space-s) .75rem var(--space-s) 0; border-bottom: 1px solid var(--line); text-align: left; }
+tbody tr:last-child td { border-bottom: 0; }
+.hit { flex-wrap: nowrap; }
+.cover.small { width: 3rem; height: 4.5rem; }
+.shelf { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
+.shelf a { display: flex; flex-direction: column; align-items: center; color: var(--ink); font-weight: 600; text-decoration: none; }
+.shelf .cover { width: 6rem; height: 9rem; }
 
 /* ---- A menu under a button */
 .menu { position: relative; margin-left: auto; }
@@ -183,6 +196,10 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
   :root { --space-xl: 1rem; }
   h1 { font-size: 1.75rem; }
   .top { position: static; }
+  thead { display: none; }
+  tr { display: flex; flex-wrap: wrap; gap: 0 var(--space-s); align-items: center; padding: var(--space-s) 0; border-bottom: 1px solid var(--line); }
+  td { padding: 0; border: 0; }
+  td.title { flex: 1 0 75%; }
   .card-top:has(.large) { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {

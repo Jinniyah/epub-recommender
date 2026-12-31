@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from builders import add_copy, add_row, add_work
 
-from epub_recommender import db, folders, history, profiles
+from epub_recommender import db, folders, history, names, profiles
 from epub_recommender.common.llm import Answer, LLMError, Usage
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
 from epub_recommender.pages import add_pages
@@ -33,9 +33,9 @@ def add(con, profile):
         with con:
             if series:
                 known = con.execute("SELECT id FROM series WHERE name = ?", (series,)).fetchone()
-                work |= {"series_id": known[0] if known else add_row(con, "series", name=series), "series_number": number}
+                work |= {"series_id": known[0] if known else names.add_series(con, series), "series_number": number}
             book = add_work(con, title, **work)
-            add_row(con, "work_author", work_id=book, person_id=add_row(con, "person", name=author))
+            add_row(con, "work_author", work_id=book, person_id=names.add_person(con, author))
             for place, copy in enumerate(copies):
                 add_copy(con, work_id=book, path=f"{book}-{place}", **copy)
             if profile_changes is not None:
@@ -93,7 +93,7 @@ def test_a_request_leads_to_its_own_page_with_cards(app, add):
     add("Harbor Keeper", series="Lantern", number=1)
     page = app.get(app.search("something cozy")).text
     assert "something cozy" in page and "Harbor Keeper" in page and "Ann Doe" in page
-    assert "Book 1 of Lantern. This is the only book you own in this series." in page
+    assert "Book 1 of Lantern</a>. This is the only book you own in this series." in page
     assert "A lamp keeper counts lamps." in page
 
 
@@ -252,9 +252,10 @@ def press(app, page, label, **typed):
     assert after, f"no button {label}"
     button = before[before.rindex("<button"):]
     if "data-post" not in button:
-        button = before[before.rindex("<form"):before.rindex("<button")]
+        form = before.rindex("<form")
+        button = before[form:before.index(">", form)]
     url, sent = re.search(r'data-post="(.+?)"', button)[1], re.search(r"data-(?:send|with)='(.+?)'", button)
-    return app.post(url, **json.loads(sent[1]) | typed)
+    return app.post(url, **(json.loads(sent[1]) if sent else {}) | typed)
 
 
 def test_read_it_takes_the_book_off_the_picks_and_undo_restores_everything(app, add, con):
@@ -533,13 +534,111 @@ def test_a_book_without_a_copy_still_has_its_page(app, add):
 
 @pytest.mark.parametrize("came, link", [
     ("/searches/1?pages=2", '<a href="/searches/1?pages=2" data-back>Back to your picks</a>'),
-    ("/books/2", '<a href="/books/2" data-back>Back to Quillet</a>'), ("/books/1", None), ("/", None), ("/searches/9", None),
+    ("/books/2", '<a href="/books/2" data-back>Back to Quillet</a>'),
+    ("/series/1", '<a href="/series/1" data-back>Back to Lantern</a>'), ("/authors/1", '<a href="/authors/1" data-back>Back to Ann Doe</a>'),
+    ("/lookup?q=doe", '<a href="/lookup?q=doe" data-back>Back to your search</a>'), ("/books/1", None), ("/", None), ("/searches/9", None),
     ("", None),
 ])
 def test_the_way_back_leads_to_the_page_the_reader_came_from(app, add, came, link):
-    add("Harbor")
+    add("Harbor", series="Lantern", number=1)
     add("Quillet")
     app.search()
     page = app.client.get("/books/1", headers=OWN | {"Referer": f"http://{ADDRESS}{came}"}).text
     assert link in page if link else "data-back" not in page
     assert "data-back" not in app.client.get("/books/1", headers=OWN | {"Referer": f"http://evil.example{came}"}).text
+
+
+def listed(page):
+    """The titles in the tables of a page, in order."""
+    return re.findall(r'<td class="title"><a id="book-\d+" href="/books/\d+">(.*?)</a>', page)
+
+
+@pytest.mark.parametrize("words, leads_to", [("harbor", "/books/1"), ("ann doe", "/authors/1"), ("lantern", "/series/1")])
+def test_a_lookup_with_one_match_opens_its_page(app, add, words, leads_to):
+    add("Harbor", series="Lantern", number=1)
+    page = app.get(f"/lookup?q={words}")
+    assert page.status_code == 302 and page.headers["Location"] == leads_to
+    assert app.get(leads_to).status_code == 200 and app.asked == 0
+
+
+def test_a_lookup_shows_authors_series_and_books_that_match(app, add):
+    add("Harbor", author="Lantern, Bo")
+    add("Quillet", author="Roe, Bo", series="Lantern", number=1, copies=({"medium": "audiobook"}, {}))
+    add("Lantern <b>", author="Poe, Cy", copies=())
+    page = " ".join(app.get("/lookup?q=lantern").text.split())
+    assert "3 matches" in page and "Bo Lantern" in page and "You own 1 book." in page
+    assert "Lantern &lt;b&gt;" in page and "Cy Poe. Not in your library. Not read." in page
+
+
+@pytest.mark.parametrize("words, text", [("zzz", "Nothing found"), ("", "Look something up"), ("%20", "Look something up")])
+def test_a_lookup_without_a_match_says_what_to_do(app, add, words, text):
+    add("Harbor")
+    assert text in app.get(f"/lookup?q={words}").text
+
+
+def test_a_long_list_of_matches_starts_short_and_can_show_more(app, add):
+    works = [add(f"Harbor {number:02}", author=f"Doe {number}, Ann") for number in range(12)]
+    page = app.get("/lookup?q=harbor").text
+    assert page.count('id="book-') == 10 and "showing 10 of 12" in page
+    assert f'href="?q=harbor&amp;pages=2#book-{works[10]}"' in page
+    assert app.get("/lookup?q=harbor&pages=2").text.count('id="book-') == 12
+
+
+def test_the_series_page_lists_books_in_order_with_their_status(app, add):
+    two, one = add("Harbor", series="Lantern", number=2), add("Quillet", series="Lantern", number=1)
+    add("Zarrow", series="Lantern", copies=())
+    app.post(f"/books/{one}/status", status="read")
+    page = " ".join(app.get("/series/1").text.split())
+    assert listed(page) == ["Quillet", "Harbor", "Zarrow"]
+    assert "read 1 of the 2 you own." in page and "<td>Not sure</td>" in page
+    assert "Next is book 2, Harbor." in page
+    app.post(f"/books/{two}/status", status="reading")
+    assert "reading book 2, Harbor." in app.get("/series/1").text
+
+
+def test_the_reader_chooses_where_a_series_starts_and_can_undo_it(app, add):
+    add("Harbor", series="Lantern", number=1)
+    two = add("Quillet", series="Lantern", number=2)
+    done = press(app, app.get("/series/1").text, "Save", work=str(two)).json
+    assert "Start with book 2, Quillet." in app.get("/series/1").text
+    assert app.titles(app.search()) == ["Quillet"]
+    undo(app, done)
+    assert "Start with book 1, Harbor." in app.get("/series/1").text
+
+
+@pytest.mark.parametrize("work", ["2", "9", "x", ""])
+def test_a_series_cant_start_with_a_book_from_elsewhere(app, add, con, work):
+    add("Harbor", series="Lantern", number=1)
+    add("Quillet")
+    assert app.post("/series/1/begin", work=work).status_code == 400
+    assert con.execute("SELECT entry_work_id FROM series").fetchone()[0] is None
+
+
+@pytest.mark.parametrize("owned, step", [((2,), "No next book."), ((1, 4), "Start with book 1"), ((), "No next book.")])
+def test_the_series_page_only_suggests_what_can_be_read_now(app, add, owned, step):
+    for number in (1, 2, 4):
+        add(f"Lantern {number}", series="Lantern", number=number, copies=({},) if number in owned else ())
+    assert step in app.get("/series/1").text
+
+
+def test_an_author_with_many_books_starts_with_some_and_can_show_all(app, add, con):
+    works = [add(f"Harbor {number:02}", series="Lantern" if number < 20 else None, number=number) for number in range(35)]
+    with con:
+        con.execute("UPDATE work_author SET person_id = 1")
+    page = app.get("/authors/1").text
+    assert len(listed(page)) == 30 and "Showing 30 of 35 books" in page and f"?pages=2#book-{works[30]}" in page
+    assert "You own 35 books and have read 0." in page
+    assert len(listed(app.get("/authors/1?pages=2").text)) == 35
+
+
+@pytest.mark.parametrize("path", ["/books/9", "/series/9", "/authors/9"])
+def test_a_page_about_nothing_is_missing(app, path):
+    assert app.get(path).status_code == 404
+
+
+def test_lists_show_the_cover_of_a_copy_that_has_one(app, add, con, tmp_path):
+    add("Harbor", series="Lantern", number=1, copies=({}, {"medium": "audiobook"}))
+    add("Quillet", series="Lantern", number=2)
+    second = con.execute("SELECT max(id) FROM copy WHERE work_id = 1").fetchone()[0]
+    (tmp_path / f"{second}.jpg").write_bytes(b"x")
+    assert re.findall(r'src="(/covers/.*?)"', app.get("/series/1").text) == [f"/covers/{second}", "/covers/0"]

@@ -1,0 +1,16 @@
+{# A list of books. `books` is from finding.rows, `numbered` says whether their places in a series matter. #}
+<div class="wide">
+<table>
+  <thead><tr>{% if numbered %}<th scope="col">Number</th>{% endif %}<th scope="col">Title</th><th scope="col">Copies</th><th scope="col">Reading</th></tr></thead>
+  <tbody>
+  {% for book in books %}
+  <tr>
+    {% if numbered %}<td>{{ book.place }}</td>{% endif %}
+    <td class="title"><a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a></td>
+    <td>{{ book.formats or "Not in your library" }}</td>
+    <td>{{ status(book.id, book.title, book.now) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

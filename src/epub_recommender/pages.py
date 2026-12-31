@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import answers, cards, chips, db, folders, history, lookup, picks, profiles, rerank, search, wishes
+from . import answers, cards, chips, db, finding, folders, history, lookup, picks, profiles, rerank, search, wishes
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
@@ -52,12 +52,15 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     def back() -> dict[str, str] | None:
         """The page of the app that the reader came from, unless it's Home, which every page has a button for."""
         came = urlsplit(request.referrer or "")
-        page = re.fullmatch(r"/(searches|books)/(\d{1,18})", came.path)
-        if came.netloc != request.host or came.path == request.path or page is None:
+        page = re.fullmatch(r"/(searches|books|series|authors)/(\d{1,18})", came.path)
+        if came.netloc != request.host or came.path == request.path or not (page or came.path == "/lookup"):
             return None
-        names = {"searches": "SELECT 'your picks' FROM search WHERE id = ?", "books": "SELECT title FROM work WHERE id = ?"}
-        name = library().execute(names[page[1]], (int(page[2]),)).fetchone()
-        return {"url": came.path + (f"?{came.query}" if came.query else ""), "name": name[0]} if name else None
+        names = {"searches": "SELECT 'your picks' FROM search WHERE id = ?", "books": "SELECT title FROM work WHERE id = ?",
+                 "series": "SELECT name FROM series WHERE id = ?", "authors": "SELECT name FROM person WHERE id = ?"}
+        name = library().execute(names[page[1]], (int(page[2]),)).fetchone() if page else ("your search",)
+        if name is None:
+            return None
+        return {"url": came.path + (f"?{came.query}" if came.query else ""), "name": natural(name[0]) if page and page[1] == "authors" else name[0]}
 
     def title_of(work: int) -> str:
         return library().execute("SELECT title FROM work WHERE id = ?", (work,)).fetchone()[0]
@@ -109,10 +112,13 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         number = _sent(search=0)["search"]
         return saved(number) if number else None
 
-    @app.get("/books/<int:work>")
-    def book(work: int):
+    finding.add_finding_pages(app, library, saved, _sent, covers)
+
+    @app.get("/books/<int:number>")
+    def book(number: int):
         con = library()
-        facts, wishes_now = lookup.book(con, saved(work, "work")), dict.fromkeys(("format", "version"), NOT_SAID)
+        work = saved(number, "work")
+        facts, wishes_now = lookup.book(con, work), dict.fromkeys(("format", "version"), NOT_SAID)
         owned = any(copy["status"] == "present" for copy in facts["copies"])
         best = picks.best_copy(con, work, wishes_now, settings.app.prefer_cleaned) if owned else None
         reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
