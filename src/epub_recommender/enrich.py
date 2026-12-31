@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from . import profiles, spending
 from .common.llm import Answer, LLMError, Usage
+from .common.normalize import title_key
 from .common.sanitize import plain_text
 from .config import Llm
 from .errors import AppError
@@ -48,6 +49,18 @@ def pending(con: sqlite3.Connection) -> list[Book]:
         ORDER BY w.id""", (profiles.VERSION,)).fetchall()
     random.Random(0).shuffle(rows)
     return [Book(row["id"], _details(row)) for row in rows]
+
+
+def named(con: sqlite3.Connection, books: Sequence[Book], titles: Sequence[str]) -> list[Book]:
+    """The books with these titles. A title that isn't there, or that several books have, is a mistake to report."""
+    keys = dict(con.execute("SELECT id, title_key FROM work").fetchall())
+    found = {}
+    for title in titles:
+        same = [book for book in books if keys[book.work_id] == title_key(title)]
+        if len(same) != 1:
+            raise AppError(f"{len(same) or 'No'} books without a profile are called \"{title}\". Nothing was sent.")
+        found[same[0].work_id] = same[0]
+    return list(found.values())
 
 
 def _details(row: sqlite3.Row) -> str:

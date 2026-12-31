@@ -67,7 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     pairs.set_defaults(run=list_pairing)
     describe = commands.add_parser("profiles", help="have the AI describe your books, so they can be matched to a mood")
     describe.add_argument("--send", action="store_true", help="really ask, which costs money. Without this, only say how much")
-    describe.add_argument("--books", type=_count, metavar="N", help="only this many, to try it out")
+    which = describe.add_mutually_exclusive_group()
+    which.add_argument("--books", type=_count, metavar="N", help="only this many, to try it out")
+    which.add_argument("--title", action="append", metavar="TITLE",
+                       help="only the book with exactly this title. Can be used more than once")
     describe.set_defaults(run=make_profiles)
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
     key.add_argument("provider", choices=config.PROVIDERS)
@@ -202,7 +205,7 @@ def make_profiles(args: argparse.Namespace) -> None:
     db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
     with closing(db.connect(db.DATABASE_PATH)) as con:
         waiting = enrich.pending(con)
-        books = waiting[:args.books]
+        books = enrich.named(con, waiting, args.title) if args.title else waiting[:args.books]
         print(f"{len(waiting)} books have no profile yet.")
         print(f"Asking {ai.model} about {len(books)} of them costs about ${enrich.estimate(books, ai):.2f}.")
         print(f"This month's limit is ${ai.monthly_budget_usd:.2f}, and ${spending.this_month(con):.2f} of it is used.")
