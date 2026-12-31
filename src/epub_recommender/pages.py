@@ -42,7 +42,7 @@ from .wishes import NOT_SAID
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adventure, nothing above PG-13",
          "a true story about the sea", "something sad with a hopeful end, on audio")
-LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list"}  # pages without a name of their own
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books"}  # pages without a name of their own
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
@@ -186,7 +186,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         return saved(number) if number else None
 
     finding.add_finding_pages(app, library, saved, _sent, covers)
-    add_wish_pages(app, library, _sent, wish_csv)
+    add_wish_pages(app, library, saved, _sent, wish_csv)
 
     @app.get("/books/<int:number>")
     def book(number: int):

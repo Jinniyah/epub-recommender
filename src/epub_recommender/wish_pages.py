@@ -1,4 +1,4 @@
-"""The page of the wish list (TRK-10)."""
+"""The pages of the wish list (TRK-10) and of the books missing from a series (SER-7)."""
 from __future__ import annotations
 
 import sqlite3
@@ -7,13 +7,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 
-from . import wish_list
+from . import missing, wish_list
 from .errors import AppError
 
+SERIES = 20  # for each "Show more"
 
-def add_wish_pages(app: Flask, library: Callable[[], sqlite3.Connection], sent: Callable[..., dict[str, Any]], csv: Path) -> None:
+
+def add_wish_pages(app: Flask, library: Callable[[], sqlite3.Connection], saved: Callable[[int, str], int], sent: Callable[..., dict[str, Any]], csv: Path) -> None:
 
     def item(number: int) -> tuple[int, dict[str, Any]]:
         """Its place on the list, from 1, and what is known about it."""
@@ -60,6 +62,35 @@ def add_wish_pages(app: Flask, library: Callable[[], sqlite3.Connection], sent: 
             raise AppError("The app didn't understand that. Refresh the page and try again.")
         wish_list.take_off(library(), numbers)
         return jsonify(message="Undone.")
+
+    @app.post("/wish-list/<int:number>/title")
+    def name_wish(number: int):
+        """For a book of which only the place in its series is known."""
+        con, title, before = library(), sent(title="")["title"], item(number)[1]
+        wish_list.name(con, number, title)
+        return jsonify(message=f"Saved as “{item(number)[1]['name']}”.", undo={"url": f"/wish-list/{number}/title", "data": {"title": before["title"] or ""}})
+
+    @app.get("/missing")
+    def missing_books():
+        con, started, page = library(), request.args.get("show") == "started", max(1, request.args.get("pages", 1, int))
+        found = [series for series in missing.find(con) if series.started or not started]
+        shown = found[:SERIES * page]
+        return render_template("missing.html", series=[series._asdict() | {"author": missing.author_of(con, series.id)} for series in shown],
+                               started=started, total=len(found), books=sum(len(series.gaps) for series in found), page=page,
+                               more=found[len(shown)].id if len(found) > len(shown) else None, wishes=len(wish_list.items(con)))
+
+    @app.post("/series/<int:number>/wish")
+    def wish_for_places(number: int):
+        """One missing book of a series, or all of them."""
+        con, numbers = library(), sent(numbers=[])["numbers"]
+        found = missing.find(con, saved(number, "series"))
+        known = {gap.number: gap.title for gap in found[0].gaps if not gap.wish} if found else {}
+        if not numbers or any(type(place) is not int or place not in known for place in numbers):
+            raise AppError("That list has changed. Refresh the page and try again.")
+        added = wish_list.add_places(con, number, [(place, known[place]) for place in sorted(set(numbers))], missing.author_of(con, number), date.today())
+        what = f"Book {numbers[0]}" if len(added) == 1 else f"{len(added)} books"
+        return jsonify(message=f"{what} of {found[0].name} {'is' if len(added) == 1 else 'are'} on your wish list.",
+                       undo={"url": "/wish-list/take-off", "data": {"books": added}})
 
     @app.post("/wish-list/csv")
     def save_wishes():

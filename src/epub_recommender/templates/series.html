@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "status.html" import status %}
+{% from "wish_button.html" import wish_button %}
 {% block title %}{{ facts.name }}{% endblock %}
 {% block main %}
 <div class="stack">
@@ -12,9 +13,10 @@
 </div>
 {% if books|selectattr("owned")|list %}
 <ul class="shelf">
-  {% for book in books if book.owned %}
-  <li><a href="/books/{{ book.id }}" aria-label="{{ book.title }}, number {{ book.place|lower }}">
-    <img class="cover" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="96" height="144"><span aria-hidden="true">{{ book.place }}</span></a></li>
+  {% for book in shelf %}
+  {% if book.gap %}<li class="gap"><span class="cover">Not in your library</span><span>{{ book.place }}{% if book.until %} to {{ book.until }}{% endif %}</span></li>
+  {% else %}<li><a href="/books/{{ book.id }}" aria-label="{{ book.title }}, number {{ book.place|lower }}">
+    <img class="cover" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="96" height="144"><span aria-hidden="true">{{ book.place }}</span></a></li>{% endif %}
   {% endfor %}
 </ul>
 {% endif %}
@@ -34,5 +36,5 @@
   </details>
   {% endif %}
 </section>
-<section class="box">{% with numbered = true %}{% include "books_table.html" %}{% endwith %}</section>
+<section class="box">{% with numbered = true, books = places %}{% include "books_table.html" %}{% endwith %}</section>
 {% endblock %}

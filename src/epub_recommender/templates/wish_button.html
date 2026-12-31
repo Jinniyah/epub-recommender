@@ -1,0 +1,6 @@
+{# Puts one missing book of a series on the wish list, or takes it off. `gap` is from missing.py. #}
+{% macro wish_button(series, name, gap) %}
+{% if gap.wish %}<span class="row wished"><span class="quiet">On your <a href="/wish-list">wish list</a></span>
+  <button type="button" class="button" id="wish-{{ series }}-{{ gap.number }}" aria-label="Take book {{ gap.number }} of {{ name }} off the wish list" data-post="/wish-list/{{ gap.wish }}/off" data-send="{}">Take off</button></span>
+{% else %}<button type="button" class="button" id="wish-{{ series }}-{{ gap.number }}" aria-label="Add book {{ gap.number }} of {{ name }} to the wish list" data-post="/series/{{ series }}/wish" data-send='{{ {"numbers": [gap.number]}|tojson }}'>Add to wish list</button>{% endif %}
+{% endmacro %}

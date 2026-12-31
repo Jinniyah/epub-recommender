@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "wish_button.html" import wish_button %}
+{% block title %}Missing from your series{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>Missing from your series</h1>
+  <p>Series where you own a later book but not one before it. Add the ones you'd like to buy to your wish list.</p>
+</div>
+<div class="row between">
+  <nav class="row" aria-label="Which series">
+    <a class="chip" href="/missing"{% if not started %} aria-current="true"{% endif %}>All series</a>
+    <a class="chip" href="/missing?show=started"{% if started %} aria-current="true"{% endif %}>Series I've started</a>
+  </nav>
+  <a href="/wish-list">Open your wish list ({{ wishes }})</a>
+</div>
+{% if total %}<p>{{ "{:,}".format(books) }} missing {{ "book" if books == 1 else "books" }} in {{ total }} series.</p>
+{% else %}<p>No gaps found{% if started %} in the series you've started{% endif %}.</p>{% endif %}
+{% for item in series %}
+{% set left = item.gaps|rejectattr("wish")|map(attribute="number")|list %}
+<section class="box stack gaps" id="series-{{ item.id }}" tabindex="-1" aria-labelledby="name-{{ item.id }}">
+  <div class="row between">
+    <div>
+      <h2 id="name-{{ item.id }}"><a href="/series/{{ item.id }}">{{ item.name }}</a></h2>
+      {% if item.author %}<p>{{ item.author }}</p>{% endif %}
+    </div>
+    {% if left|length > 1 %}<button type="button" class="button" id="all-{{ item.id }}" aria-label="Add all {{ left|length }} missing books of {{ item.name }} to the wish list"
+            data-post="/series/{{ item.id }}/wish" data-send='{{ {"numbers": left}|tojson }}'>Add all {{ left|length }}</button>{% endif %}
+  </div>
+  <ul>{% for gap in item.gaps %}<li class="row between"><span><strong>Book {{ gap.number }}</strong>{% if gap.title %} {{ gap.title }}{% endif %}</span>{{ wish_button(item.id, item.name, gap) }}</li>{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if more %}<div class="stack end"><p>Showing {{ series|length }} of {{ total }} series.</p>
+<a class="button" data-more href="?{% if started %}show=started&amp;{% endif %}pages={{ page + 1 }}#series-{{ more }}">Show more</a></div>{% endif %}
+<p class="quiet">The app works this out from the numbers of the books you own, so it can't see books that come after your last one. It doesn't know the titles of most missing books. You can type them on the wish list.</p>
+{% endblock %}

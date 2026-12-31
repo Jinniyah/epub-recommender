@@ -121,18 +121,24 @@ def owned_of_series(con: sqlite3.Connection, series_id: int) -> str:
     books = con.execute("""SELECT w.series_number, max(c.series_last_number) FROM work w
                            JOIN copy c ON c.work_id = w.id AND c.status = 'present'
                            WHERE w.series_id = ? GROUP BY w.id""", (series_id,)).fetchall()
-    places: set[float] = set()
-    for first, last in books:
-        if first is not None:  # an omnibus also has every whole number up to its last one
-            places |= {first, *range(math.ceil(first), math.floor(last or first) + 1)}
+    owned = places(books)
     unknown = sum(first is None for first, _last in books)
     if not books:
         return "You don't own any book of this series."
-    if len(books) == 1 and len(places) <= 1:
+    if len(books) == 1 and len(owned) <= 1:
         return "This is the only book you own in this series."
-    if not places:
+    if not owned:
         return f"You own {unknown} books of this series, with unknown position."
-    return f"You own {_spans(places)} of this series" + (f", plus {unknown} with unknown position." if unknown else ".")
+    return f"You own {_spans(owned)} of this series" + (f", plus {unknown} with unknown position." if unknown else ".")
+
+
+def places(books: Iterable[tuple[float | None, float | None]]) -> set[float]:
+    """The numbers these books have in a series, each given as its first and its last number."""
+    found: set[float] = set()
+    for first, last in books:
+        if first is not None:  # an omnibus also has every whole number up to its last one
+            found |= {first, *range(math.ceil(first), math.floor(last or first) + 1)}
+    return found
 
 
 def _spans(places: Iterable[float]) -> str:

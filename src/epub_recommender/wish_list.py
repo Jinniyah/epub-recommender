@@ -44,6 +44,21 @@ def add(con: sqlite3.Connection, title: str, author: str, already_read: bool, to
         return _insert(con, today, title=title, author=author, already_read=already_read)
 
 
+def add_places(con: sqlite3.Connection, series: int, books: Sequence[tuple[int, str | None]], author: str, today: date) -> list[int]:
+    """Puts books of a series on top of the list, each with its title if that's known. The first one comes first."""
+    with con:
+        return [_insert(con, today, title=title, author=author, series_id=series, series_number=number) for number, title in reversed(books)]
+
+
+def name(con: sqlite3.Connection, item: int, title: str) -> None:
+    """The title of a book of which only the place was known. Empty: it isn't known after all."""
+    title = " ".join(title.split())
+    if len(title) > LONGEST:
+        raise AppError(f"That's too long. Use at most {LONGEST} characters.")
+    with con:
+        con.execute("UPDATE wish_list SET title = ? WHERE id = ? AND series_id IS NOT NULL", (title or None, item))
+
+
 def move(con: sqlite3.Connection, item: int, place: int) -> None:
     with con:
         _arrange(con, ordering.with_moved([other["id"] for other in items(con)], item, place))
