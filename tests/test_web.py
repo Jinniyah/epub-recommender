@@ -74,6 +74,12 @@ def test_every_response_has_the_strict_security_headers(client, path, host):
     assert headers["Cache-Control"] == "no-store"
 
 
+@pytest.mark.parametrize("path", ["/", "/missing"])
+def test_pages_share_one_stylesheet_and_have_no_styles_of_their_own(client, path):
+    page = client.get(path, headers={"Host": ADDRESS}).text
+    assert page.count('rel="stylesheet"') == 1 and "<style" not in page and "style=" not in page
+
+
 def test_templates_escape_text_and_sanitize_blurbs(app):
     bad = '<p onclick="x()">Fun <script>steal()</script><a href="javascript:x()">read</a> <b>now</b><img src=x></p>'
     with app.test_request_context():

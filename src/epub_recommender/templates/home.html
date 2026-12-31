@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% block main %}
-<h1>What to read next</h1>
-<p>The app is running. It can't suggest books yet, because that part is still being built.</p>
+<div class="box welcome">
+  <div class="stack">
+    <h1>What to read next</h1>
+    <p>The app is running. It can't suggest books yet, because that part is still being built.</p>
+  </div>
+  <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
+</div>
 {% endblock %}

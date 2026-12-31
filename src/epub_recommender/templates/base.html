@@ -9,11 +9,31 @@
 <script src="{{ url_for('static', filename='base.js') }}" defer></script>
 </head>
 <body>
-<header>
-  <a href="/">What to read next</a>
-  <button type="button" id="exit">Exit</button>
+<header class="top">
+  <div class="top-row">
+    <nav aria-label="Pages" class="row">
+      <a class="button main" href="/"{% if request.path == "/" %} aria-current="page"{% endif %}>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1 L15.5 8 H13.5 V15 H9.8 V10.5 H6.2 V15 H2.5 V8 H0.5 Z"/></svg>Home</a>
+    </nav>
+    <span class="name">What to read next</span>
+    <button type="button" class="button" id="exit">Exit</button>
+  </div>
+  <div class="spines" aria-hidden="true"></div>
 </header>
-<p id="status" role="status"></p>
 <main>{% block main %}{% endblock %}</main>
+<div id="bar" class="bar" tabindex="-1" hidden>
+  <strong id="message" role="status"></strong>
+  <button type="button" class="button" id="undo" hidden>Undo</button>
+  <button type="button" class="button link" id="close-bar">Close</button>
+</div>
+<template id="off">
+  <div class="box welcome">
+    <div class="stack">
+      <h1>The app is off</h1>
+      <p>You can close this tab. To start it again, open <strong>run.bat</strong>.</p>
+    </div>
+    <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
+  </div>
+</template>
 </body>
 </html>
