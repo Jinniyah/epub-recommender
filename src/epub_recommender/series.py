@@ -33,6 +33,7 @@ class _Mention:
     series: int
     number: float | None
     source: str
+    present: bool
 
 
 # ---- Placing works in series, on every scan
@@ -48,6 +49,8 @@ def place_works(con: sqlite3.Connection) -> None:
         orders = {row["work_id"]: (row["order_code"], row["order_number"]) for row in con.execute(
             "SELECT * FROM copy WHERE order_number IS NOT NULL ORDER BY status = 'present', id DESC")}
         places = {work["id"]: _place(work, mentions[work["id"]], parents, accepted.get(work["id"])) for work in works}
+        series_numbers.ask_which(con, {work: said for work, (series, _source, _number, source) in places.items()
+                                       if source in (None, "authority") and len(said := _numbers_said(mentions[work], series)) > 1})
         universes = _universes(con, places, orders, parents)
         for work in works:
             place, order = places[work["id"]], orders.get(work["id"], (None, None))
@@ -72,16 +75,17 @@ def _join_same_names(con: sqlite3.Connection) -> None:
 
 def _mentions(con: sqlite3.Connection) -> dict[int, list[_Mention]]:
     """What the copies and Libib rows of each work say, the most trusted first. New series are added."""
-    said: dict[int, list[tuple[str, float | None, str]]] = defaultdict(list)
+    said: dict[int, list[tuple[str, float | None, str, bool]]] = defaultdict(list)
     for copy in sorted(con.execute("SELECT * FROM copy WHERE series IS NOT NULL").fetchall(), key=lambda copy: (
             copy["status"] != "present", SOURCES.index(copy["series_source"] or "libib"),
             copy["version_kind"] != "original", copy["id"])):
-        said[copy["work_id"]].append((copy["series"], copy["series_number"], copy["series_source"] or "libib"))
+        said[copy["work_id"]].append((copy["series"], copy["series_number"], copy["series_source"] or "libib",
+                                      copy["status"] == "present"))
     known = libib.known_series(con)
     for work, data in con.execute("SELECT work_id, data FROM libib_row WHERE work_id IS NOT NULL ORDER BY libib_id"):
         book = libib.describe(json.loads(data), known)
         if book.series and series_key(book.series):
-            said[work].append((book.series, book.number, "libib"))
+            said[work].append((book.series, book.number, "libib", True))
 
     authors = defaultdict(list)
     for work, person in con.execute("SELECT work_id, person_id FROM work_author ORDER BY work_id, position"):
@@ -90,8 +94,8 @@ def _mentions(con: sqlite3.Connection) -> dict[int, list[_Mention]]:
     found = defaultdict(list)
     # Works by several authors first: they show that a series belongs to all of them
     for work in sorted(said, key=lambda work: (-len(authors[work]), work)):
-        for name, number, source in said[work]:
-            found[work].append(_Mention(_series_for(con, name, authors[work], now[work]), number, source))
+        for name, *rest in said[work]:
+            found[work].append(_Mention(_series_for(con, name, authors[work], now[work]), *rest))
     return found
 
 
@@ -109,7 +113,7 @@ def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int |
            accepted: float | None) -> tuple:
     """Series, its source, number, its source. Between a series and the universe it's in, the series wins.
 
-    `accepted` is a number from an outside source that a person agreed with. The files and Libib go first.
+    `accepted` is a number that a person agreed with. One number that the files and Libib agree on goes first.
     """
     if work["series_source"] == "manual":
         series, source = work["series_id"], "manual"
@@ -119,12 +123,21 @@ def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int |
         series, source = (chosen.series, chosen.source) if chosen else (None, None)
     if work["series_number_source"] == "manual" and work["series_id"] == series:
         return series, source, work["series_number"], "manual"
-    numbered = next((m for m in mentions if m.series == series and m.number is not None), None)
-    if numbered:
-        return series, source, numbered.number, numbered.source
+    said = _numbers_said(mentions, series)
+    if len(said) == 1:
+        return series, source, *said.popitem()
     if series is not None and accepted is not None:
         return series, source, accepted, "authority"
     return series, source, None, None
+
+
+def _numbers_said(mentions: list[_Mention], series: int | None) -> dict[float, str]:
+    """Each number the copies and Libib give, with its best source. A missing copy only counts if nothing else has one."""
+    numbered = [m for m in mentions if m.series == series and m.number is not None]
+    found: dict[float, str] = {}
+    for mention in [m for m in numbered if m.present] or numbered:
+        found.setdefault(mention.number, mention.source)
+    return found
 
 
 def _universes(con: sqlite3.Connection, places: dict[int, tuple], orders: dict[int, tuple],
