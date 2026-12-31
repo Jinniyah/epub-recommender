@@ -8,7 +8,7 @@ Rereads mean a book can be read more than once, and many past dates are approxim
 ## Decision
 - Store **reading events** — started, finished, didn't finish — each with a partial-precision date (year, year-month, or full), optional rating, and optional reason. Status, last read, reread counts, and undo are **derived** from events.
 - **Libib seeds** the events on first import; after that **the app is the source of truth**. An optional CSV export can update Libib later.
-- **Cold start:** v1 taste comes from a `[preferences]` block in the config (likes, turn-offs, loved books). Bulk marking (series, sub-series, author) and a **Read it** button on every card fill history through normal use: Read it records a finished event, swaps in the next-best pick, and offers Undo and an optional rating.
+- **Cold start:** v1 taste comes from a `[preferences]` block in the config (likes, turn-offs, loved books). Bulk marking (series, sub-series, author) and a **Read it** button on every card fill history through normal use: Read it records a finished event, dated today unless the reader changes or clears the date, swaps in the next-best pick, and offers Undo and an optional rating.
 - Every impression and feedback action goes to an **EventLog** from the first release, so a taste model can be built later from real data.
 
 ## Consequences
