@@ -12,7 +12,7 @@ from .profiles import Profile
 from .tastes import Adjustment, amount
 from .wishes import IMPORTANCE, UNWANTED, Wishes
 
-VERSION = "2"  # logged with every pick that is shown. Change it whenever a number below changes
+VERSION = "3"  # logged with every pick that is shown. Change it whenever a number below changes
 
 SCALE_WISH = dict(zip(IMPORTANCE, (3.0, 2.0, 1.0), strict=True))
 GENRE = 3.0  # half for a second genre
@@ -49,7 +49,7 @@ def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adj
 
 def disliked(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment]) -> set[int]:
     """The books with something the reader would rather not have, unless the request asks for that very thing."""
-    turn_offs = [item for item in _that_count(wishes, adjustments) if item.wants == "less"]
+    turn_offs = [item for item in _that_count(wishes, adjustments) if item.wants == "less" or not item.standing]
     return {work for work, profile in books.items() if _total(_adjusted(profile, turn_offs)) < 0}
 
 
@@ -81,9 +81,12 @@ def _total(points: Points) -> float:
 def _adjusted(profile: Profile, adjustments: Iterable[Adjustment]) -> Points:
     points = []
     for item in adjustments:
-        strength = item.strength * max(amount(profile, trait, item.level) for trait in item.traits)
-        points.append((strength, f"you like {item.label}") if item.wants == "more"
-                      else (-strength, f"you'd rather not have {item.label}"))
+        has = max(amount(profile, trait, item.level) for trait in item.traits)
+        if not item.standing:  # said about a pick of this search: it only ever moves books down
+            points.append((-item.strength * (has if item.wants == "less" else 1 - has), item.label))
+        else:
+            points.append((item.strength * has, f"you like {item.label}") if item.wants == "more"
+                          else (-item.strength * has, f"you'd rather not have {item.label}"))
     return points
 
 

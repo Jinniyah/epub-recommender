@@ -16,7 +16,7 @@ The "why this" line is built from the actual scoring signals. The query parser's
 **Feedback is soft:** each signal has a defined strength, and penalties fade over time. Later, a labeled wildcard and a hidden-gem boost counter the bubble and popularity bias.
 
 **"Doesn't fit" reasons** are the main feedback signal. The reader clicks a pick and says why, by tapping reasons drawn from that book's profile (e.g., "too violent", "not funny enough"), typing their own words, or both.
-- **This search:** the current picks re-rank right away. That book goes, and books that share the trait move down but are never banned. Each answer can be undone.
+- **This search:** the current picks re-rank right away. That book goes, and books that share the trait move down but are never banned. Each reason counts as much as a main wish, and "too little" of something lowers the books that have no more of it. The same reason about two books counts once, at the widest level. Each answer can be undone, which restores the picks as they were.
 - **Later searches:** reasons carry forward by default, with a box to untick when it's only today's mood. A stated reason counts gently from the first time and grows as more books agree, up to a cap. Signals the app infers for itself still need more than one data point.
 - **The request wins:** a carried-forward reason is ignored when the reader asks for that very thing.
 - **Reasons balance the LLM rerank:** when the rerank is on, a book that has something the reader would rather not have never moves up from its scored place.
@@ -24,7 +24,7 @@ The "why this" line is built from the actual scoring signals. The query parser's
 
 Each reason is stored with its book and the request it was given for, because reasons that aren't saved can't be recovered later.
 
-Typed words go to the LLM with the book's title and profile scores, only to be matched to the same fixed list of reasons (schema-validated, untrusted). The panel says so. If the LLM can't be reached, the words are still saved and tapped reasons still work.
+Typed words go to the LLM with the book's title and profile scores, only to be matched to the same fixed list of reasons (schema-validated, untrusted). The author's name isn't sent. The panel says so. If the LLM can't be reached, the words are still saved and tapped reasons still work.
 
 ## Consequences
 - A deterministic, testable core, with the LLM adding judgment at the edge.
