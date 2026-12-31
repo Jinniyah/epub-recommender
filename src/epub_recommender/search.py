@@ -3,16 +3,14 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable
 from datetime import date
 from typing import NamedTuple
 
-from . import filters, history, picks, ranking, rerank, tastes, wishes
+from . import answers, filters, history, picks, ranking, rerank, tastes, wishes
 from .config import Config
 from .errors import AppError
 from .ranking import Pick
 from .spending import Ask
-from .tastes import Adjustment
 
 
 class Results(NamedTuple):
@@ -23,19 +21,21 @@ class Results(NamedTuple):
 
 
 def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | None = None,
-            reasons: Iterable[Adjustment] = (), today: date | None = None) -> Results:
-    """The results of a saved search. `ask` is for the AI order, and only used if the reader turned that on.
+            today: date | None = None) -> Results:
+    """The results of a saved search, after what the reader said about earlier picks.
 
-    `reasons` are the reader's answers to earlier picks.
+    `ask` is for the AI order, and only used if the reader turned that on.
     """
     request, wanted = wishes.load(con, search)
     standing = tastes.read(con, settings.preferences)
-    adjustments = [*standing.adjustments, *reasons]
+    adjustments = [*standing.adjustments, *answers.adjustments(con, search)]
     choice = filters.choose(con, wanted, settings.preferences)
+    books = answers.with_authors(con, choice.profiles)
     recent = _momentum(con, today or date.today()) if wanted["mode"] == "continue" else {}
-    ranked = ranking.rank(choice.profiles, wanted, adjustments, standing.loved, recent)
+    ranked = ranking.rank(books, wanted, adjustments, standing.loved, recent)
     loved = {work for works in tastes.find_loved(con, settings.preferences).values() for work in works}
-    found = picks.in_reading_order(con, ranked, wanted, loved)
+    gone = answers.gone(con, search)
+    found = [pick for pick in picks.in_reading_order(con, ranked, wanted, loved) if pick.work_id not in gone]
     problems, version = list(standing.problems), ranking.VERSION
     if settings.llm.rerank and ask and len(found) > 1:
         try:
@@ -43,7 +43,7 @@ def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | N
         except AppError as error:
             problems.append(str(error))  # the scored order is good enough to go on with
         else:
-            found = rerank.reorder(found, order, ranking.disliked(choice.profiles, wanted, adjustments))
+            found = rerank.reorder(found, order, ranking.disliked(books, wanted, adjustments))
             version += f"+ai{rerank.VERSION}"
     return Results(found, choice.left_out, problems, version)
 

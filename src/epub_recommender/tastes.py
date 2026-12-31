@@ -33,7 +33,7 @@ NOTICEABLE = 2  # the level from which a scale counts as "has it"
 
 
 class Adjustment(NamedTuple):
-    """Moves books with one of these traits up or down. Feedback gives these too (REC-15, REC-16)."""
+    """Moves books with one of these traits up or down. Answers about a pick give these too (REC-15, REC-16)."""
     label: str  # shown to the reader
     traits: tuple[str, ...]  # a scale, such as "violence", or a value in a list, such as "genre:horror"
     wants: Literal["more", "less"]
@@ -116,4 +116,5 @@ def amount(profile: Profile, trait: str, level: int = NOTICEABLE) -> float:
     field, value = trait.split(":", 1)
     if field == "genre":
         return 1.0 if value == profile["genre_primary"] else 0.5 if value in profile["genre_secondary"] else 0.0
-    return float(value in profile[field])
+    has = profile[field]
+    return float(value == has if isinstance(has, str) else value in has)
