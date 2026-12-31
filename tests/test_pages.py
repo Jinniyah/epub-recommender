@@ -54,7 +54,7 @@ def trial(con, tmp_path, silent):
         def __init__(self, **llm):
             settings = Config(Library("x"), (), Libib(), Preferences(), Llm(**llm), App())
             app = create_app(PORT, TOKEN, on_exit=lambda: None, covers=tmp_path)
-            add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path)
+            add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path, wish_csv=tmp_path / "data" / "wish_list.csv")
             self.client = app.test_client()
 
         def answer(self, _prompt, question, schema):
@@ -801,3 +801,49 @@ def test_three_others_changes_every_pick(app, add):
     before = app.titles("/")
     press(app, app.get("/").text, "Show three others")
     assert len(before) == 2 and not set(before) & set(app.titles("/"))
+
+
+def wished(app):
+    return re.findall(r"<h2>(.*?)</h2>", app.get("/wish-list").text)[:-1]  # the last one is "Add a book"
+
+
+def test_an_empty_wish_list_says_so_and_offers_no_csv(app):
+    page = app.get("/wish-list").text
+    assert "Your wish list is empty" in page and "Save as CSV" not in page
+
+
+def test_a_wish_is_shown_escaped_and_is_never_a_pick(app, add):
+    add("Harbor")
+    done = app.post("/wish-list", title="<b>Quillet</b>", author="Bo Roe", already_read=True).json
+    page = app.get("/wish-list").text
+    assert wished(app) == ["&lt;b&gt;Quillet&lt;/b&gt;"] and "read it. Added" in page
+    assert app.titles(app.search()) == ["Harbor"]
+    undo(app, done)
+    assert wished(app) == []
+
+
+def test_the_wish_list_can_be_ordered_and_undone(app):
+    for title in ("Harbor", "Quillet", "Zarrow"):
+        app.post("/wish-list", title=title, author="")
+    app.post("/wish-list/1/place", place=1)
+    assert wished(app) == ["Harbor", "Zarrow", "Quillet"]
+    done = app.post("/wish-list/3/off").json
+    assert wished(app) == ["Harbor", "Quillet"]
+    undo(app, done)
+    assert wished(app) == ["Harbor", "Zarrow", "Quillet"]
+    assert app.post("/wish-list/1/place", place=4).status_code == app.post("/wish-list/9/off").status_code == 400
+
+
+def test_home_and_the_wish_list_say_that_a_wished_book_arrived(app, add):
+    app.post("/wish-list", title="Harbor", author="Ann Doe")
+    assert "in your library now" not in app.get("/").text
+    add("Harbor")
+    assert "to be in your library now" in app.get("/").text
+    page = app.get("/wish-list").text
+    assert 'href="/books/1"' in page and "is in your library now" in page and wished(app) == ["Harbor"]
+
+
+def test_save_as_csv_writes_the_file_and_says_where(app, tmp_path):
+    app.post("/wish-list", title="Harbor", author="")
+    assert "Saved one book as wish_list.csv, in the app's data folder." in app.post("/wish-list/csv").json["message"]
+    assert (tmp_path / "data" / "wish_list.csv").exists()

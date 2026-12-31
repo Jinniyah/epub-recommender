@@ -21,6 +21,7 @@
   </form>
   <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
 </section>
+{% if arrived %}<p class="note">{{ "A book" if arrived == 1 else arrived ~ " books" }} on <a href="/wish-list">your wish list</a> {{ "seems" if arrived == 1 else "seem" }} to be in your library now.</p>{% endif %}
 <section class="box now">
   <h2>You're reading {% if not reading %}nothing right now{% elif reading|length == 1 %}1 book{% else %}{{ reading|length }} books{% endif %}</h2>
   {% if not reading %}<p>Press Start reading on any book and it shows up here.</p>
