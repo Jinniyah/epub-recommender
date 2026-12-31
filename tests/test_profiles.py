@@ -9,7 +9,7 @@ from epub_recommender import profiles
 from epub_recommender.common import llm
 from epub_recommender.profiles import content_rating, pairing_label, tidy
 
-PINNED = {"3": "d16d7ebf957d8698", "4": "34a444bd2c6f2dad"}
+PINNED = {"3": "d16d7ebf957d8698", "4": "5a6745e0bf9f50f2"}
 
 
 @pytest.fixture
