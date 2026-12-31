@@ -134,6 +134,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .card > details > summary, .box > details > summary { min-height: var(--touch); padding-block: .625rem; color: var(--action); font-weight: 600; cursor: pointer; }
 
 /* ---- The book page */
+.demo { max-width: none; padding: var(--space-s) var(--space-xl); background: var(--note); font-weight: 600; text-align: center; }
 .back { max-width: var(--page); margin: 0 auto; padding: var(--space) var(--space-xl) 0; }
 .back + main { padding-top: var(--space); }
 .detail > * { align-self: stretch; }

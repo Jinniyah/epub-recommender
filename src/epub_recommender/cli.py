@@ -16,6 +16,7 @@ from . import (
     api_keys,
     config,
     db,
+    demo,
     descriptions,
     details,
     enrich,
@@ -49,6 +50,9 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(title="commands")
     start = commands.add_parser("serve", help="open the recommender in your browser (the default)")
     start.add_argument("--no-browser", action="store_true", help="only print the address")
+    trial = commands.add_parser("demo", help="try the app with made-up books. Nothing of yours is read or changed")
+    trial.add_argument("--no-browser", action="store_true", help="only print the address")
+    trial.set_defaults(run=run_demo)
     books = commands.add_parser("scan", help="find new, changed and missing books in your library folders")
     books.set_defaults(run=scan)
     numbers = commands.add_parser("numbers", help="look up unknown series numbers on ISFDB and Wikidata")
@@ -102,6 +106,10 @@ def serve(args: argparse.Namespace) -> None:
     settings = config.load()
     db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
     server.serve(settings, db.DATABASE_PATH, open_browser=not args.no_browser)
+
+
+def run_demo(args: argparse.Namespace) -> None:
+    demo.run(open_browser=not args.no_browser)
 
 
 def scan(args: argparse.Namespace) -> None:
@@ -272,13 +280,14 @@ def set_key(args: argparse.Namespace) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        logs.start()
+        if args.run is not run_demo:  # the demo has its own log, in its temporary folder
+            logs.start()
         args.run(args)
     except AppError as error:
         print(error, file=sys.stderr)
         return 1
     except Exception:
-        log.exception("Unexpected error")
-        print(f"Something went wrong inside the app. The details are in {logs.LOG_PATH}", file=sys.stderr)
+        log.exception("Unexpected error")  # without a log file, this goes to the screen
+        print("Something went wrong inside the app." + ("" if args.run is run_demo else f" The details are in {logs.LOG_PATH}"), file=sys.stderr)
         return 1
     return 0

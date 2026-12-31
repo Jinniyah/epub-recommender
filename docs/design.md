@@ -21,7 +21,7 @@ Recommending books you don't own · shopping (the wish list only records books) 
 
 ## v1 scope
 
-**Open → ask → good pick → Start reading / Read it → next pick.** v1 covers the main collection (ebook, cleaned, and audio folders) plus physical books from Libib, with taste from a config preferences block. It also has a list of books to read next (TBR), a wish list, daily picks, and a page to correct a book's details and ratings.
+**Open → ask → good pick → Start reading / Read it → next pick.** v1 covers the main collection (ebook, cleaned, and audio folders) plus physical books from Libib, with taste from a config preferences block. It also has a list of books to read next (TBR), a wish list, daily picks, and a page to correct a book's details and ratings. `run.bat demo` opens the app with made-up books in a temporary folder, for anyone who wants to try it. The demo uses the real pages, filters and scoring, but no AI, and none of the reader's own files.
 
 An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, series shelf, setup screens, and a second collection all come later.
 

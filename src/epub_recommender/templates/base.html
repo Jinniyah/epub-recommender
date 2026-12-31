@@ -30,6 +30,7 @@
   </div>
   <div class="spines" aria-hidden="true"></div>
 </header>
+{% if config.DEMO %}<p class="demo">This is a demo with made-up books. Nothing is kept when you press Exit.</p>{% endif %}
 {% set place = back() if back is defined else none %}
 {% if place %}<nav class="back" aria-label="Back"><a href="{{ place.url }}" data-back>Back to {{ place.name }}</a></nav>{% endif %}
 <main>{% block main %}{% endblock %}</main>
@@ -44,7 +45,7 @@
   <div class="box welcome">
     <div class="stack">
       <h1>The app is off</h1>
-      <p>You can close this tab. To start it again, open <strong>run.bat</strong>.</p>
+      <p>You can close this tab. To start it again, open <strong>run.bat{{ " demo" if config.DEMO }}</strong>.</p>
     </div>
     <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
   </div>

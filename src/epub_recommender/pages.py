@@ -46,6 +46,7 @@ IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adven
          "a true story about the sea", "something sad with a hopeful end, on audio")
 LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books", "/changes": "your changes"}  # pages without a name of their own
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
+NO_FILES = "The books in this demo are made up, so there are no files. With your own books, this selects the file in its folder."
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
 
@@ -252,6 +253,8 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         return shown_in_folder(saved(copy, "copy"))
 
     def shown_in_folder(copy: int):
+        if app.config.get("DEMO"):
+            return jsonify(message=NO_FILES, stay=True)
         folders.show(library(), copy, settings)
         return jsonify(message="The file is selected in its folder. If you don't see the window, look on the taskbar.", stay=True)
 
