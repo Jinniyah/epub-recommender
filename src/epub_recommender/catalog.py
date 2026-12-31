@@ -60,7 +60,15 @@ def merge_works(con: sqlite3.Connection, work: int, into: int) -> None:
     """Two works turned out to be one. Everything known about `work` moves, so no history is lost."""
     for table in ("copy", "reading_event", "profile", "feedback", "event_log", "libib_row"):
         con.execute(f"UPDATE {table} SET work_id = ? WHERE work_id = ?", (into, work))
-    for table in ("list_item", "correction", "work_description", "number_suggestion"):  # ignored: `into` has its own
+    # A description goes before "nothing found", and an answer before no answer. For the rest, what `into` has goes first.
+    con.execute("""DELETE FROM work_description WHERE work_id = ? AND text IS NULL
+                   AND EXISTS (SELECT 1 FROM work_description WHERE work_id = ? AND text IS NOT NULL)""", (into, work))
+    con.execute("""DELETE FROM number_suggestion AS here WHERE work_id = ? AND accepted IS NULL
+                   AND EXISTS (SELECT 1 FROM number_suggestion WHERE work_id = ? AND service = here.service AND number = here.number
+                               AND accepted IS NOT NULL)""", (into, work))
+    con.execute("""INSERT OR IGNORE INTO different_book SELECT min(book, ?1), max(book, ?1) FROM
+                   (SELECT iif(one_id = ?2, other_id, one_id) AS book FROM different_book WHERE ?2 IN (one_id, other_id)) WHERE book <> ?1""", (into, work))
+    for table in ("list_item", "correction", "work_description", "number_suggestion"):
         con.execute(f"UPDATE OR IGNORE {table} SET work_id = ? WHERE work_id = ?", (into, work))
     con.execute("UPDATE series SET entry_work_id = ? WHERE entry_work_id = ?", (into, work))
     con.execute("DELETE FROM work WHERE id = ?", (work,))

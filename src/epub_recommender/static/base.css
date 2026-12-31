@@ -263,11 +263,13 @@ tbody tr:last-child td { border-bottom: 0; }
 .bar-more:empty { display: none; }
 
 /* ---- Narrow windows and reduced motion */
+@media (max-width: 72rem) {
+  .name { display: none; }  /* so the header stays on one line */
+}
 @media (max-width: 40rem) {
   :root { --space-xl: 1rem; }
   h1 { font-size: 1.75rem; }
   .top { position: static; }
-  .name { display: none; }
   thead { display: none; }
   tr { display: flex; flex-wrap: wrap; gap: 0 var(--space-s); align-items: center; padding: var(--space-s) 0; border-bottom: 1px solid var(--line); }
   td { padding: 0; border: 0; }

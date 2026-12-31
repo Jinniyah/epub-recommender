@@ -986,11 +986,11 @@ def test_the_rating_follows_the_scores_without_saving(app, editable, con):
 
 
 def test_your_changes_lists_every_detail_with_undo(app, editable):
-    assert "You haven't corrected any details" in app.get("/changes").text and "/changes" not in app.get("/").text
+    assert "You haven't corrected any details" in app.get("/changes").text
     book = editable()
     app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text) | {"title": "Quiet Lake", "humor_level": "2"})
     page = app.get("/changes").text
-    assert "2 changed details" in page and "<strong>2 of 3</strong>" in page and "/changes" in app.get("/").text
+    assert "2 changed details" in page and "<strong>2 of 3</strong>" in page
     done = press(app, page, "Undo").json
     assert "1 changed detail." in app.get("/changes").text
     undo(app, done)

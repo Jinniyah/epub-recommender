@@ -2,7 +2,7 @@ import datetime
 import json
 
 import pytest
-from builders import add_copy, add_row, correct
+from builders import add_copy, add_row, add_work, correct
 
 from epub_recommender import catalog, history, names
 
@@ -206,3 +206,32 @@ def test_the_tbr_list_stays_after_a_scan_also_when_two_works_become_one(con, add
     assert history.tbr(con) == [work_of(second), work_of(kept)]
     catalog.merge_works(con, work_of(second), work_of(first))
     assert history.tbr(con) == [work_of(first), work_of(kept)]
+
+
+@pytest.fixture
+def two(con):
+    """Two books that turn out to be one: the one that goes, and the one that stays."""
+    return add_work(con, "Quillet"), add_work(con, "Quiet Lake")
+
+
+@pytest.mark.parametrize("gone, stays, kept", [("A lamp.", None, "A lamp."), (None, "A lake.", "A lake."), ("A lamp.", "A lake.", "A lake.")])
+def test_joining_keeps_a_real_description_over_nothing_found(con, two, gone, stays, kept):
+    for work, text in zip(two, (gone, stays), strict=True):
+        add_row(con, "work_description", work_id=work, source="Open Library", text=text)
+    catalog.merge_works(con, *two)
+    assert [tuple(row) for row in con.execute("SELECT work_id, text FROM work_description")] == [(two[1], kept)]
+
+
+@pytest.mark.parametrize("gone, stays, kept", [(1, None, 1), (0, None, 0), (None, 1, 1), (1, 0, 0)])
+def test_joining_keeps_an_answer_about_a_number(con, two, gone, stays, kept):
+    for work, accepted in zip(two, (gone, stays), strict=True):
+        add_row(con, "number_suggestion", work_id=work, service="Wikidata", number=3, accepted=accepted)
+    catalog.merge_works(con, *two)
+    assert [tuple(row) for row in con.execute("SELECT work_id, accepted FROM number_suggestion")] == [(two[1], kept)]
+
+
+def test_joining_keeps_the_answer_that_a_third_book_is_another_one(con, two):
+    third = add_work(con, "Zarrow")
+    add_row(con, "different_book", one_id=two[0], other_id=third)
+    catalog.merge_works(con, *two)
+    assert [tuple(row) for row in con.execute("SELECT * FROM different_book")] == [(two[1], third)]

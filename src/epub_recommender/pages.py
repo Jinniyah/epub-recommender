@@ -99,7 +99,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         slots = [{"number": number, "name": slot.name, "others": slot.others, "known": bool(daily.genres(slot.name)),
                   "book": slot.pick and card(slot.pick, wishes.silent(), listed)}
                  for number, slot in enumerate(daily.today(con, settings, date.today(), random.Random()))]
-        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, changed=bool(corrections.by_work(con)), arrived=len(wish_list.arrived(con)))
+        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, arrived=len(wish_list.arrived(con)))
 
     def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
         con = library()
