@@ -91,6 +91,10 @@ async function act(url, data) {
 // Anything with data-post makes a change: a form when it's sent, a button when it's pressed, a group of choices when one is picked
 document.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (event.target.dataset.go) {
+    location.href = `${event.target.dataset.go}?${new URLSearchParams(new FormData(event.target))}`;
+    return;
+  }
   const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
   button.disabled = true;
   if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait);
@@ -161,6 +165,18 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("a[data-back]") || event.ctrlKey || event.shiftKey || event.metaKey || history.length < 2) return;
   event.preventDefault();
   history.back();
+});
+
+// "Show more" adds to this page instead of opening another, so the place and the way back stay
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("a[data-more]");
+  if (!link || event.ctrlKey || event.shiftKey || event.metaKey) return;
+  event.preventDefault();
+  const here = new URL(link.href), first = here.hash.slice(1);
+  here.hash = "";
+  history.replaceState(null, "", here);
+  await refresh();
+  document.getElementById(first)?.focus();
 });
 
 // The one panel. The browser keeps Tab inside it, closes it with Esc and gives the focus back to where it was

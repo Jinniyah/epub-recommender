@@ -57,7 +57,7 @@
 <div class="stack end">
   {% if not books %}<p>Nothing you own fits all of that.</p>
   {% elif more %}<p>Showing {{ books|length }} of {{ "{:,}".format(total) }} books, the best fit first.</p>
-  <a class="button" href="?pages={{ page + 1 }}#book-{{ more[0].work_id }}">Show {{ more|length }} more</a>
+  <a class="button" data-more href="?pages={{ page + 1 }}#book-{{ more[0].work_id }}">Show {{ more|length }} more</a>
   {% elif total == 1 %}<p>This is the only book that fits. Taking off a word above may bring more.</p>
   {% else %}<p>These are all {{ total }} books that fit. Taking off a word above may bring more.</p>{% endif %}
   {% if not more and (wanted.mode != "not said" or wanted.format != "not said") %}

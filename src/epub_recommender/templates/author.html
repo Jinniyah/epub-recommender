@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "status.html" import status %}
+{% block title %}{{ name }}{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>{{ name }}</h1>
+  <p>{% if others %}Also in your library as {{ others|join(", ") }}. {% endif %}You own {{ owned }} book{{ "" if owned == 1 else "s" }} and have read {{ read }}.</p>
+</div>
+{% for group in groups %}
+<section class="box stack">
+  <h2>{% if group.name %}<a href="/series/{{ group.id }}">{{ group.name }}</a>{% else %}Not in a series{% endif %}</h2>
+  {% with books = group.books, numbered = group.name is not none %}{% include "books_table.html" %}{% endwith %}
+</section>
+{% endfor %}
+{% if more %}
+<div class="stack end">
+  <p>Showing {{ shown }} of {{ total }} books.</p>
+  <a class="button" data-more href="?pages={{ page + 1 }}#book-{{ more }}">Show more</a>
+</div>
+{% endif %}
+{% endblock %}

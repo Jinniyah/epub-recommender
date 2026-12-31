@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Look up{% endblock %}
+{% block main %}
+{% if not sought %}
+<h1>Look something up</h1>
+<p>Type a title, an author or a series in the box at the top.</p>
+{% elif not total %}
+<h1>Nothing found for “{{ sought }}”</h1>
+<p>Try fewer words, or only a part of the title or name. Every word you type has to match a whole word.</p>
+{% else %}
+<h1>{{ total }} matches for “{{ sought }}”</h1>
+{% for kind, heading, hits, url in (("author", "Authors", authors, "/authors/"), ("series", "Series", series, "/series/")) if hits %}
+<section class="box stack">
+  <h2>{{ heading }}{% if counts[kind] > hits|length %} <span class="quiet">showing {{ hits|length }} of {{ counts[kind] }}</span>{% endif %}</h2>
+  {% for hit in hits %}<div><p><a id="{{ kind }}-{{ hit.id }}" href="{{ url }}{{ hit.id }}"><strong>{{ hit.name }}</strong></a></p><p class="quiet">{{ hit.line }}</p></div>{% endfor %}
+</section>
+{% endfor %}
+{% if books %}
+<section class="box stack">
+  <h2>Books{% if counts.book > books|length %} <span class="quiet">showing {{ books|length }} of {{ counts.book }}</span>{% endif %}</h2>
+  {% for book in books %}
+  <div class="row hit">
+    <img class="cover small" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="48" height="72">
+    <div>
+      <p><a id="book-{{ book.id }}" href="/books/{{ book.id }}"><strong>{{ book.title }}</strong></a></p>
+      <p class="quiet">{% if book.authors %}{{ book.authors }}. {% endif %}{% if book.series %}{% if book.series_number is not none %}Book {{ book.place }} of {% endif %}{{ book.series }}. {% endif %}
+        {{- book.formats or "Not in your library" }}. {{ STATUSES[book.now] }}.</p>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if more %}<div class="stack end"><a class="button" data-more href="?q={{ sought|urlencode }}&amp;pages={{ page + 1 }}#{{ more }}">Show more</a></div>{% endif %}
+{% endif %}
+<p class="quiet">This looks only in your own library. It costs nothing, and nothing is sent anywhere.</p>
+{% endblock %}

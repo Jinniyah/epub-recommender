@@ -67,11 +67,17 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
 
 def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
     """The next book to read after this one in its series, and a note if a book in between isn't owned. None if there is none."""
-    books, read, owned = _books(con)
-    series = next(book.series for book in books if book.id == work)
+    [series] = con.execute("SELECT series_id FROM work WHERE id = ?", (work,)).fetchone()
+    return next_in_series(con, series, {work}) if series is not None else None
+
+
+def next_in_series(con: sqlite3.Connection, series: int, also_read: Collection[int] = ()) -> tuple[int, str] | None:
+    """The book to read now in this series, as `next_owned`. It isn't owned if the reader wants to start with such a book."""
+    books, read, owned = _books(con, also_read)
+    [start] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (series,)).fetchone()
     members = [book for book in books if book.series == series]
-    following = _next(members, read | {work}, owned, None) if series is not None else None
-    return (following, _gap(members, read | {work}, owned, following)) if following else None
+    following = _next(members, read, owned, start)
+    return (following, _gap(members, read, owned, following)) if following else None
 
 
 def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int]]:

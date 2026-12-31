@@ -91,7 +91,7 @@ def test_a_work_with_history_cannot_be_deleted(con):
 
 
 LATER = datetime.date(2001, 3, 4)
-PASTS = [[], [("started", "2001-02-01")], [("finished", "2001")], [("finished", "2001"), ("started", "2001-02-01")],
+PASTS = [[], [("started", "2001-02-02")], [("finished", "2001")], [("finished", "2001"), ("started", "2001-02-02")],
          [("didnt_finish", None)], [("started", None), ("finished", "2001-02-03")]]
 
 
