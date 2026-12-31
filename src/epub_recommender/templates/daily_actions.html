@@ -1,0 +1,9 @@
+{# What can be done with one of today's picks. #}
+<div class="row actions">
+  <button type="button" class="button main" data-post="/books/{{ book.id }}/status" data-send='{"status": "reading"}'>Start reading</button>
+  <button type="button" class="button" data-post="/books/{{ book.id }}/status" data-send='{"status": "read"}'>Read it</button>
+  {% if book.tbr %}<a href="/tbr">On your TBR list</a>
+  {% else %}<button type="button" class="button" data-post="/books/{{ book.id }}/status" data-send='{"status": "tbr"}'>Add to TBR</button>{% endif %}
+  {% if slot.others %}<button type="button" class="button" id="another-{{ slot.number }}" aria-label="Show another book instead of {{ book.title }}"
+          data-post="/daily/another" data-send='{{ {"slot": slot.name}|tojson }}'>Show another</button>{% endif %}
+</div>

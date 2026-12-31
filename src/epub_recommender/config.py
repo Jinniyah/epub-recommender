@@ -83,6 +83,7 @@ class App:
     port: int = 0
     backups_to_keep: int = 7
     prefer_cleaned: bool = False
+    daily_picks: tuple[str, ...] = ("science fiction", "fantasy", "mystery or suspense")
 
 
 @dataclass(frozen=True)

@@ -46,5 +46,4 @@ def profile():
 @pytest.fixture
 def silent():
     """The wishes in a request that asks for nothing special."""
-    empty = {"array": list, "boolean": bool, "string": lambda: wishes.NOT_SAID}
-    return {name: empty[field["type"]]() for name, field in wishes.SCHEMA["properties"].items()}
+    return wishes.silent()

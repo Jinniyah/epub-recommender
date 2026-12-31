@@ -1,9 +1,12 @@
+{# A pick. `slot` is only there for today's picks on Home, where a card is part of a section and has its own buttons. #}
+{% set heading = "h3" if slot else "h2" %}
 <article class="card" id="book-{{ book.id }}" tabindex="-1" aria-labelledby="title-{{ book.id }}">
   <div class="card-top">
     <img class="cover" src="/covers/{{ book.cover }}" alt="" loading="lazy" width="132" height="198">
     <div class="stack">
       <span class="new-tag">New</span>
-      <h2 id="title-{{ book.id }}"><a href="/books/{{ book.id }}">{{ book.title }}</a></h2>
+      {% if slot %}<p class="kind">{{ slot.name|capitalize }}</p>{% endif %}
+      <{{ heading }} class="title" id="title-{{ book.id }}"><a href="/books/{{ book.id }}">{{ book.title }}</a></{{ heading }}>
       {% if book.authors %}<p>{% for author in book.authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
       {% if book.series %}<p><a href="/series/{{ book.series_id }}">{{ book.series }}</a>. {{ book.owned }}</p>{% endif %}
       {% if book.note %}<p class="note">{{ book.note }}</p>{% endif %}
@@ -21,5 +24,5 @@
   {% if book.described %}
   <details><summary>Description from {{ book.described.source }}</summary><p>{{ book.described.text }}</p></details>
   {% endif %}
-  {% include "actions.html" %}
+  {% if slot %}{% include "daily_actions.html" %}{% else %}{% include "actions.html" %}{% endif %}
 </article>

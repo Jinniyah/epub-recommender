@@ -80,7 +80,7 @@ def trial(con, tmp_path, silent):
             return self.post("/searches", request=request, **choices or {}).json["go"]
 
         def titles(self, path):
-            return re.findall(r'<h2 id="title-\d+"><a [^>]*>(.*?)</a></h2>', self.get(path).text)
+            return re.findall(r'<h\d class="title" id="title-\d+"><a [^>]*>(.*?)</a></h\d>', self.get(path).text)
     return Trial
 
 
@@ -772,3 +772,32 @@ def test_a_card_says_that_the_tbr_list_helped_also_when_other_reasons_count_more
     page = app.get(app.search(genres=["mystery"], tones=["dark", "whimsical", "hopeful"], endings=["happy"])).text
     why = re.search(r"<strong>Why this one:</strong> (.*?)</p>", page, re.DOTALL)[1]
     assert "on your TBR list" in why and "mystery" in why
+
+
+def test_home_has_todays_picks_with_their_own_buttons(app, add):
+    for title in ("Harbor", "Quillet"):
+        add(title, profile_changes={"genre_primary": "cozy fantasy"})
+    page = app.get("/").text
+    [first] = app.titles("/")
+    assert "three picks" in page and page.count("You have no unread book of this kind") == 2 and app.asked == 0
+    done = press(app, page, "Show another").json
+    [second] = app.titles("/")
+    assert second != first
+    undo(app, done)
+    assert app.titles("/") == [first]
+
+
+def test_a_pick_of_today_that_was_started_moves_to_the_books_in_progress(app, add):
+    add("Harbor", profile_changes={"genre_primary": "cozy fantasy"})
+    add("Quillet", profile_changes={"genre_primary": "cozy fantasy"})
+    [first] = app.titles("/")
+    press(app, app.get("/").text.split("three picks")[1], "Start reading")
+    assert in_progress(app) == [first] and app.titles("/") != [first]
+
+
+def test_three_others_changes_every_pick(app, add):
+    for title, genre in (("Harbor", "crime"), ("Quillet", "crime"), ("Zarrow", "space opera"), ("Plumwick", "space opera")):
+        add(title, profile_changes={"genre_primary": genre})
+    before = app.titles("/")
+    press(app, app.get("/").text, "Show three others")
+    assert len(before) == 2 and not set(before) & set(app.titles("/"))

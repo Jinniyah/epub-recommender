@@ -111,6 +111,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .card.new { box-shadow: 0 0 0 3px var(--ink); }
 .card.new .new-tag { display: block; }
 .card-top { display: flex; gap: 1.125rem; align-items: flex-start; }
+.card .title { font-size: 1.4375rem; }
 .card-top .stack { flex: 1; gap: var(--space-s); min-width: 0; }
 .actions { margin-top: auto; }
 .cover { flex: none; width: 8.25rem; height: 12.375rem; border-radius: 6px; object-fit: contain; object-position: top; }
@@ -172,6 +173,11 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .arrow { width: var(--touch); height: var(--touch); padding: .8125rem; border: 0; border-radius: var(--round-s); background: var(--tag); color: var(--action); cursor: pointer; }
 .arrow svg { display: block; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .arrow[aria-disabled] { opacity: .35; cursor: default; }
+
+.daily > * { align-self: stretch; }
+.daily .cards { grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr)); }
+.card.empty { align-self: start; }
+.kind { font: 600 1rem/1.2 var(--display); color: var(--action); }
 
 /* The TBR list has one book on each line */
 .order.long { grid-template-columns: 1fr; }

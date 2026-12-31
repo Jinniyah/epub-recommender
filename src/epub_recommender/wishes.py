@@ -125,6 +125,12 @@ def change_back(con: sqlite3.Connection, search: int, changes: int) -> None:
         con.execute("UPDATE search SET interpretation = ? WHERE id = ?", (json.dumps(saved), search))
 
 
+def silent() -> Wishes:
+    """The wishes of a request that asks for nothing special."""
+    empty = {"array": list, "boolean": bool, "string": lambda: NOT_SAID}
+    return {name: empty[field["type"]]() for name, field in SCHEMA["properties"].items()}
+
+
 def _with_mode(wishes: Wishes, mode: str | None) -> Wishes:
     return wishes | {"mode": mode} if mode else wishes
 

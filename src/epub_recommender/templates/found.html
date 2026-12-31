@@ -52,7 +52,7 @@
 </section>
 {% endif %}
 <div class="cards">
-  {% for book in books %}{% include "card.html" %}{% endfor %}
+  {% for book in books %}{% with slot = none %}{% include "card.html" %}{% endwith %}{% endfor %}
 </div>
 <div class="stack end">
   {% if not books %}<p>Nothing you own fits all of that.</p>
