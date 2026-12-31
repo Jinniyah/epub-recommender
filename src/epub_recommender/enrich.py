@@ -34,18 +34,19 @@ class Book:
 
 
 def pending(con: sqlite3.Connection) -> list[Book]:
-    """Owned books without a profile from the current question. Mixed, so the first few are a fair sample."""
+    """Owned books without a profile from the current question and with the description found since. Mixed, so the first few are a fair sample."""
     rows = con.execute(f"""
         SELECT w.id, w.title, w.series_number, s.name AS series,
                {AUTHORS} AS author,
                coalesce((SELECT blurb FROM copy WHERE work_id = w.id AND blurb <> '' ORDER BY id LIMIT 1),
                         (SELECT data->>'description' FROM libib_row WHERE work_id = w.id
-                         AND data->>'description' <> '' ORDER BY libib_id LIMIT 1)) AS description,
+                         AND data->>'description' <> '' ORDER BY libib_id LIMIT 1), d.text) AS description,
                (SELECT data->>'length' FROM libib_row WHERE work_id = w.id
                 AND data->>'length' <> '' ORDER BY libib_id LIMIT 1) AS pages
-        FROM work w LEFT JOIN series s ON s.id = w.series_id
+        FROM work w LEFT JOIN series s ON s.id = w.series_id LEFT JOIN work_description d ON d.work_id = w.id
         WHERE EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present')
-          AND NOT EXISTS (SELECT 1 FROM profile WHERE work_id = w.id AND prompt_version = ?)
+          AND NOT EXISTS (SELECT 1 FROM profile WHERE work_id = w.id AND prompt_version = ?
+                          AND (d.text IS NULL OR created_at >= d.looked_up_at))
         ORDER BY w.id""", (profiles.VERSION,)).fetchall()
     random.Random(0).shuffle(rows)
     return [Book(row["id"], _details(row)) for row in rows]

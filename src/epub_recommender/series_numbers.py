@@ -1,7 +1,6 @@
 """Unknown series numbers: suggestions from outside sources and from copies that disagree, for a person to accept (ADR-011)."""
 from __future__ import annotations
 
-import logging
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping
@@ -11,13 +10,11 @@ from pathlib import Path
 from . import reports
 from .common.authorities import SERVICES, Place, Web
 from .errors import AppError
-
-log = logging.getLogger(__name__)
+from .outside import Progress, ask_each
 
 FILE = "numbers.csv"
 BOOK, TITLE, AUTHOR, SERIES, NUMBER, SAID_BY, ANSWER = COLUMNS = (
     "Book ID", "Title", "Author", "Series", "Suggested number", "Said by", "Right? (yes or no)")
-FAILURES_IN_A_ROW = 3
 COPIES = "Your copies"  # listed like a service, when the copies of one book have different numbers
 
 Ask = Callable[[str, str], Place]
@@ -52,24 +49,14 @@ def ask_services() -> dict[str, Ask]:
     return {service: ask(service) for service in SERVICES}
 
 
-def run(con: sqlite3.Connection, services: Mapping[str, Ask], progress: Callable[[str, int, int], None]) -> None:
-    """Ask every service about its pending books. Each answer is saved at once, so stopping loses nothing."""
+def run(con: sqlite3.Connection, services: Mapping[str, Ask], progress: Progress) -> None:
+    """Ask every service about its pending books."""
+    def save(question: Question, place: Place) -> None:
+        with con:
+            con.execute("INSERT INTO number_suggestion (work_id, service, series_name, number) VALUES (?, ?, ?, ?)",
+                        (question.work_id, service, place.series, place.number))
     for service, ask in services.items():
-        questions, failures = pending(con, service), 0
-        for done, question in enumerate(questions, start=1):
-            try:
-                place = ask(question.title, question.last_name)
-            except (OSError, ValueError, LookupError, TypeError) as error:  # no connection, or not the expected answer
-                log.warning("%s gave no usable answer: %s", service, type(error).__name__)
-                failures += 1
-                if failures == FAILURES_IN_A_ROW:
-                    raise AppError(f"{service} isn't answering. Everything found so far is saved: try again later.") from None
-                continue
-            failures = 0
-            with con:
-                con.execute("INSERT INTO number_suggestion (work_id, service, series_name, number) VALUES (?, ?, ?, ?)",
-                            (question.work_id, service, place.series, place.number))
-            progress(service, done, len(questions))
+        ask_each(service, pending(con, service), lambda question, ask=ask: ask(question.title, question.last_name), save, progress)
 
 
 def ask_which(con: sqlite3.Connection, disputes: Mapping[int, Collection[float]]) -> None:
