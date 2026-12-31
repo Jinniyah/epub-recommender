@@ -6,6 +6,7 @@ its free text is only ever shown as text.
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from .common.json_schema import LEVEL, NUMBER, TEXT, YES_OR_NO, list_of, one_of, record, without_repeats
@@ -139,11 +140,23 @@ def tidy(profile: Profile) -> Profile:
         score["why"] = _short(score["why"])
     clean["hook"], clean["changes_over_time"] = _short(clean["hook"]), _short(clean["changes_over_time"])
     clean["confidence"] = min(1.0, max(0.0, float(clean["confidence"])))
-    if clean["scores"]["romance"]["value"] == 0:
-        clean["romance_pairing"] = []
-    elif not clean["romance_pairing"]:
-        clean["romance_pairing"] = [{"pairing": "unknown", "role": "main"}]
+    _fit_pairing(clean)
     return clean
+
+
+def correct(profile: Profile, levels: Mapping[str, int]) -> None:
+    """Puts the reader's scores in place of the AI's. `ai_scores` has all that the AI gave."""
+    profile["ai_scores"] = {scale: score["value"] for scale, score in profile["scores"].items()}
+    for scale, level in levels.items():
+        profile["scores"][scale]["value"] = level
+    _fit_pairing(profile)
+
+
+def _fit_pairing(profile: Profile) -> None:
+    if profile["scores"]["romance"]["value"] == 0:
+        profile["romance_pairing"] = []
+    elif not profile["romance_pairing"]:
+        profile["romance_pairing"] = [{"pairing": "unknown", "role": "main"}]
 
 
 def _short(text: str) -> str:

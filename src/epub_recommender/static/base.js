@@ -56,13 +56,30 @@ async function refresh() {
   if (place) document.getElementById(place)?.focus({ preventScroll: true });
 }
 
+// What the Undo button does, from what the server said: `undo` has an address and what to send there.
+function undoing(undo) {
+  return undo && (async () => {
+    const back = await post(undo.url, undo.data);
+    await refresh();
+    return back.message;
+  });
+}
+
 // Sends one change. The answer says where to go, or what to tell the reader, how to undo it and what else to ask.
 // `swap` has new versions of parts of the page, by ID. Without it, the whole page is loaded again.
 async function act(url, data) {
   const before = new Set([...document.querySelectorAll(".card")].map((card) => card.id));
   try {
     const done = await post(url, data);
+    if (done.ask) {
+      panel.innerHTML = done.ask; // from the app itself, where every name is escaped
+      bar.hidden = true;
+      panel.showModal();
+      return;
+    }
     if (done.go) {
+      if (done.message) sessionStorage.setItem("said", JSON.stringify(done)); // the next page says it
+      leaving = true;
       location.href = done.go;
       return;
     }
@@ -76,11 +93,7 @@ async function act(url, data) {
       await refresh();
     }
     if (done.mark) for (const card of document.querySelectorAll(".card")) card.classList.toggle("new", !before.has(card.id));
-    say(done.message, done.undo && (async () => {
-      const back = await post(done.undo.url, done.undo.data);
-      await refresh();
-      return back.message;
-    }), done.more);
+    say(done.message, undoing(done.undo), done.more);
     return true;
   } catch (error) {
     complain(error.message);
@@ -260,11 +273,96 @@ document.addEventListener("change", (event) => {
   if (group) act(group.dataset.post, { choices: { [event.target.name]: event.target.value } });
 });
 document.addEventListener("keydown", (event) => {
-  if (event.target.matches("form[data-post] textarea") && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+  if (event.target.matches("form[data-post] textarea:not([data-lines])") && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     event.target.form.requestSubmit();
   }
 });
+
+// ---- Edit details. Each field knows its default, which is only put back on the page: it counts after Save
+let leaving = false;
+function boxes(field) {
+  return [field.querySelector("[name]"), field.querySelector("[data-unsure]")];
+}
+function valueOf(field) {
+  const [box, unsure] = boxes(field);
+  return unsure?.checked ? "" : box.value;
+}
+function fill(field, value) {
+  const [box, unsure] = boxes(field);
+  box.value = value;
+  if (unsure) box.disabled = unsure.checked = value === "";
+}
+function sync(field) {
+  const changed = valueOf(field).replaceAll("\r\n", "\n").trim() !== field.dataset.default.replaceAll("\r\n", "\n").trim(), from = field.querySelector("[data-from]");
+  from.textContent = changed ? "From you." : from.dataset.from;
+  field.querySelector("[data-reset]").hidden = !changed;
+}
+async function syncRating(form) {
+  const levels = Object.fromEntries([...form.querySelectorAll("[data-score]")].map((list) => [list.name, list.value]));
+  if (!Object.keys(levels).length) return;
+  try {
+    const now = await post(form.dataset.rating, levels);
+    document.getElementById("movie").textContent = now.rating;
+    document.getElementById("movie-why").textContent = now.because;
+  } catch (error) {
+    say(error.message);
+  }
+}
+document.addEventListener("input", (event) => {
+  const field = event.target.closest(".detail-field"), unsure = event.target.matches("[data-unsure]");
+  if (!field) return;
+  if (unsure) boxes(field)[0].disabled = event.target.checked;
+  sync(field);
+  if (event.target.matches("[data-score]")) syncRating(event.target.form);
+});
+document.addEventListener("click", (event) => {
+  const one = event.target.closest("[data-reset]"), all = event.target.closest("[data-reset-all]");
+  if (!one && !all) return;
+  const form = event.target.closest("form");
+  const fields = one ? [one.closest(".detail-field")] : [...form.querySelectorAll(".detail-field")].filter((field) => field.closest(all.dataset.resetAll));
+  const before = fields.map(valueOf);
+  const put = (values) => {
+    fields.forEach((field, number) => { fill(field, values[number]); sync(field); });
+    syncRating(form);
+  };
+  put(fields.map((field) => field.dataset.default));
+  if (one) boxes(fields[0]).find((box) => box && !box.disabled).focus(); // the button is gone now
+  say("Back to the default. Press Save details to keep it that way.", async () => put(before));
+});
+
+// Leaving with unsaved changes asks first. The browser asks by itself when the tab is closed
+for (const field of document.querySelectorAll("form[data-guard] .detail-field")) field.dataset.now = valueOf(field);
+function unsaved() {
+  return !leaving && [...document.querySelectorAll("form[data-guard] .detail-field")].some((field) => valueOf(field) !== field.dataset.now);
+}
+window.addEventListener("beforeunload", (event) => { if (unsaved()) event.preventDefault(); });
+document.addEventListener("click", (event) => {
+  const way = event.target.closest("a[href], #exit");
+  if (!way || way.hash && way.pathname === location.pathname || event.ctrlKey || event.shiftKey || event.metaKey || !unsaved()) return;
+  event.preventDefault();
+  event.stopPropagation();
+  panel.replaceChildren(document.getElementById("leaving").content.cloneNode(true));
+  panel.querySelector("[data-leave]").addEventListener("click", () => {
+    leaving = true;
+    panel.close();
+    way.click();
+  });
+  panel.showModal();
+}, true);
+document.addEventListener("click", (event) => {
+  const answer = event.target.closest("[data-answer]");
+  if (!answer) return;
+  const form = document.querySelector("form[data-guard]");
+  form.elements.same.value = answer.dataset.answer;
+  form.requestSubmit();
+  form.elements.same.value = "";
+});
+
+// What the page before this one had to say
+const said = JSON.parse(sessionStorage.getItem("said") ?? "null");
+sessionStorage.removeItem("said");
+if (said) say(said.message, undoing(said.undo), said.more);
 
 document.getElementById("exit").addEventListener("click", async (event) => {
   event.target.disabled = true;

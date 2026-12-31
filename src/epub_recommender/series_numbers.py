@@ -33,7 +33,7 @@ def pending(con: sqlite3.Connection, service: str) -> list[Question]:
     rows = con.execute("""
         SELECT w.id, w.title, p.name FROM work w
         JOIN work_author a ON a.work_id = w.id AND a.position = 1 JOIN person p ON p.id = a.person_id
-        WHERE w.series_id IS NOT NULL AND w.series_number IS NULL
+        WHERE w.series_id IS NOT NULL AND w.series_number IS NULL AND w.series_number_source IS NOT 'manual'
           AND EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present')
           AND NOT EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND series_last_number IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM number_suggestion WHERE work_id = w.id AND service = ?)
@@ -102,7 +102,7 @@ def update_list(con: sqlite3.Connection, path: Path) -> int:
             SELECT n.*, w.title, s.name AS series, (SELECT p.name FROM work_author a JOIN person p ON p.id = a.person_id
                                                     WHERE a.work_id = w.id ORDER BY a.position) AS author
             FROM number_suggestion n JOIN work w ON w.id = n.work_id JOIN series s ON s.id = w.series_id
-            WHERE n.number IS NOT NULL AND (w.series_number IS NULL OR w.series_number_source = 'authority')
+            WHERE n.number IS NOT NULL AND (w.series_number_source IS NULL OR w.series_number_source = 'authority')
             ORDER BY n.service"""):
         suggestions[row["work_id"], row["number"]].append(row)
     answered = {work for (work, _number), rows in suggestions.items() if rows[0]["accepted"]}

@@ -2,7 +2,7 @@ import datetime
 import json
 
 import pytest
-from builders import add_copy, add_row
+from builders import add_copy, add_row, correct
 
 from epub_recommender import catalog, history, names
 
@@ -127,9 +127,9 @@ def test_the_title_comes_from_the_most_trusted_name(con, add):
     add("Harbor", title_source="filename")
     catalog.update_works(con)
     assert tuple(con.execute("SELECT title, title_source FROM work").fetchone()) == ("Harbor", "filename")
-    con.execute("UPDATE work SET title = 'Mine', title_source = 'manual'")
+    correct(con, 1, title="Zarrow")
     catalog.update_works(con)
-    assert con.execute("SELECT title FROM work").fetchone()[0] == "Mine"
+    assert con.execute("SELECT title FROM work").fetchone()[0] == "Zarrow"
 
 
 def test_a_cleaned_copy_points_to_the_only_original(con, add):

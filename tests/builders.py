@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import sqlite3
 import zipfile
 from collections.abc import Iterable, Mapping
@@ -108,3 +109,9 @@ def add_work(con: sqlite3.Connection, title: str = "Quiet", **values: object) ->
 
 def add_copy(con: sqlite3.Connection, **values: object) -> int:
     return add_row(con, "copy", **{"medium": "ebook", "collection": "Kindle"} | values)
+
+
+def correct(con: sqlite3.Connection, work: int, **values: object) -> None:
+    """Corrections by the reader, as if they were made just now."""
+    for field, value in values.items():
+        add_row(con, "correction", work_id=work, field=field, value=json.dumps(value), was="null", base="null")

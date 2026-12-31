@@ -61,7 +61,7 @@ Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LL
 | **EventLog** | Impressions and feedback from day one, for evaluation and a later taste model. |
 | **CostLog**, **MatchDecision** | LLM spend per call; manual merge/split decisions that survive re-scans. |
 
-Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual wins.
+Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual wins. What the reader corrects in the app is kept apart, in **Correction**, and put on top at every scan and after every edit (ADR-003).
 
 ## Quality attributes
 

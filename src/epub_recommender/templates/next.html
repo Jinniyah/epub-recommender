@@ -1,4 +1,5 @@
 <div class="row">
   <span>Next in the series: <strong>{{ offer.title }}</strong>. {{ offer.note }}</span>
   <button type="button" class="button main" data-post="/books/{{ offer.id }}/status" data-send='{"status": "reading"}'>Start reading</button>
+  {% if not offer.tbr %}<button type="button" class="button" data-post="/books/{{ offer.id }}/status" data-send='{"status": "tbr"}'>Add to TBR</button>{% endif %}
 </div>

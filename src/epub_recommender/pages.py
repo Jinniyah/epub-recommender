@@ -16,6 +16,7 @@ from . import (
     answers,
     cards,
     chips,
+    corrections,
     daily,
     db,
     finding,
@@ -33,6 +34,7 @@ from . import (
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
+from .edit_pages import add_edit_pages
 from .errors import AppError
 from .names import natural
 from .ranking import Pick
@@ -42,7 +44,7 @@ from .wishes import NOT_SAID
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adventure, nothing above PG-13",
          "a true story about the sea", "something sad with a hopeful end, on audio")
-LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books"}  # pages without a name of their own
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books", "/changes": "your changes"}  # pages without a name of their own
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
@@ -97,7 +99,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         slots = [{"number": number, "name": slot.name, "others": slot.others, "known": bool(daily.genres(slot.name)),
                   "book": slot.pick and card(slot.pick, wishes.silent(), listed)}
                  for number, slot in enumerate(daily.today(con, settings, date.today(), random.Random()))]
-        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, arrived=len(wish_list.arrived(con)))
+        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, changed=bool(corrections.by_work(con)), arrived=len(wish_list.arrived(con)))
 
     def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
         con = library()
@@ -186,6 +188,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         return saved(number) if number else None
 
     finding.add_finding_pages(app, library, saved, _sent, covers)
+    add_edit_pages(app, settings, library, saved, _sent, ask_ai, covers)
     add_wish_pages(app, library, saved, _sent, wish_csv)
 
     @app.get("/books/<int:number>")
@@ -202,6 +205,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
             since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
             found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
             words=cards.in_words(profile) if profile else None, made=profile and profile["created_at"][:10],
+            changed=bool(corrections.of(con, work)), ask_again=lookup.described_before_change(con, work),
             sure="sure" if profile and profile["confidence"] >= profiles.UNSURE else "not sure")
 
     @app.post("/books/<int:work>/status")
@@ -302,7 +306,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         """
         con = library()
         row, following = history.last_finish(con, work), picks.next_owned(con, work)
-        offer = {"id": following[0], "title": title_of(following[0]), "note": following[1]} if row["rating"] == history.LOVED and following else None
+        offer = {"id": following[0], "title": title_of(following[0]), "note": following[1], "tbr": following[0] in history.tbr(con)} if row["rating"] == history.LOVED and following else None
         more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), since=change, answer=answer,
                                                   here=False)
         return jsonify(message=f"Marked “{title_of(work)}” as read. {problem}".strip(), mark=True,

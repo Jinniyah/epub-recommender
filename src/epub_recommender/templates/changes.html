@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Your changes{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>Your changes</h1>
+  <p>Details and ratings you corrected in the app. They win over the files, Libib and the AI. Undo brings back how it was.</p>
+</div>
+<section class="box stack">
+  {% if total %}
+  <p>{{ "{:,}".format(total) }} changed {{ "detail" if total == 1 else "details" }}.</p>
+  <table>
+    <thead><tr><th scope="col">Book</th><th scope="col">What you changed</th><th scope="col">It was</th><th scope="col">Now</th><td></td></tr></thead>
+    <tbody>
+      {% for change in changes %}
+      <tr>
+        <td class="title"><a id="{{ change.id }}-{{ change.field }}" href="/books/{{ change.id }}">{{ change.title }}</a></td>
+        <td>{{ change.name }}</td><td>{{ change.was }}</td><td><strong>{{ change.now }}</strong></td>
+        <td><button type="button" class="button" id="undo-{{ change.id }}-{{ change.field }}" aria-label="Undo the {{ change.name|lower }} of {{ change.title }}"
+                    data-post="/books/{{ change.id }}/changes/{{ change.field }}/undo" data-send="{}">Undo</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if more %}<p>Showing {{ changes|length }} of {{ total }}.</p><a class="button" data-more href="?pages={{ page + 1 }}#{{ more }}">Show more</a>{% endif %}
+  {% else %}<p>You haven't corrected any details. To correct a book, open it and choose “Edit details”.</p>{% endif %}
+</section>
+{% if starts %}
+<section class="box stack">
+  <h2>Where a series starts</h2>
+  {% for series in starts %}
+  <div class="row between"><p><a href="/series/{{ series.id }}">{{ series.name }}</a> starts with <strong>{{ series.title }}</strong>, not with the lowest number.</p>
+    <button type="button" class="button" id="undo-start-{{ series.id }}" aria-label="Let the app choose where {{ series.name }} starts" data-post="/series/{{ series.id }}/begin" data-send='{"work": "0"}'>Undo</button></div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

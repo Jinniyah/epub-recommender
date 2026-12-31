@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, NamedTuple
 
-from . import history, profiles
+from . import corrections, history, profiles
 from .common.normalize import author_key, series_key, title_key
 from .names import AUTHORS
 
@@ -173,11 +173,24 @@ def _books(con: sqlite3.Connection, which: str, value: int | str) -> list[Facts]
 
 
 def current_profiles(con: sqlite3.Connection, work: int | None = None) -> dict[int, Facts]:
-    """The newest profile of each work, or of one. One from an older question may lack fields, so it doesn't count."""
+    """The newest profile of each work, or of one. One from an older question may lack fields, so it doesn't count.
+
+    With the reader's own scores, so everything that shows or uses a score has the right one.
+    """
     rows = con.execute("SELECT * FROM profile WHERE prompt_version = ? AND (? IS NULL OR work_id = ?) ORDER BY id",
                        (profiles.VERSION, work, work))
-    return {row["work_id"]: json.loads(row["data"]) | {
+    found = {row["work_id"]: json.loads(row["data"]) | {
         "model": row["model"], "prompt_version": row["prompt_version"], "created_at": row["created_at"]} for row in rows}
+    for number, changes in corrections.by_work(con).items():
+        if number in found:
+            profiles.correct(found[number], {scale: level for scale, level in changes.items() if scale in profiles.SCALES})
+    return found
+
+
+def described_before_change(con: sqlite3.Connection, work: int) -> bool:
+    """Whether the reader changed the description after the AI described this book."""
+    return con.execute("""SELECT 1 FROM correction c WHERE work_id = ? AND field = 'description' AND changed_at >
+                          (SELECT max(created_at) FROM profile WHERE work_id = c.work_id AND prompt_version = ?)""", (work, profiles.VERSION)).fetchone() is not None
 
 
 def with_pairing(con: sqlite3.Connection, pairing: str) -> list[Facts]:

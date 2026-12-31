@@ -1,4 +1,5 @@
 """The AI is always a pretend one here. Nothing is sent and nothing costs money."""
+import html
 import json
 import re
 from datetime import date, timedelta
@@ -59,6 +60,8 @@ def trial(con, tmp_path, silent):
 
         def answer(self, _prompt, question, schema):
             self.asked += 1
+            if "hook" in schema["properties"]:
+                return Answer(self.described, Usage())
             if "best_first" in schema["properties"]:
                 return Answer({"best_first": self.order}, Usage())
             if "reasons" in schema["properties"]:
@@ -909,3 +912,116 @@ def test_the_series_page_has_the_missing_books_in_their_places(app, gappy):
     assert re.findall(r"<td>(\d)</td>", table) == ["1", "2", "3", "4", "5"] and table.count(">Add to wish list<") == 3
     assert "<span>3 to 4</span>" in page
     assert press(app, table, "Add to wish list").status_code == 200 and wished(app) == ["Book 1 of Lantern"]
+
+
+@pytest.fixture
+def editable(add, con):
+    """A book with a copy that has a name of its own, as a scan leaves it."""
+    def editable(title="Harbor", author="Doe, Ann", **values):
+        book = add(title, author, **values)
+        with con:
+            con.execute("UPDATE copy SET title = ?1, title_source = 'filename', author = ?2, author_source = 'filename', series = ?3, series_source = ?4,"
+                        " series_number = ?5 WHERE work_id = ?6",
+                        (title, author, values.get("series"), "filename" if values.get("series") else None, values.get("number"), book))
+            con.execute("UPDATE work SET series_source = 'filename', series_number_source = 'filename' WHERE id = ? AND series_id IS NOT NULL", (book,))
+        return book
+    return editable
+
+
+def form_of(page):
+    """What the form on the edit page would send."""
+    values = {name: html.unescape(value) for name, value in re.findall(r'<input class="field[^>]* name="(\w+)" value="([^"]*)"', page)}
+    lists = {name: (re.findall(r'value="(\d+)" selected', options) or ["0"])[0] for name, options in
+             re.findall(r'<select class="field" id="edit-\w+" name="(\w+)"[^>]*>(.*?)</select>', page, re.DOTALL)}
+    return values | lists | {"description": html.unescape(re.search(r"<textarea[^>]*>\n(.*?)</textarea>", page, re.DOTALL)[1]), "same": ""}
+
+
+def test_the_edit_page_shows_where_each_detail_comes_from(app, editable):
+    book = editable(series="Lantern", number=1)
+    assert f'href="/books/{book}/edit"' in app.get(f"/books/{book}").text and f'href="/books/{book}/edit"' in app.get(app.search()).text
+    page = app.get(f"/books/{book}/edit").text
+    assert page.count(">From the file name.</span>") == 4 and page.count(">From the AI.</span>") == 5
+    assert form_of(page)["authors"] == "Ann Doe" and form_of(page)["number"] == "1"
+
+
+def test_saved_details_and_scores_show_on_every_page_until_undone(app, editable):
+    book = editable()
+    sent = form_of(app.get(f"/books/{book}/edit").text) | {"title": "<i>Quiet</i> Lake", "description": "One.\nTwo.", "violence": "3"}
+    done = app.post(f"/books/{book}/edit", **sent).json
+    assert done["go"] == f"/books/{book}"
+    for path in (done["go"], app.search()):
+        page = app.get(path).text
+        assert "&lt;i&gt;Quiet&lt;/i&gt; Lake" in page and "<i>Quiet" not in page and "<strong>3 of 3</strong>" in page and "One.\nTwo." in page
+    assert app.get(f"/books/{book}/edit").text.count(">From you.</span>") == 3
+    undo(app, done)
+    assert "Quiet" not in app.get(done["go"]).text and "3 of 3" not in app.get(done["go"]).text
+
+
+def test_an_untouched_form_changes_nothing(app, editable):
+    book = editable(series="Lantern", number=2.5)
+    assert "nothing was changed" in app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text)).json["message"]
+
+
+def test_a_blank_title_is_refused(app, editable):
+    book = editable()
+    answer = app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text) | {"title": " "})
+    assert answer.status_code == 400 and "needs a title" in answer.json["error"]
+
+
+@pytest.mark.parametrize("answer, books", [("yes", 1), ("no", 2)])
+def test_a_title_that_another_book_has_is_asked_about(app, con, editable, answer, books):
+    book, _other = editable(), editable("Quiet Lake")
+    sent = form_of(app.get(f"/books/{book}/edit").text) | {"title": "Quiet Lake"}
+    asked = app.post(f"/books/{book}/edit", **sent).json["ask"]
+    assert "Is this the same book?" in asked and "by Ann Doe" in asked
+    app.post(f"/books/{book}/edit", **sent | {"same": answer})
+    assert con.execute("SELECT count(*) FROM work WHERE title = 'Quiet Lake'").fetchone()[0] == books
+
+
+def test_the_rating_follows_the_scores_without_saving(app, editable, con):
+    book = editable()
+    levels = dict.fromkeys(("violence", "profanity", "romance", "humor_level"), "0") | {"sexual_content": "3"}
+    assert app.post(f"/books/{book}/rating", **levels).json == {"rating": "NC-17", "because": "Because of sexual content 3 of 3."}
+    assert con.execute("SELECT count(*) FROM correction").fetchone()[0] == 0
+
+
+def test_your_changes_lists_every_detail_with_undo(app, editable):
+    assert "You haven't corrected any details" in app.get("/changes").text and "/changes" not in app.get("/").text
+    book = editable()
+    app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text) | {"title": "Quiet Lake", "humor_level": "2"})
+    page = app.get("/changes").text
+    assert "2 changed details" in page and "<strong>2 of 3</strong>" in page and "/changes" in app.get("/").text
+    done = press(app, page, "Undo").json
+    assert "1 changed detail." in app.get("/changes").text
+    undo(app, done)
+    assert "2 changed details" in app.get("/changes").text
+
+
+def test_a_chosen_start_of_a_series_is_in_your_changes(app, editable):
+    editable(series="Lantern", number=1)
+    second = editable("Quillet", series="Lantern", number=2)
+    app.post(f"/books/{second}/edit", **form_of(app.get(f"/books/{second}/edit").text) | {"start": str(second)})
+    page = app.get("/changes").text
+    assert "starts with <strong>Quillet</strong>" in page
+    press(app, page, "Undo")
+    assert "starts with" not in app.get("/changes").text
+
+
+def test_the_ai_describes_a_book_again_only_when_asked(app, con, editable, profile):
+    book = editable()
+    con.execute("UPDATE profile SET created_at = '2001-02-03T00:00:00Z'")
+    con.commit()
+    app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text) | {"description": "A lamp."})
+    assert app.asked == 0 and "Describe it again" in app.get(f"/books/{book}").text
+    app.described = profile | {"hook": "Someone counts one lamp."}
+    assert "again" in app.post(f"/books/{book}/describe").json["message"]
+    page = app.get(f"/books/{book}").text
+    assert app.asked == 1 and "Someone counts one lamp." in page and "Describe it again" not in page
+
+
+def test_the_next_book_after_a_loved_one_can_go_on_the_tbr_list(app, add):
+    first = add("Harbor", series="Lantern", number=1)
+    second = add("Quillet", series="Lantern", number=2)
+    offer = app.post(f"/books/{first}/status", status="loved").json["more"]
+    press(app, offer, "Add to TBR")
+    assert f'href="/books/{second}"' in app.get("/tbr").text

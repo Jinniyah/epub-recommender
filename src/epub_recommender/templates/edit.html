@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{# One line under each field: where it comes from, and a way back to that. base.js keeps it up to date while the reader types. #}
+{% macro origin(name, label) %}
+{% set changed = details[name].value != details[name].default %}
+<p class="row origin"><span class="quiet" data-from="{{ details[name].source }}">{{ "From you." if changed else details[name].source }}</span>
+  <button type="button" class="button link" data-reset{% if not changed %} hidden{% endif %} aria-label="Reset {{ label }} to default">Reset to default</button></p>
+{% endmacro %}
+{% macro line(name, label, most) %}
+<div class="detail-field" data-default="{{ details[name].default }}">
+  <label for="edit-{{ name }}">{{ label }}</label>
+  <input class="field" id="edit-{{ name }}" name="{{ name }}" value="{{ details[name].value }}" maxlength="{{ most }}" autocomplete="off"{% if name == "title" %} required{% endif %}>
+  {{ origin(name, label|lower) }}
+</div>
+{% endmacro %}
+{% block title %}Edit details of {{ book.title }}{% endblock %}
+{% block main %}
+<form class="box edit" data-post="/books/{{ book.id }}/edit" data-guard data-rating="/books/{{ book.id }}/rating" data-wait="Saving…">
+  <input type="hidden" name="same" value="">
+  <img class="cover" src="/covers/{{ book.cover }}" alt="" width="132" height="198">
+  <div class="stack">
+    <h1>Edit details</h1>
+    <p>Your changes win over the file names, Libib and the online lookup, and later scans keep them. They are saved in the app only.</p>
+    <div class="fields">
+      {{ line("title", "Title", longest.title) }}
+      {{ line("authors", "Author", longest.authors) }}
+      {{ line("series", "Series", longest.series) }}
+      <div class="detail-field" data-default="{{ details.number.default }}">
+        <label for="edit-number">Number in the series</label>
+        <div class="row">
+          <input class="field number" id="edit-number" name="number" value="{{ details.number.value }}" inputmode="decimal" maxlength="7" autocomplete="off"{% if not details.number.value %} disabled{% endif %}>
+          <label class="check"><input type="checkbox" name="unsure" data-unsure{% if not details.number.value %} checked{% endif %}>I'm not sure</label>
+        </div>
+        {{ origin("number", "number in the series") }}
+      </div>
+      {% if series %}
+      <div class="detail-field" data-default="0">
+        <label for="edit-start">{{ series.name }} starts with</label>
+        <select class="field" id="edit-start" name="start">
+          <option value="0">Let the app choose: the lowest number</option>
+          {% for item in books %}<option value="{{ item.id }}"{% if item.id == series.start %} selected{% endif %}>{% if item.series_number is not none %}{{ "%g"|format(item.series_number) }}. {% endif %}{{ item.title }}</option>{% endfor %}
+        </select>
+        <p class="row origin"><span class="quiet" data-from="The app chooses this.">{{ "From you." if series.start else "The app chooses this." }}</span>
+          <button type="button" class="button link" data-reset{% if not series.start %} hidden{% endif %} aria-label="Reset the start of the series to default">Reset to default</button></p>
+        <p class="quiet">This is for the whole series, so it changes what the app suggests for every book in it.</p>
+      </div>
+      {% endif %}
+      <div class="detail-field full" data-default="{{ details.description.default }}">
+        <label for="edit-description">Description</label>
+        <textarea class="field" id="edit-description" name="description" rows="4" maxlength="{{ longest.description }}" data-lines>
+{{ details.description.value }}</textarea>
+        {{ origin("description", "description") }}
+      </div>
+    </div>
+    <p class="quiet">For several authors, put “and” between the names. If a last name has two words, type it first, such as “Van Doe, Ann”.</p>
+    {% if scores %}
+    <section class="stack" id="ratings">
+      <h2>Ratings</h2>
+      <p>The AI guessed these. Change any that are wrong, and yours are used from then on.</p>
+      <div class="scores">
+        {% for scale, score in scores.items() %}
+        <div class="score detail-field {{ scale }}" data-default="{{ details[scale].default }}">
+          <label for="edit-{{ scale }}">{{ score.name }}</label>
+          <select class="field" id="edit-{{ scale }}" name="{{ scale }}" data-score>
+            {% for words in score.words %}<option value="{{ loop.index0 }}"{% if details[scale].value == loop.index0|string %} selected{% endif %}>{{ loop.index0 }} of 3: {{ words }}</option>{% endfor %}
+          </select>
+          {{ origin(scale, score.name|lower) }}
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="button" data-reset-all="#ratings">Reset all ratings to default</button>
+      <p class="row" role="status"><span>Movie-style rating:</span><strong class="rating" id="movie">{{ rating.label }}</strong>
+        <span class="quiet"><span id="movie-why">{% if rating.because %}Because of {{ rating.because|join(", ") }}.{% endif %}</span> It follows from the ratings above and the content warnings.</span></p>
+    </section>
+    {% else %}<p class="note">The AI hasn't described this book yet, so there are no ratings to change.</p>{% endif %}
+    <div class="row">
+      <button class="button main" id="save-details">Save details</button>
+      <a class="button" href="/books/{{ book.id }}">Cancel</a>
+      <button type="button" class="button link" data-reset-all="form">Reset everything to default</button>
+    </div>
+  </div>
+</form>
+<template id="leaving">
+  <div class="stack doubt">
+    <div class="row panel-top"><h2 id="panel-title" tabindex="-1" autofocus>Leave without saving?</h2></div>
+    <p>You changed something on this page. If you leave now, those changes are lost.</p>
+    <div class="row"><button type="button" class="button main" data-close>Keep editing</button><button type="button" class="button" data-leave>Leave without saving</button></div>
+  </div>
+</template>
+{% endblock %}
