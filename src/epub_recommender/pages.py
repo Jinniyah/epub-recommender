@@ -8,7 +8,7 @@ from typing import Any
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import cards, chips, db, picks, search, wishes
+from . import cards, chips, db, picks, rerank, search, wishes
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
@@ -51,7 +51,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     def results(number: int):
         con = library()
         asked, wanted = wishes.load(con, saved(number))
-        found = search.results(con, number, settings)
+        found = search.results(con, number, settings, lambda question: ask_ai(rerank.PROMPT, question, rerank.SCHEMA))
         page = max(1, request.args.get("pages", 1, int))
         shown, more = picks.pages(con, found.picks, page)
         search.log_shown(con, number, shown, found.version)

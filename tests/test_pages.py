@@ -44,19 +44,21 @@ def add(con, profile):
 
 
 @pytest.fixture
-def app(con, tmp_path, silent):
+def trial(con, tmp_path, silent):
     """The app, with an AI that understands every request as `app.understood`, and counts the questions."""
     class Trial:
-        understood, asked = {}, 0
+        understood, asked, order = {}, 0, None
 
-        def __init__(self):
-            settings = Config(Library("x"), (), Libib(), Preferences(), Llm(), App())
+        def __init__(self, **llm):
+            settings = Config(Library("x"), (), Libib(), Preferences(), Llm(**llm), App())
             app = create_app(PORT, TOKEN, on_exit=lambda: None, covers=tmp_path)
             add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path)
             self.client = app.test_client()
 
-        def answer(self, _prompt, _question, _schema):
+        def answer(self, _prompt, _question, schema):
             self.asked += 1
+            if "best_first" in schema["properties"]:
+                return Answer({"best_first": self.order}, Usage())
             return Answer(silent | self.understood, Usage())
 
         def get(self, path):
@@ -71,7 +73,12 @@ def app(con, tmp_path, silent):
 
         def titles(self, path):
             return re.findall(r'<h2 id="title-\d+">(.*?)</h2>', self.get(path).text)
-    return Trial()
+    return Trial
+
+
+@pytest.fixture
+def app(trial):
+    return trial()
 
 
 def test_a_request_leads_to_its_own_page_with_cards(app, add):
@@ -205,3 +212,19 @@ def test_changes_from_another_site_are_refused(app, add):
     for headers in (OWN | {"Origin": "http://evil.example"}, OWN | {"X-Launch-Token": "wrong"}):
         assert app.client.post(path + "/change", headers=headers, json={"take_off": "genres:horror"}).status_code == 403
     assert "Take off Horror" in app.get(path).text
+
+
+def test_the_ai_order_is_used_if_the_reader_turned_it_on(trial, add):
+    add("Harbor")
+    add("Quillet", author="Roe, Bo")
+    app = trial(rerank=True)
+    app.order = ["2", "1"]
+    path = app.search()
+    assert app.titles(path) == app.titles(path) == ["Quillet", "Harbor"]
+    assert app.asked == 2  # the request and one order, however often the page is opened
+
+
+def test_a_huge_page_number_shows_everything_once(app, add):
+    add("Harbor")
+    path = app.search()
+    assert app.titles(path + "?pages=999999999") == ["Harbor"]

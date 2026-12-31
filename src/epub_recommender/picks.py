@@ -125,6 +125,8 @@ def pages(con: sqlite3.Connection, ranked: Sequence[Pick], number: int) -> tuple
     shown: list[Pick] = []
     more = fill(con, ranked)
     for _ in range(number):
+        if not more:
+            break
         shown += more
         done = {pick.work_id for pick in shown}
         more = fill(con, [pick for pick in ranked if pick.work_id not in done])
