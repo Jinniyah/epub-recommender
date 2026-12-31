@@ -16,6 +16,7 @@ from .common.sanitize import plain_text
 from .config import Llm
 from .errors import AppError
 from .names import AUTHORS
+from .spending import Ask
 
 log = logging.getLogger(__name__)
 
@@ -23,8 +24,6 @@ AT_ONCE = 8
 LONGEST_DESCRIPTION = 1200
 USUAL_ANSWER = 500  # tokens; for the estimate only
 SAVED = "Everything finished so far is saved. Run it again to carry on."
-
-Ask = Callable[[str], Answer]
 
 
 @dataclass(frozen=True)

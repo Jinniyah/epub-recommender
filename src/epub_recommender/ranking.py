@@ -41,10 +41,20 @@ class Pick(NamedTuple):
 def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment] = (),
          loved: Mapping[str, Profile] | None = None) -> list[Pick]:
     """Every book, best first."""
-    asked = _asked(wishes)
-    adjustments = [item for item in adjustments if not (item.standing and asked & set(item.traits))]
+    adjustments = _that_count(wishes, adjustments)
     picks = [_score(work, profile, wishes, adjustments, loved or {}) for work, profile in books.items()]
     return sorted(picks, key=lambda pick: (-pick.score, pick.work_id))
+
+
+def disliked(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment]) -> set[int]:
+    """The books with something the reader would rather not have, unless the request asks for that very thing."""
+    turn_offs = [item for item in _that_count(wishes, adjustments) if item.wants == "less"]
+    return {work for work, profile in books.items() if _total(_adjusted(profile, turn_offs)) < 0}
+
+
+def _that_count(wishes: Wishes, adjustments: Iterable[Adjustment]) -> list[Adjustment]:
+    asked = _asked(wishes)
+    return [item for item in adjustments if not (item.standing and asked & set(item.traits))]
 
 
 def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjustment],

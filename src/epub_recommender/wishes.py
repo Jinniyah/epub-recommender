@@ -8,17 +8,16 @@ from __future__ import annotations
 import copy
 import json
 import sqlite3
-from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from . import profiles, spending
 from .common.json_schema import LEVEL, YES_OR_NO, list_of, one_of, record, without_repeats
-from .common.llm import Answer, LLMError
+from .common.llm import LLMError
 from .config import Llm
 from .errors import AppError
+from .spending import Ask
 
 Wishes = dict[str, Any]
-Ask = Callable[[str], Answer]
 
 # A new version means that remembered requests are asked again. test_wishes.py checks that it changes when it has to.
 VERSION = "2"
@@ -99,18 +98,10 @@ def _remembered(con: sqlite3.Connection, request: str) -> Wishes | None:
 
 
 def _understand(con: sqlite3.Connection, request: str, ask: Ask, settings: Llm) -> Wishes:
-    model, sent = spending.model_for(settings), (PROMPT, json.dumps(SCHEMA), request)
-    if model.cost(model.most(*sent)) > spending.left(con, settings):
-        raise AppError(spending.limit_reached(settings))
     try:
-        answer = ask(request)
+        return tidy(spending.ask(con, "parse", settings, ask, PROMPT, SCHEMA, request).data)
     except LLMError as error:
-        with con:
-            spending.record(con, "parse", settings, spending.owed(settings, error, *sent))
         raise AppError(f"Your request couldn't be understood. {error}") from None
-    with con:
-        spending.record(con, "parse", settings, answer.usage)
-    return tidy(answer.data)
 
 
 def tidy(wishes: Wishes) -> Wishes:

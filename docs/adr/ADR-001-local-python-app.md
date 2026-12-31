@@ -8,7 +8,7 @@ The app serves one person on one Windows PC and needs a visual interface (covers
 ## Decision
 - A Python application with five stages — **ingest → catalog → enrich → recommend → track/UI** — each runnable from the command line. The web UI calls the same functions as the CLI.
 - The UI is a local web page: **Flask** with server-rendered Jinja templates (autoescape on) and a few small JSON endpoints, served by **waitress** on 127.0.0.1. Never the Flask dev server.
-- Slow work (scans, LLM rerank) runs synchronously in a request or as a CLI stage. No async framework, no worker service.
+- Slow work (scans, LLM calls) runs synchronously in a request or as a CLI stage. No async framework, no worker service.
 - Launched from a minimal `.bat` file.
 
 ## Consequences

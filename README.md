@@ -63,7 +63,7 @@ in `src/.../common/` and will be extracted into a package shared with sibling to
 
 ## Design highlights
 
-- **Hybrid recommender:** deterministic filters and scoring, an LLM rerank of the top 20–40, and a "why this" line built from the real scores, not invented by the model ([ADR-007](docs/adr/ADR-007-hybrid-recommendation-pipeline.md)).
+- **Hybrid recommender:** deterministic filters and scoring, an optional LLM rerank (off by default), and a "why this" line built from the real scores, not invented by the model ([ADR-007](docs/adr/ADR-007-hybrid-recommendation-pipeline.md)).
 - **LLM output treated as data:** one cached profile per book, schema-validated against controlled vocabularies and library appeal factors, on 0–3 scales anchored with real books ([ADR-006](docs/adr/ADR-006-llm-book-profiles.md)).
 - **Library-science data model:** Work → Copy with stable IDs, so renames never lose history; series entry points and name aliases ([ADR-003](docs/adr/ADR-003-work-and-copy-model.md), [ADR-004](docs/adr/ADR-004-series-and-name-authority.md)).
 - **Secure by design on localhost:** Host and Origin checks, a per-launch token header, CSP, and defensive file parsing ([ADR-008](docs/adr/ADR-008-local-server-security.md)).
