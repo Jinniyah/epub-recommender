@@ -1,0 +1,34 @@
+<form class="stack doubt" data-post="/searches/{{ number }}/books/{{ work }}/answer" data-wait="Updating your picks…">
+  <div class="row panel-top">
+    <div>
+      <h2 id="panel-title" tabindex="-1" autofocus>Why doesn't it fit?</h2>
+      <p>{{ title }}</p>
+    </div>
+    <div class="row">
+      <a class="button" href="/">Home</a>
+      <button type="button" class="button" data-close>Close</button>
+    </div>
+  </div>
+  {% if reasons %}
+  <fieldset class="taps">
+    <legend>Tap any that apply</legend>
+    {% for code, label in reasons.items() %}
+    <label class="chip tap"><input type="checkbox" name="codes" value="{{ code }}">{{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <label for="words"><strong>Or say it your way</strong></label>
+  <textarea class="field" id="words" name="words" rows="3" maxlength="{{ longest }}" aria-describedby="words-hint"></textarea>
+  <p class="quiet" id="words-hint">What you type goes to {{ service }} with this book's title, its scores and the reasons above, but not the author's name.
+    It is only used to match your words to those reasons. Reasons you tap stay on this PC.</p>
+  {% endif %}
+  <fieldset class="outcomes">
+    <legend>What should happen to this book?</legend>
+    {% for value, name, meaning in (("not_today", "Not today", "leaves this search only"), ("read", "Read it", "marks it as read"),
+                                    ("never", "Life is too short", "keeps it out of every search")) %}
+    <label><input type="radio" name="outcome" value="{{ value }}"{% if value == outcome %} checked{% endif %}><span><strong>{{ name }}</strong> {{ meaning }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% if reasons %}<label class="check"><input type="checkbox" name="remember" checked>Remember these reasons for future searches</label>{% endif %}
+  <p class="note" id="panel-error" role="alert" hidden></p>
+  <button class="button main">Update my picks</button>
+</form>

@@ -22,6 +22,7 @@ async function post(url, data = {}) {
 const bar = document.getElementById("bar");
 const undoButton = document.getElementById("undo");
 let undoLast = null;
+const panel = document.getElementById("panel");
 
 function say(text, undo = null, more = "") {
   const place = document.activeElement?.id;
@@ -58,6 +59,7 @@ async function refresh() {
 // Sends one change. The answer says where to go, or what to tell the reader, how to undo it and what else to ask.
 // `swap` has new versions of parts of the page, by ID. Without it, the whole page is loaded again.
 async function act(url, data) {
+  const before = new Set([...document.querySelectorAll(".card")].map((card) => card.id));
   try {
     const done = await post(url, data);
     if (done.go) {
@@ -65,6 +67,7 @@ async function act(url, data) {
       return;
     }
     const parts = Object.entries(done.swap ?? {});
+    panel.close();
     if (done.stay) {
       // nothing on the page changed
     } else if (parts.length && parts.every(([id]) => document.getElementById(id))) {
@@ -72,13 +75,14 @@ async function act(url, data) {
     } else {
       await refresh();
     }
+    if (done.mark) for (const card of document.querySelectorAll(".card")) card.classList.toggle("new", !before.has(card.id));
     say(done.message, done.undo && (async () => {
       const back = await post(done.undo.url, done.undo.data);
       await refresh();
       return back.message;
     }), done.more);
   } catch (error) {
-    say(error.message);
+    complain(error.message);
   }
 }
 
@@ -87,8 +91,8 @@ document.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
   button.disabled = true;
-  if (event.target.dataset.wait) say(event.target.dataset.wait);
-  await act(event.target.dataset.post, Object.fromEntries(new FormData(event.target)));
+  if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait);
+  await act(event.target.dataset.post, contents(event.target));
   button.disabled = false;
 });
 document.addEventListener("click", async (event) => {
@@ -99,6 +103,40 @@ document.addEventListener("click", async (event) => {
   await act(button.dataset.post, JSON.parse(button.dataset.send));
   button.disabled = false;
 });
+
+// What a form holds. A box with a value of its own is one of a list, any other box is yes or no
+function contents(form) {
+  const data = Object.fromEntries(new FormData(form));
+  for (const box of form.querySelectorAll("input[type=checkbox]")) {
+    data[box.name] = box.hasAttribute("value")
+      ? [...form.querySelectorAll(`input[name="${box.name}"]:checked`)].map((one) => one.value) : box.checked;
+  }
+  return data;
+}
+
+// The one panel. The browser keeps Tab inside it, closes it with Esc and gives the focus back to where it was
+document.addEventListener("click", async (event) => {
+  if (event.target === panel || event.target.closest("[data-close]")) panel.close();
+  const button = event.target.closest("button[data-open]");
+  if (!button) return;
+  closeMenu(button.closest("details.menu"));
+  try {
+    const response = await fetch(button.dataset.open);
+    if (!response.ok) throw new Error("That didn't open. Refresh the page and try again.");
+    panel.innerHTML = await response.text(); // from the app itself, where every name is escaped
+    panel.showModal();
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+// Behind an open panel the message bar can't be reached, so the panel shows what went wrong itself
+function complain(text) {
+  const place = panel.open && document.getElementById("panel-error");
+  if (!place) return say(text);
+  place.textContent = text;
+  place.hidden = false;
+}
 
 // A menu closes with Esc, with a choice, or with a press elsewhere. The keyboard goes back to its button
 function closeMenu(menu) {

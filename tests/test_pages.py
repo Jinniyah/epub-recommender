@@ -7,7 +7,7 @@ import pytest
 from builders import add_copy, add_row, add_work
 
 from epub_recommender import db, folders, history, profiles
-from epub_recommender.common.llm import Answer, Usage
+from epub_recommender.common.llm import Answer, LLMError, Usage
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
 from epub_recommender.pages import add_pages
 from epub_recommender.web import create_app
@@ -49,7 +49,7 @@ def add(con, profile):
 def trial(con, tmp_path, silent):
     """The app, with an AI that understands every request as `app.understood`, and counts the questions."""
     class Trial:
-        understood, asked, order = {}, 0, None
+        understood, asked, order, meant, sent, broken = {}, 0, None, "", "", False
 
         def __init__(self, **llm):
             settings = Config(Library("x"), (), Libib(), Preferences(), Llm(**llm), App())
@@ -57,10 +57,16 @@ def trial(con, tmp_path, silent):
             add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path)
             self.client = app.test_client()
 
-        def answer(self, _prompt, _question, schema):
+        def answer(self, _prompt, question, schema):
             self.asked += 1
             if "best_first" in schema["properties"]:
                 return Answer({"best_first": self.order}, Usage())
+            if "reasons" in schema["properties"]:
+                self.sent = question
+                if self.broken:
+                    raise LLMError("The AI service can't be reached.")
+                number = next(line.split(".")[0] for line in question.split("\n") if line.endswith(self.meant))
+                return Answer({"reasons": [number]}, Usage())
             return Answer(silent | self.understood, Usage())
 
         def get(self, path):
@@ -354,7 +360,7 @@ def test_life_is_too_short_keeps_a_book_out_of_every_search_until_undone(app, ad
 def test_not_today_only_counts_for_this_search(app, add):
     work = add("Harbor")
     path, other = app.search(), app.search("another tale")
-    done = app.post(path + "/answers", work=work).json
+    done = app.post(f"{path}/books/{work}/answer").json
     assert app.titles(path) == [] and app.titles(other) == ["Harbor"]
     undo(app, done)
     assert app.titles(path) == ["Harbor"]
@@ -375,3 +381,73 @@ def test_show_in_folder_asks_which_copy_and_knows_paper(app, add, con, monkeypat
     assert shown == copies[one] and "Cleaned ebook" in more and "Audiobook" in more
     app.post(re.search(r"/copies/\d+/show", more)[0])
     assert shown[1] in copies[two]
+
+
+@pytest.fixture
+def violent(add, profile):
+    """Three books, the violent ones first as they were added first."""
+    scores = profile["scores"] | {"violence": {"why": "", "value": 2}}
+    return [add("Harbor", profile_changes={"scores": scores}), add("Zarrow", "Roe, Bo", profile_changes={"scores": scores}),
+            add("Quillet", "Poe, Cy")]
+
+
+def test_the_panel_offers_this_books_reasons_and_says_what_is_sent(app, violent):
+    panel = app.get(f"{app.search()}/books/{violent[0]}/doubt?outcome=never").text
+    assert "Too violent" in panel and "Not this author: Ann Doe" in panel
+    assert "goes to OpenAI" in panel and re.search(r'value="never" checked', panel)
+    assert "Too violent" not in app.get(f"/searches/1/books/{violent[2]}/doubt").text
+
+
+def test_a_tapped_reason_moves_books_like_it_down_and_undo_restores_the_picks(app, violent):
+    path = app.search()
+    done = app.post(f"{path}/books/{violent[0]}/answer", codes=["less:violence"]).json
+    page = app.get(path).text
+    assert app.titles(path) == ["Quillet", "Zarrow"]
+    assert "What you said in this search" in page and "too violent" in page
+    undo(app, done)
+    assert app.titles(path) == ["Harbor", "Zarrow", "Quillet"] and "What you said" not in app.get(path).text
+    assert app.asked == 1  # tapped reasons stay on this PC
+
+
+def test_typed_words_are_matched_without_the_authors_name(app, violent):
+    path = app.search()
+    app.meant = "too violent"
+    app.post(f"{path}/books/{violent[0]}/answer", words="so much blood")
+    assert "so much blood" in app.sent and "Harbor" in app.sent and "Doe" not in app.sent
+    assert app.titles(path) == ["Quillet", "Zarrow"]
+
+
+def test_without_the_ai_typed_words_are_kept_and_tapped_reasons_still_work(app, violent):
+    path, app.broken = app.search(), True
+    done = app.post(f"{path}/books/{violent[0]}/answer", codes=["less:violence"], words="so much blood").json
+    assert "Your words are saved" in done["message"]
+    assert app.titles(path) == ["Quillet", "Zarrow"] and "so much blood" in app.get(path).text
+
+
+@pytest.mark.parametrize("outcome, status", [("not_today", "unread"), ("read", "read"), ("never", "didnt_finish")])
+def test_what_happens_to_the_book_is_the_readers_choice_and_can_be_undone(app, violent, con, outcome, status):
+    path = app.search()
+    done = app.post(f"{path}/books/{violent[0]}/answer", outcome=outcome).json
+    assert reading(con, violent[0]).status == status
+    assert "Harbor" not in app.titles(path)
+    assert ("Harbor" in app.titles(app.search("another tale"))) == (outcome == "not_today")
+    undo(app, done)
+    assert reading(con, violent[0]).status == "unread" and "Harbor" in app.titles(path)
+
+
+def test_undo_after_read_it_in_the_panel_also_takes_back_the_date_and_opinion(app, violent, con):
+    path = app.search()
+    done = app.post(f"{path}/books/{violent[0]}/answer", codes=["less:violence"], outcome="read").json
+    assert reading(con, violent[0]).last_read == TODAY
+    event = re.search(r"/readings/\d+", done["more"])[0]
+    app.post(event + "/rating", rating=1)
+    undo(app, app.post(event + "/date", date="").json)
+    assert reading(con, violent[0]) == history.Reading()
+    assert app.titles(path) == ["Harbor", "Zarrow", "Quillet"]
+
+
+@pytest.mark.parametrize("data", [{"codes": ["less:humor_level"]}, {"codes": [7]}, {"outcome": "maybe"}, {"words": "x" * 501},
+                                  {"remember": "yes"}])
+def test_an_answer_the_book_cant_have_is_refused(app, violent, con, data):
+    assert app.post(f"{app.search()}/books/{violent[0]}/answer", **data).status_code == 400
+    assert con.execute("SELECT count(*) FROM feedback").fetchone()[0] == 0

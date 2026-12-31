@@ -39,6 +39,18 @@
   {{ choice("Format", "format") }}
 </div>
 {% for problem in problems %}<p class="note">{{ problem }}</p>{% endfor %}
+{% if said %}
+<section class="box stack">
+  <h2>What you said in this search</h2>
+  {% for answer in said %}
+  <div class="row said">
+    <span><strong>{{ answer.title }}:</strong> {{ {"not_today": "not today", "read": "read it", "never": "life is too short"}[answer.outcome] }}
+      {%- if answer.reasons %}, {{ answer.reasons|join(", ") }}{% endif %}{% if answer.words %} (“{{ answer.words }}”){% endif %}</span>
+    <button type="button" class="button link" data-post="/answers/{{ answer.id }}/undo" data-send="{}" aria-label="Undo what you said about {{ answer.title }}">Undo</button>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 <div class="cards">
   {% for book in books %}{% include "card.html" %}{% endfor %}
 </div>

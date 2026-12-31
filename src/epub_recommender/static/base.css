@@ -14,6 +14,7 @@
   --tag: #e6e9f7;
   --shade: rgb(29 35 81 / .3);
   --note: #f8f2dc;
+  --panel: #f5dde6;        /* the top of a panel */
 
   /* Each score has its own pair: behind the words, and for the level */
   --violence: #f9e6e2;  --violence-level: #d23b2f;
@@ -102,6 +103,9 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(28rem, 100%), 1fr)); gap: var(--space-l); }
 .card { display: flex; flex-direction: column; gap: var(--space); padding: var(--round); border-radius: var(--round); background: var(--paper);
   scroll-margin-top: 6rem; }
+.new-tag { display: none; padding: .1875rem .75rem; border-radius: var(--round-s); background: var(--ink); color: var(--paper); font-size: .875rem; font-weight: 600; }
+.card.new { box-shadow: 0 0 0 3px var(--ink); }
+.card.new .new-tag { display: block; }
 .card-top { display: flex; gap: 1.125rem; align-items: flex-start; }
 .card-top .stack { flex: 1; gap: var(--space-s); min-width: 0; }
 .actions { margin-top: auto; }
@@ -131,6 +135,26 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .menu-items button { display: block; width: 100%; min-height: var(--touch); padding: 0 .875rem; border: 0; background: none; color: var(--ink);
   font: .9375rem/1.3 var(--text); text-align: left; cursor: pointer; }
 .menu-items button:hover { background: var(--tag); }
+
+/* ---- A panel over the page */
+.panel { width: min(32.5rem, 100%); max-width: none; height: 100%; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0;
+  background: var(--paper); color: var(--ink); }
+.panel::backdrop { background: rgb(29 35 81 / .55); }
+.doubt { gap: 1.25rem; padding: 0 1.75rem 1.75rem; }
+.doubt h2 { outline: 0; }
+.doubt fieldset { margin: 0; padding: 0; border: 0; }
+.doubt legend { padding: 0 0 var(--space-s); font-weight: 600; }
+.panel-top { position: sticky; top: 0; align-self: stretch; justify-content: space-between; margin: 0 -1.75rem; padding: 1.25rem 1.75rem;
+  background: var(--panel); }
+.panel-top > :first-child { flex: 1 1 12rem; }
+.taps { display: flex; flex-wrap: wrap; gap: var(--space-s); }
+.taps legend { float: left; width: 100%; }
+.tap input { position: absolute; opacity: 0; }
+.tap:has(:checked) { background: var(--ink); color: var(--paper); }
+.tap:has(:focus-visible) { outline: 3px solid var(--action); outline-offset: 2px; }
+.outcomes label, .check { display: flex; gap: .625rem; align-items: center; min-height: var(--touch); }
+.outcomes input, .check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--action); }
+.said { align-self: stretch; justify-content: space-between; }
 
 /* ---- The message bar: always at the bottom of the screen, so a message and its Undo are never out of sight */
 .bar { position: fixed; inset: auto var(--space) var(--space); z-index: 8; max-width: 62.5rem; margin: 0 auto; padding: .75rem 1.125rem;
