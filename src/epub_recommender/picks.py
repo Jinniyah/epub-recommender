@@ -36,13 +36,7 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
     """
     if wishes["short_stories"]:  # a collection is never the start of a series, but here it's what was asked for
         return list(ranked)
-    books = [Book(*row) for row in con.execute("""
-        SELECT w.id, w.series_id, w.series_number,
-               (SELECT max(series_last_number) FROM copy WHERE work_id = w.id AND status = 'present'), w.work_type
-        FROM work w ORDER BY w.id""")]
-    readings = history.readings(con)
-    read = {book.id for book in books if book.id in loved or readings.get(book.id, history.Reading()).status != "unread"}
-    owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    books, read, owned = _books(con, loved)
     members = defaultdict(list)
     for book in books:
         members[book.series].append(book)
@@ -69,6 +63,26 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
     return [pick if (series := series_of[pick.work_id]) is None else pick._replace(note=_gap(members[series], read, owned, pick.work_id))
             for pick in ranked
             if series_of[pick.work_id] is None or following[series_of[pick.work_id]] == pick.work_id]
+
+
+def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
+    """The next book to read after this one in its series, and a note if a book in between isn't owned. None if there is none."""
+    books, read, owned = _books(con)
+    series = next(book.series for book in books if book.id == work)
+    members = [book for book in books if book.series == series]
+    following = _next(members, read | {work}, owned, None) if series is not None else None
+    return (following, _gap(members, read | {work}, owned, following)) if following else None
+
+
+def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int]]:
+    """Every book, the ones that were read or started, and the owned ones."""
+    books = [Book(*row) for row in con.execute("""
+        SELECT w.id, w.series_id, w.series_number,
+               (SELECT max(series_last_number) FROM copy WHERE work_id = w.id AND status = 'present'), w.work_type
+        FROM work w ORDER BY w.id""")]
+    readings = history.readings(con)
+    read = {book.id for book in books if book.id in loved or readings.get(book.id, history.Reading()).status != "unread"}
+    return books, read, {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], start: int | None) -> int | None:

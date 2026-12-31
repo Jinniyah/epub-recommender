@@ -54,7 +54,7 @@
 
 ## Database (ADR-009)
 - Migrations are numbered `.sql` files; `PRAGMA user_version` tracks the current one. Never edit an applied migration — add a new one.
-- Startup backup via the SQLite backup API; keep the last N.
+- Startup backup via the SQLite backup API; keep the newest one of each day, for the last N days.
 
 ## Windows
 - Paths start with `!` → `.bat` launchers stay minimal (no delayed expansion); logic in Python.

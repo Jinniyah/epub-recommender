@@ -1,11 +1,12 @@
 """The AI is always a pretend one here. Nothing is sent and nothing costs money."""
 import json
 import re
+from datetime import date, timedelta
 
 import pytest
 from builders import add_copy, add_row, add_work
 
-from epub_recommender import db, profiles
+from epub_recommender import db, history, profiles
 from epub_recommender.common.llm import Answer, Usage
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
 from epub_recommender.pages import add_pages
@@ -13,6 +14,7 @@ from epub_recommender.web import create_app
 
 PORT, TOKEN = 5123, "synthetic-token"
 ADDRESS = f"127.0.0.1:{PORT}"
+TODAY = date.today().isoformat()  # the date on this PC, as the app uses
 OWN = {"Host": ADDRESS, "Origin": f"http://{ADDRESS}", "X-Launch-Token": TOKEN}
 
 
@@ -228,3 +230,112 @@ def test_a_huge_page_number_shows_everything_once(app, add):
     add("Harbor")
     path = app.search()
     assert app.titles(path + "?pages=999999999") == ["Harbor"]
+
+
+def reading(con, work):
+    return history.readings(con).get(work, history.Reading())
+
+
+def undo(app, done):
+    return app.post(done["undo"]["url"], **done["undo"]["data"])
+
+
+def test_read_it_takes_the_book_off_the_picks_and_undo_restores_everything(app, add, con):
+    work = add("Harbor")
+    add("Quillet", author="Roe, Bo")
+    path = app.search()
+    done = app.post(f"/books/{work}/finish", search=1).json
+    assert reading(con, work) == history.Reading("read", 1, TODAY)
+    assert app.titles(path) == ["Quillet"]
+    assert "How was it?" in done["more"] and "I don't remember" in done["more"]
+    event = re.search(r"/readings/\d+", done["more"])[0]
+    app.post(event + "/rating", rating=5)
+    app.post(event + "/date", date="2001-02-03")
+    assert reading(con, work) == history.Reading("read", 1, "2001-02-03", 5)
+    undo(app, done)
+    assert reading(con, work) == history.Reading() and app.titles(path) == ["Harbor", "Quillet"]
+    assert undo(app, done).status_code == 400  # a second press changes nothing
+
+
+def test_a_book_from_long_ago_can_have_no_date(app, add, con):
+    work = add("Harbor")
+    event = re.search(r"/readings/\d+", app.post(f"/books/{work}/finish").json["more"])[0]
+    assert "Date unknown" in app.post(event + "/date", date="").json["more"]
+    assert reading(con, work) == history.Reading("read", 1, None)
+
+
+@pytest.mark.parametrize("day", ["soon", "2001-02-30", (date.today() + timedelta(days=1)).isoformat()])
+def test_a_date_that_cant_be_is_refused(app, add, con, day):
+    work = add("Harbor")
+    event = re.search(r"/readings/\d+", app.post(f"/books/{work}/finish").json["more"])[0]
+    assert app.post(event + "/date", date=day).status_code == 400
+    assert reading(con, work).last_read == TODAY
+
+
+def test_a_book_cant_be_finished_before_it_was_started(app, add, con):
+    """It would count as still being read."""
+    work = add("Harbor")
+    app.post(f"/books/{work}/start")
+    event = re.search(r"/readings/\d+", app.post(f"/books/{work}/finish").json["more"])[0]
+    assert "You started it on" in app.post(event + "/date", date="2001-02-03").json["error"]
+    assert reading(con, work).status == "read"
+
+
+def test_undoing_read_it_goes_back_to_reading(app, add, con):
+    work = add("Harbor")
+    app.post(f"/books/{work}/start")
+    undo(app, app.post(f"/books/{work}/finish").json)
+    assert reading(con, work).status == "reading"
+
+
+def test_the_same_button_pressed_twice_counts_once(app, add, con):
+    work = add("Harbor")
+    for action in ("start", "finish"):
+        assert [app.post(f"/books/{work}/{action}").status_code for _ in range(2)] == [200, 400]
+    assert reading(con, work).times_read == 1
+
+
+def test_start_reading_shows_on_the_card_with_undo(app, add, con):
+    work = add("Harbor")
+    app.search()
+    done = app.post(f"/books/{work}/start", search=1).json
+    assert "Reading since today" in done["swap"][f"actions-{work}"]
+    undo(app, done)
+    assert reading(con, work).status == "unread"
+
+
+@pytest.mark.parametrize("rating, owned, offered", [
+    (5, (1, 2), "<strong>Lantern 2</strong>"),
+    (5, (1, 4), "2 books come before this, starting with book 2"),
+    (5, (1,), None),
+    (3, (1, 2), None),
+])
+def test_only_a_loved_book_offers_the_next_owned_one(app, add, rating, owned, offered):
+    works = [add(f"Lantern {number}", series="Lantern", number=number) for number in owned]
+    event = re.search(r"/readings/\d+", app.post(f"/books/{works[0]}/finish").json["more"])[0]
+    more = app.post(event + "/rating", rating=rating).json["more"]
+    assert offered in more if offered else "Next in the series" not in more
+
+
+def test_every_action_is_logged_with_its_search(app, add, con):
+    work = add("Harbor")
+    app.search()
+    undo(app, app.post(f"/books/{work}/start", search=1).json)
+    app.post(f"/books/{work}/finish", search=1)
+    logged = con.execute("SELECT kind, search_id, work_id FROM event_log ORDER BY id").fetchall()
+    assert [tuple(row) for row in logged] == [("started", 1, work), ("undo", None, work), ("finished", 1, work)]
+
+
+def test_history_from_libib_cant_be_changed_here(app, add, con):
+    work = add("Harbor")
+    with con:
+        event = add_row(con, "reading_event", work_id=work, kind="finished", source="libib")
+    for change, data in (("undo", {}), ("rating", {"rating": 1}), ("date", {"date": ""})):
+        assert app.post(f"/readings/{event}/{change}", **data).status_code == 400
+    assert reading(con, work) == history.Reading("read", 1)
+
+
+def test_unknown_books_and_answers_are_refused(app, add):
+    assert app.post("/books/9/finish").status_code == 404
+    event = re.search(r"/readings/\d+", app.post(f"/books/{add('Harbor')}/finish").json["more"])[0]
+    assert app.post(event + "/rating", rating=4).status_code == 400

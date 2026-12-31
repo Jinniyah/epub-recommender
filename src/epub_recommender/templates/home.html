@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block main %}
 <div class="box welcome">
-  <form class="stack ask" data-post="/searches">
+  <form class="stack ask" data-post="/searches" data-wait="Looking through your books…">
     <h1><label for="ask">What are you in the mood for?</label></h1>
     <textarea class="field" id="ask" name="request" rows="2" maxlength="500" required aria-describedby="hint"
               placeholder="Say it in your own words, with anything you don't want"></textarea>

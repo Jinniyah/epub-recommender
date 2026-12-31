@@ -1,0 +1,10 @@
+{# What can be done with a book. `book.started` is the event, if it was started just now. #}
+<div class="row actions" id="actions-{{ book.id }}">
+  {% if book.started %}
+  <strong>Reading since today</strong>
+  <button type="button" class="button link" data-post="/readings/{{ book.started }}/undo" data-send="{}">Undo</button>
+  {% else %}
+  <button type="button" class="button main" data-post="/books/{{ book.id }}/start" data-send='{{ {"search": number}|tojson }}'>Start reading</button>
+  <button type="button" class="button" data-post="/books/{{ book.id }}/finish" data-send='{{ {"search": number}|tojson }}'>Read it</button>
+  {% endif %}
+</div>

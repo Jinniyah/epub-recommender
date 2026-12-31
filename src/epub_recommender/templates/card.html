@@ -35,4 +35,5 @@
   {% if book.described %}
   <details><summary>Description from {{ book.described.source }}</summary><p>{{ book.described.text }}</p></details>
   {% endif %}
+  {% include "actions.html" %}
 </article>

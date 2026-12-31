@@ -23,8 +23,11 @@ const bar = document.getElementById("bar");
 const undoButton = document.getElementById("undo");
 let undoLast = null;
 
-function say(text, undo = null) {
+function say(text, undo = null, more = "") {
+  const place = document.activeElement?.id;
   undoLast = undo;
+  document.getElementById("more").innerHTML = more; // from the app itself, where every name is escaped
+  if (place) document.getElementById(place)?.focus();
   undoButton.hidden = !undo;
   undoButton.disabled = false;
   bar.hidden = false;
@@ -52,7 +55,8 @@ async function refresh() {
   if (place) document.getElementById(place)?.focus({ preventScroll: true });
 }
 
-// Sends one change. The answer says where to go, or what to tell the reader and how to undo it.
+// Sends one change. The answer says where to go, or what to tell the reader, how to undo it and what else to ask.
+// `swap` has new versions of parts of the page, by ID. Without it, the whole page is loaded again.
 async function act(url, data) {
   try {
     const done = await post(url, data);
@@ -60,12 +64,17 @@ async function act(url, data) {
       location.href = done.go;
       return;
     }
-    await refresh();
+    const parts = Object.entries(done.swap ?? {});
+    if (parts.length && parts.every(([id]) => document.getElementById(id))) {
+      for (const [id, html] of parts) document.getElementById(id).outerHTML = html;
+    } else {
+      await refresh();
+    }
     say(done.message, done.undo && (async () => {
       const back = await post(done.undo.url, done.undo.data);
       await refresh();
       return back.message;
-    }));
+    }), done.more);
   } catch (error) {
     say(error.message);
   }
@@ -74,9 +83,9 @@ async function act(url, data) {
 // Anything with data-post makes a change: a form when it's sent, a button when it's pressed, a group of choices when one is picked
 document.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button = event.target.querySelector("button.main");
+  const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
   button.disabled = true;
-  say("Looking through your books…");
+  if (event.target.dataset.wait) say(event.target.dataset.wait);
   await act(event.target.dataset.post, Object.fromEntries(new FormData(event.target)));
   button.disabled = false;
 });

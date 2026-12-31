@@ -5,7 +5,10 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal
+
+from .errors import AppError
 
 Status = Literal["unread", "reading", "read", "didnt_finish"]
 
@@ -50,6 +53,69 @@ def readings(con: sqlite3.Connection) -> dict[int, Reading]:
     for work, *event in con.execute("SELECT work_id, id, kind, date, rating FROM reading_event ORDER BY id"):
         events[work].append(Event(*event))
     return {work: summarize(items) for work, items in events.items()}
+
+
+def start(con: sqlite3.Connection, work: int, today: date, search: int | None = None) -> int:
+    """The reader starts a book today. Returns the event. `search` is where it was picked, if it was."""
+    if readings(con).get(work, Reading()).status == "reading":
+        raise AppError("You're already reading that book.")
+    return _record(con, work, "started", today, search)
+
+
+def finish(con: sqlite3.Connection, work: int, today: date, search: int | None = None) -> int:
+    """The reader marks a book as read, today unless they change the date. Returns the event."""
+    if con.execute("SELECT 1 FROM reading_event WHERE work_id = ? AND kind = 'finished' AND date = ?",
+                   (work, today.isoformat())).fetchone():
+        raise AppError("That book is already marked as read today.")
+    return _record(con, work, "finished", today, search)
+
+
+def _record(con: sqlite3.Connection, work: int, kind: str, today: date, search: int | None) -> int:
+    with con:
+        event = con.execute("INSERT INTO reading_event (work_id, kind, date, source) VALUES (?, ?, ?, 'manual')",
+                            (work, kind, today.isoformat())).lastrowid
+        con.execute("INSERT INTO event_log (kind, search_id, work_id) VALUES (?, ?, ?)", (kind, search, work))
+    return event
+
+
+def rate(con: sqlite3.Connection, event: int, rating: float) -> None:
+    _change(con, event, "rating", rating)
+
+
+def set_date(con: sqlite3.Connection, event: int, day: str, today: date) -> None:
+    """When a book was finished, as '2001-02-03'. Empty: the reader doesn't remember."""
+    if day:
+        try:
+            known = date.fromisoformat(day)
+        except ValueError:
+            raise AppError("That isn't a date.") from None
+        if known > today:
+            raise AppError("That date hasn't come yet.")
+        day = known.isoformat()
+        begun = con.execute("""SELECT max(date) FROM reading_event s WHERE kind = 'started' AND id < ?1 AND date > ?2
+                                 AND work_id = (SELECT work_id FROM reading_event WHERE id = ?1)
+                                 AND NOT EXISTS (SELECT 1 FROM reading_event WHERE work_id = s.work_id AND kind <> 'started'
+                                                                               AND id > s.id AND id < ?1)""", (event, day)).fetchone()[0]
+        if begun:  # with that date, the book would count as still being read
+            raise AppError(f"You started it on {begun}, so it can't be finished before that.")
+    _change(con, event, "date", day or None)
+
+
+def _change(con: sqlite3.Connection, event: int, column: str, value: object) -> None:
+    """`column` is always one of the fixed names above. Only what the reader finished themselves, not what came from Libib."""
+    with con:
+        if not con.execute(f"UPDATE reading_event SET {column} = ? WHERE id = ? AND kind = 'finished' AND source = 'manual'",
+                           (value, event)).rowcount:
+            raise AppError("That was already undone.")
+
+
+def take_back(con: sqlite3.Connection, event: int) -> None:
+    """Undo a start or a finish, with its date and rating."""
+    with con:
+        if not con.execute("INSERT INTO event_log (kind, work_id) SELECT 'undo', work_id FROM reading_event"
+                           " WHERE id = ? AND source = 'manual'", (event,)).rowcount:
+            raise AppError("That was already undone.")
+        undo(con, event)
 
 
 def undo(con: sqlite3.Connection, event: int) -> int:
