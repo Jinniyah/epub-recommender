@@ -1,7 +1,13 @@
 {% extends "base.html" %}
+{% from "status.html" import status %}
+{% macro arrow(book, way, to, path) %}
+<button type="button" class="arrow" id="{{ way }}-{{ book.id }}" aria-label="Move {{ book.title }} {{ way }}"
+        {% if 1 <= to <= reading|length %}data-post="/reading/{{ book.id }}/place" data-send='{{ {"place": to}|tojson }}'{% else %}aria-disabled="true"{% endif %}>
+  <svg aria-hidden="true" viewBox="0 0 18 18"><path d="{{ path }}"/></svg></button>
+{% endmacro %}
 {% block main %}
-<div class="box welcome">
-  <form class="stack ask" data-post="/searches" data-wait="Looking through your books…">
+<section class="hero">
+  <form class="ask" data-post="/searches" data-wait="Looking through your books…">
     <h1><label for="ask">What are you in the mood for?</label></h1>
     <textarea class="field" id="ask" name="request" rows="2" maxlength="500" required aria-describedby="hint"
               placeholder="Say it in your own words, with anything you don't want"></textarea>
@@ -11,9 +17,36 @@
       <label><input type="radio" name="mode" value="new">Something new</label>
       <label><input type="radio" name="mode" value="continue">The next in a series I started</label>
     </fieldset>
-    <button class="button main">Find books</button>
-    <p class="quiet" id="hint">Enter searches, and Shift+Enter adds a line. What you type is sent to the AI service.</p>
+    <button class="button bright">Find books</button>
+    <p id="hint">Enter searches, and Shift+Enter adds a line. What you type is sent to the AI service.</p>
+    <div class="row" role="group" aria-label="Examples to start from">
+      {% for idea in ideas %}<button type="button" class="chip" data-idea>{{ idea }}</button>{% endfor %}
+    </div>
   </form>
   <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
-</div>
+</section>
+<section class="box now">
+  <h2>You're reading {% if not reading %}nothing right now{% elif reading|length == 1 %}1 book{% else %}{{ reading|length }} books{% endif %}</h2>
+  {% if not reading %}<p>Press Start reading on any book and it shows up here.</p>
+  {% elif reading|length > 1 %}<p>Put them in your own order: use the arrows, or drag a book to its new place.</p>{% endif %}
+  <ol class="progress">
+    {% for book in reading %}
+    <li data-drag="{{ book.id }}" data-place="{{ loop.index }}"{% if reading|length > 1 %} draggable="true"{% endif %}>
+      <div class="numbered"><img class="cover" src="/covers/{{ book.cover }}" alt="" width="68" height="102" draggable="false"><span>{{ loop.index }}</span></div>
+      <div class="stack">
+        <h3><a id="book-{{ book.id }}" href="/books/{{ book.id }}" draggable="false">{{ book.title }}</a></h3>
+        <p class="quiet">{{ book.authors }}{% if book.since %}<br>Since {{ book.since }}{% endif %}</p>
+        <div class="row">
+          {% if book.digital %}<button type="button" class="button" id="show-{{ book.id }}" aria-label="Show {{ book.title }} in its folder" data-post="/books/{{ book.id }}/show" data-send="{}">Show in folder</button>
+          {% else %}<span class="quiet">Check your physical library</span>{% endif %}
+          {{ status(book.id, book.title, book.now) }}
+        </div>
+      </div>
+      {% if reading|length > 1 %}
+      <div class="arrows">{{ arrow(book, "up", loop.index - 1, "M3 12 L9 6 L15 12") }}{{ arrow(book, "down", loop.index + 1, "M3 6 L9 12 L15 6") }}</div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
 {% endblock %}

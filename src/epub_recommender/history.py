@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
+from . import ordering
 from .errors import AppError
 
 Status = Literal["unread", "reading", "read", "didnt_finish"]
@@ -90,7 +91,18 @@ def change(con: sqlite3.Connection, work: int, choice: str, today: date, search:
                 con.execute("DELETE FROM reading_event WHERE work_id = ? AND kind = 'finished'", (work,))
             con.execute("INSERT INTO reading_event (work_id, kind, date, rating, source) VALUES (?, ?, ?, ?, 'manual')",
                         (work, EVENTS[choice], today.isoformat(), LOVED if choice == "loved" else None))
+            if choice == "reading":
+                ordering.forget(con, ordering.READING, work)
         return _log(con, EVENTS.get(choice, choice), work, before, search)
+
+
+def in_progress(con: sqlite3.Connection) -> dict[int, str | None]:
+    """The books being read, in the reader's order, each with the date it was started. A newly started one comes first."""
+    now = {work for work, reading in readings(con).items() if reading.status == "reading"}
+    started = {row["work_id"]: row["date"] for row in con.execute(
+        "SELECT work_id, date, max(id) AS newest FROM reading_event WHERE kind = 'started' GROUP BY work_id ORDER BY newest DESC")
+        if row["work_id"] in now}
+    return {work: started[work] for work in ordering.arranged(con, ordering.READING, list(started))}
 
 
 def last_finish(con: sqlite3.Connection, work: int) -> sqlite3.Row | None:

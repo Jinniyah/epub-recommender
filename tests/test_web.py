@@ -1,5 +1,5 @@
 import pytest
-from flask import render_template_string
+from flask import render_template, render_template_string
 
 from epub_recommender.errors import AppError
 from epub_recommender.web import create_app
@@ -16,7 +16,9 @@ def exits():
 
 @pytest.fixture
 def app(exits):
-    return create_app(PORT, TOKEN, on_exit=lambda: exits.append(True))
+    app = create_app(PORT, TOKEN, on_exit=lambda: exits.append(True))
+    app.add_url_rule("/", view_func=lambda: render_template("base.html"))  # the real one needs a library
+    return app
 
 
 @pytest.fixture

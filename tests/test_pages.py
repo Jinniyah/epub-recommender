@@ -642,3 +642,59 @@ def test_lists_show_the_cover_of_a_copy_that_has_one(app, add, con, tmp_path):
     second = con.execute("SELECT max(id) FROM copy WHERE work_id = 1").fetchone()[0]
     (tmp_path / f"{second}.jpg").write_bytes(b"x")
     assert re.findall(r'src="(/covers/.*?)"', app.get("/series/1").text) == [f"/covers/{second}", "/covers/0"]
+
+
+def in_progress(app):
+    return re.findall(r'<h3><a id="book-\d+".*?>(.*?)</a>', app.get("/").text)
+
+
+@pytest.fixture
+def three(app, add):
+    """Three books in progress, started in this order."""
+    works = [add(title) for title in ("Harbor", "Quillet", "Zarrow")]
+    for work in works:
+        app.post(f"/books/{work}/status", status="reading")
+    return works
+
+
+def test_home_says_how_to_start_when_nothing_is_being_read(app, add):
+    add("Harbor")
+    page = app.get("/").text
+    assert "nothing right now" in page and "Press Start reading" in page and in_progress(app) == []
+
+
+def test_a_newly_started_book_comes_first_and_the_readers_order_stays(app, add, three):
+    assert in_progress(app) == ["Zarrow", "Quillet", "Harbor"]
+    assert "is now number 1 of 3" in app.post(f"/reading/{three[0]}/place", place=1).json["message"]
+    assert in_progress(app) == ["Harbor", "Zarrow", "Quillet"]
+    app.post(f"/books/{add('Plumwick')}/status", status="reading")
+    assert in_progress(app) == ["Plumwick", "Harbor", "Zarrow", "Quillet"]
+
+
+def test_a_finished_book_leaves_the_list_and_undo_puts_it_back_in_its_place(app, three):
+    app.post(f"/reading/{three[0]}/place", place=2)
+    done = app.post(f"/books/{three[0]}/status", status="read").json
+    assert in_progress(app) == ["Zarrow", "Quillet"]
+    undo(app, done)
+    assert in_progress(app) == ["Zarrow", "Harbor", "Quillet"]
+
+
+def test_a_book_read_again_comes_first(app, three):
+    app.post(f"/reading/{three[2]}/place", place=3)
+    for status in ("read", "reading"):
+        app.post(f"/books/{three[2]}/status", status=status)
+    assert in_progress(app) == ["Zarrow", "Quillet", "Harbor"]
+
+
+@pytest.mark.parametrize("work, place", [(1, 0), (1, 4), (1, "2"), (1, True), (4, 1), (99, 1)])
+def test_a_place_that_isnt_there_is_refused(app, add, three, work, place):
+    add("Plumwick")  # book 4, which isn't being read
+    assert app.post(f"/reading/{work}/place", place=place).status_code == 400
+    assert in_progress(app) == ["Zarrow", "Quillet", "Harbor"]
+
+
+def test_home_knows_which_books_are_only_on_paper(app, add, con, three):
+    with con:
+        con.execute("UPDATE copy SET path = NULL, medium = 'physical', libib_id = '1' WHERE work_id = ?", (three[0],))
+    page = app.get("/").text
+    assert "Check your physical library" in page and page.count("Show in folder") == 2

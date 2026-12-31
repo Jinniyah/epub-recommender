@@ -14,6 +14,8 @@
   --tag: #e6e9f7;
   --shade: rgb(29 35 81 / .3);
   --note: #f8f2dc;
+  --bright: #f6dc8c;       /* the one button on Home that starts a search */
+  --now: #d6ecdf;          /* behind the books in progress */
   --panel: #f5dde6;        /* the top of a panel */
 
   /* Each score has its own pair: behind the words, and for the level */
@@ -77,7 +79,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .button.main:hover, .button.main[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .button.link { padding: 0 .375rem; border: 0; background: none; color: var(--action); font: 600 .875rem/1.2 var(--text);
   text-decoration: underline; text-underline-offset: 3px; }
-.button:disabled { opacity: .6; cursor: default; }
+.button:disabled, [data-busy] { opacity: .6; cursor: default; }
 .icon { width: 1.0625rem; height: 1.0625rem; fill: currentColor; }
 
 .field { width: 100%; min-height: var(--touch); padding: var(--space-s) .75rem; border: 2px solid var(--edge); border-radius: var(--round-s);
@@ -139,6 +141,36 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .facts dd { margin: 0; }
 .between { align-self: stretch; justify-content: space-between; }
 .copy > :first-child { flex: 1 1 12rem; }
+
+/* ---- Home */
+.hero { display: flex; flex-direction: column; align-items: center; gap: var(--space-l); padding: 2.25rem var(--space-xl) 0; border-radius: var(--round);
+  background: var(--action); color: var(--paper); }
+.hero .ask { display: flex; flex-direction: column; align-items: center; gap: var(--space); width: 100%; max-width: 54rem; text-align: center; }
+.hero .choice, .hero .row { justify-content: center; }
+.hero .choice input { accent-color: var(--bright); }
+.hero .field { font-size: 1.125rem; }
+.hero p { font-size: .875rem; font-weight: 400; }
+.hero img { display: block; width: 22.5rem; }
+.hero :focus-visible { outline-color: var(--bright); }
+.button.bright { border-color: var(--bright); background: var(--bright); }
+.button.bright:hover { border-color: var(--paper); background: var(--paper); }
+.now { display: flex; flex-direction: column; gap: var(--space); background: var(--now); }
+.progress { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--space); margin: 0; padding: 0; list-style: none; }
+.progress:empty { display: none; }
+.progress li { display: flex; gap: .75rem; align-items: center; padding: .75rem; border-radius: var(--space); background: var(--paper); }
+.progress [draggable="true"] { cursor: grab; }
+.progress .dragged { opacity: .45; }
+.progress .target { box-shadow: 0 0 0 3px var(--action); }
+.progress .stack { flex: 1; gap: .25rem; min-width: 0; }
+.progress .stack > *, .progress .status { max-width: 100%; }
+.numbered { position: relative; flex: none; }
+.numbered .cover { display: block; width: 4.25rem; height: 6.375rem; }
+.numbered span { position: absolute; top: .25rem; left: .25rem; min-width: 1.5rem; border-radius: .75rem; background: var(--paper);
+  font: 600 .9375rem/1.5rem var(--display); text-align: center; }
+.arrows { display: flex; flex-direction: column; gap: .375rem; }
+.arrow { width: var(--touch); height: var(--touch); padding: .8125rem; border: 0; border-radius: var(--round-s); background: var(--tag); color: var(--action); cursor: pointer; }
+.arrow svg { display: block; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.arrow[aria-disabled] { opacity: .35; cursor: default; }
 
 /* ---- Finding a book, and lists of books */
 .find { flex: 1 1 20rem; flex-wrap: nowrap; }
