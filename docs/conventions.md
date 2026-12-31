@@ -38,10 +38,10 @@
 - Every LLM call goes to the cost log.
 
 ## Security (ADR-008) — each rule needs a test where it applies
-- Server: 127.0.0.1; Host check; POST-only state changes with matching Origin + per-launch token header (incl. Read it, Undo, bulk, Exit); strict CSP; no debug mode or switch.
+- Server: 127.0.0.1; Host check; POST-only state changes with matching Origin + per-launch token header (incl. Read it, Undo, bulk, Exit); strict CSP (scripts, styles and fonts only from the app itself); no debug mode or switch.
 - Untrusted HTML (EPUBs, Libib, LLM, shared files): sanitize with `nh3`; autoescape.
 - Book files: zip-bomb caps, no extraction to disk, `defusedxml`, Pillow pixel limit — all formats.
-- Open: book IDs only, allowed extensions, inside source folders.
+- Show in folder: book IDs only, inside source folders; never opens the file.
 - SQL parameterized; LLM-parsed filters allowlisted.
 - CSV: UTF-8 BOM; escape leading `= + - @`.
 - Logs: never the API key, prompts, or book text by default. API key lives in `keyring`.
@@ -61,9 +61,16 @@
 - Long paths supported (215 chars measured); Unicode preserved everywhere.
 - Scans skip files modified in the last few minutes, temp files, and non-book files.
 
+## Pages and CSS
+- One stylesheet for the whole app: `static/base.css`. Colors, fonts and spacing are named once, at its top. Pages use its shared classes and have no styles of their own.
+- Home is on every page and in every panel. The back link returns to the page the reader came from.
+- Messages and Undo use the one message bar. Undo restores everything the action changed.
+- Esc closes what is open, and focus returns to the button that opened it. A dropdown changed with the arrow keys counts only after Enter or leaving it.
+- Drawings and fonts are our own or freely licensed, with the license beside them.
+
 ## UI wording
-- Sentence case, plain verbs, "Didn't finish" (never "DNF").
-- One name per action everywhere: Start reading → *Reading*; Read it → *Read*; Not today; Never; Exit.
-- Card hierarchy: primary Start reading, secondary Read it, everything else in overflow.
+- Sentence case, plain verbs.
+- One name per action everywhere: Start reading → *In progress*; Read it → *Read*; Add to TBR → *TBR*; Not today; Life is too short (giving up on a book, or never wanting it; never "DNF"); Show in folder; Exit.
+- Card hierarchy: primary Start reading, secondary Read it, then Add to TBR, everything else under More.
 - Errors say what happened and what to do; empty states invite an action.
-- Respect reduced motion; announce card swaps to screen readers.
+- Respect reduced motion; announce messages and card swaps to screen readers.
