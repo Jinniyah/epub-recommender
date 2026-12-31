@@ -6,9 +6,9 @@
   {% for book in books %}
   <tr>
     {% if numbered %}<td>{{ book.place }}</td>{% endif %}
-    <td class="title"><a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a></td>
+    <td class="title">{% if book.id %}<a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a>{% else %}Book {{ book.place }}{% endif %}</td>
     <td>{{ book.formats or "Not in your library" }}</td>
-    <td>{{ status(book.id, book.title, book.now, owned=book.owned) }}</td>
+    <td>{% if book.gap %}{{ wish_button(number, facts.name, book.gap) }}{% endif %}{% if book.id %}{{ status(book.id, book.title, book.now, owned=book.owned) }}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

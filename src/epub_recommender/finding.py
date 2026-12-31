@@ -10,7 +10,7 @@ from typing import Any
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 
-from . import cards, history, lookup, picks
+from . import cards, history, lookup, missing, picks
 from .details import cover_path
 from .errors import AppError
 from .names import natural
@@ -59,7 +59,8 @@ def add_finding_pages(app: Flask, library: Callable[[], sqlite3.Connection], sav
         con = library()
         facts = lookup.series(con, saved(number, "series"))
         books = rows(con, facts["books"], covers)
-        return render_template("series.html", number=number, facts=facts, books=books, authors=_people(con, number),
+        places = _with_gaps(books, missing.find(con, number))
+        return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places), authors=_people(con, number),
                                progress=_progress(books), begun=any(book["begun"] for book in books),
                                start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
                                **_next_step(books, picks.next_in_series(con, number)))
@@ -89,6 +90,27 @@ def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[
                     "authors": " and ".join(natural(name) for name in (book["authors"] or "").split("; ") if name),
                     "cover": next((copy["id"] for copy in copies[book["id"]] if cover_path(covers, copy["id"]).is_file()), 0),
                     "formats": ", ".join(dict.fromkeys(map(cards.format_of, copies[book["id"]])))} for book in books]
+
+
+def _with_gaps(books: Sequence[Facts], found: Sequence[missing.Series]) -> list[Facts]:
+    """The books of a series with the missing ones in their places. A missing one can be a book that was in the library before."""
+    gaps = {gap.number: gap for series in found for gap in series.gaps}
+    known = [book | {"gap": gaps.pop(book["series_number"], None)} for book in books]
+    empty = [{"id": 0, "series_number": number, "place": str(number), "gap": gap, "owned": False} for number, gap in gaps.items()]
+    return sorted(known + empty, key=lambda book: (book["series_number"] is None, book["series_number"] or 0))
+
+
+def _shelf(places: Sequence[Facts]) -> list[Facts]:
+    """The row of covers. Missing books next to each other share one empty place."""
+    shelf: list[Facts] = []
+    for book in places:
+        if book["owned"]:
+            shelf.append(book)
+        elif book["gap"] and shelf and not shelf[-1]["owned"]:
+            shelf[-1] = shelf[-1] | {"until": book["place"]}
+        elif book["gap"]:
+            shelf.append(book)
+    return shelf
 
 
 def _people(con: sqlite3.Connection, series: int) -> list[Facts]:

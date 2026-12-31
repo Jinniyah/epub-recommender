@@ -847,3 +847,65 @@ def test_save_as_csv_writes_the_file_and_says_where(app, tmp_path):
     app.post("/wish-list", title="Harbor", author="")
     assert "Saved one book as wish_list.csv, in the app's data folder." in app.post("/wish-list/csv").json["message"]
     assert (tmp_path / "data" / "wish_list.csv").exists()
+
+
+@pytest.fixture
+def gappy(add):
+    """Books 2 and 5 of a series are owned, so 1, 3 and 4 are missing."""
+    add("Harbor", series="Lantern", number=2)
+    add("Quillet", series="Lantern", number=5)
+
+
+def test_a_missing_book_goes_on_the_wish_list_from_the_list_and_off_again(app, gappy):
+    done = press(app, app.get("/missing").text, "Add to wish list").json
+    assert done["message"] == "Book 1 of Lantern is on your wish list." and wished(app) == ["Book 1 of Lantern"]
+    page = app.get("/missing").text
+    assert page.count(">Add to wish list<") == 2 and "Add all 2" in page
+    press(app, page, "Take off")
+    assert wished(app) == []
+
+
+def test_add_all_adds_the_rest_in_order_and_undo_takes_them_off(app, gappy):
+    app.post("/series/1/wish", numbers=[3])
+    done = press(app, app.get("/missing").text, "Add all 2").json
+    assert wished(app) == ["Book 1 of Lantern", "Book 4 of Lantern", "Book 3 of Lantern"]
+    undo(app, done)
+    assert wished(app) == ["Book 3 of Lantern"]
+
+
+@pytest.mark.parametrize("numbers", [[], [2], [6], ["1"], [True], [1, 9]])
+def test_only_a_missing_book_can_be_added_from_a_series(app, gappy, numbers):
+    assert app.post("/series/1/wish", numbers=numbers).status_code == 400 and wished(app) == []
+
+
+def test_the_title_of_a_missing_book_can_be_typed_and_undone(app, gappy):
+    app.post("/series/1/wish", numbers=[3])
+    done = press(app, app.get("/wish-list").text, "Save title", title="The Tin Orchard").json
+    page = app.get("/wish-list").text
+    assert wished(app) == ["The Tin Orchard"] and "book 3 of Lantern" in page and "Save title" not in page
+    undo(app, done)
+    assert wished(app) == ["Book 3 of Lantern"]
+
+
+def test_missing_books_can_be_only_those_of_series_that_were_started(app, add, gappy):
+    book = add("Zarrow", series="Plumwick", number=2)
+    app.post(f"/books/{book}/status", status="reading")
+    assert "2 series" in app.get("/missing").text
+    page = app.get("/missing?show=started").text
+    assert "Plumwick" in page and "Lantern" not in page
+
+
+def test_a_long_list_of_series_starts_short(app, add):
+    for number in range(21):
+        add(f"Harbor {number}", series=f"Lantern {number:02}", number=2)
+    page = app.get("/missing").text
+    assert page.count("<section") == 20 and "21 missing books in 21 series" in page and "pages=2#series-21" in page
+    assert app.get("/missing?pages=2").text.count("<section") == 21
+
+
+def test_the_series_page_has_the_missing_books_in_their_places(app, gappy):
+    page = app.get("/series/1").text
+    table = page.split("<tbody>")[1]
+    assert re.findall(r"<td>(\d)</td>", table) == ["1", "2", "3", "4", "5"] and table.count(">Add to wish list<") == 3
+    assert "<span>3 to 4</span>" in page
+    assert press(app, table, "Add to wish list").status_code == 200 and wished(app) == ["Book 1 of Lantern"]
