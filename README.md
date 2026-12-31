@@ -93,6 +93,10 @@ preferred name (for a pen name, the author's main name). `data/matches.csv` work
 `data/numbers.csv`. A number is only used after your yes. When copies of one book have different numbers, a scan puts each number in the same list, and the
 book has no number until you say yes to one.
 
+`run.bat descriptions` shows how many books have no description in their files or in Libib. `run.bat descriptions --send` looks up to 50 of them up on
+[Open Library](https://openlibrary.org), which sends it the titles and the authors' last names. A description is saved in the app only, and only when the title
+and the author are the same. Your book files and Libib aren't changed.
+
 `run.bat lookup book`, `run.bat lookup author` and `run.bat lookup series`, each followed by a name or part of it, show everything the app
 knows: copies, places in a series, reading history and the AI's profile. Add `--json` to use the answer in a script.
 `run.bat lookup romance-pairing M/F` lists the books with that pairing according to their profiles, and `--csv` also writes the list to `data/romance_pairing.csv`.

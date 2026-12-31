@@ -11,6 +11,7 @@ from epub_recommender import (
     catalog,
     config,
     db,
+    descriptions,
     details,
     ingest,
     people,
@@ -136,6 +137,21 @@ def test_numbers_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys):
     assert sent == [] and "ISFDB: 1 titles, by authors with 1 last names.\nNothing was sent." in capsys.readouterr().out
     assert main(["numbers", "--send"]) == 0
     assert sent == [("One", "Doe")] and "1 books have a suggested number. Answer yes or no" in capsys.readouterr().out
+
+
+def test_descriptions_sends_nothing_unless_told_to_and_never_many(shelf, monkeypatch, capsys):
+    with closing(db.connect(db.DATABASE_PATH)) as con, con:
+        person = add_row(con, "person", name="Doe, Ann")
+        for number in range(60):
+            work = add_work(con, f"Harbor {number}")
+            add_copy(con, work_id=work, path=f"h{number}.epub")
+            add_row(con, "work_author", work_id=work, person_id=person, position=1)
+    sent = []
+    monkeypatch.setattr(descriptions, "service", lambda: lambda *asked: sent.append(asked) or [])
+    assert main(["descriptions"]) == 0
+    assert sent == [] and "60 books have no description" in capsys.readouterr().out
+    assert main(["descriptions", "--send", "--books", "500"]) == 0
+    assert len(sent) == 50 and sent[0][1] == "Doe" and "0 descriptions found." in capsys.readouterr().out
 
 
 def test_profiles_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys, profile):

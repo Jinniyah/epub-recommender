@@ -16,6 +16,7 @@ from . import (
     api_keys,
     config,
     db,
+    descriptions,
     details,
     enrich,
     ingest,
@@ -37,6 +38,7 @@ from .errors import AppError
 log = logging.getLogger(__name__)
 
 MOST_HITS = 20
+MOST_LOOKUPS = 50  # Open Library asks apps not to look up hundreds of books one by one
 PAIRINGS = (*profiles.PAIRINGS, "none")
 
 
@@ -52,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
     numbers = commands.add_parser("numbers", help="look up unknown series numbers on ISFDB and Wikidata")
     numbers.add_argument("--send", action="store_true", help="really look them up. Without this, only say what would be sent")
     numbers.set_defaults(run=look_up_numbers)
+    blurbs = commands.add_parser("descriptions", help="look up missing book descriptions on Open Library")
+    blurbs.add_argument("--send", action="store_true", help="really look them up. Without this, only say what would be sent")
+    blurbs.add_argument("--books", type=_count, metavar="N", default=MOST_LOOKUPS,
+                        help=f"at most this many, up to {MOST_LOOKUPS}. Open Library doesn't want more in one go")
+    blurbs.set_defaults(run=look_up_descriptions)
     find = commands.add_parser("lookup", help="show everything the app knows about a book, an author or a series")
     kinds = find.add_subparsers(title="what to look up", dest="kind", required=True)
     for kind in lookup.KINDS:
@@ -146,6 +153,20 @@ def look_up_numbers(args: argparse.Namespace) -> None:
             waiting = series_numbers.update_list(con, path)
     print(f"{waiting} books have a suggested number."
           + (f" Answer yes or no in {path}, then scan." if waiting else ""))
+
+
+def look_up_descriptions(args: argparse.Namespace) -> None:
+    db.prepare(db.DATABASE_PATH, config.load().app.backups_to_keep)
+    with closing(db.connect(db.DATABASE_PATH)) as con:
+        waiting = descriptions.pending(con)
+        books = waiting[:min(args.books, MOST_LOOKUPS)]
+        print(f"{len(waiting)} books have no description and weren't looked up yet.")
+        if not args.send:
+            print(f"Nothing was sent. To send the titles and the authors' last names of {len(books)} of them to Open Library, "
+                  "run this again with --send.")
+            return
+        found = descriptions.look_up(con, books, descriptions.service(), _show_numbers)
+    print(f"{found} descriptions found.")
 
 
 def look_up(args: argparse.Namespace) -> None:
