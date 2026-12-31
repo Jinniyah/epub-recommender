@@ -45,4 +45,22 @@
     {% endfor %}
   </ol>
 </section>
+{% if slots %}
+<section class="stack daily">
+  <div class="row between">
+    <div>
+      <h2>Today's {{ {1: "pick", 2: "two picks", 3: "three picks"}.get(slots|length, "picks") }}</h2>
+      <p>Chosen at random from books you own and haven't read. Books on your <a href="/tbr">TBR list</a> come up more often.</p>
+    </div>
+    {% if slots|selectattr("others")|list|length > 1 %}<button type="button" class="button" id="all-others" data-post="/daily/another" data-send="{}">Show {{ "three " if slots|length == 3 else "" }}others</button>{% endif %}
+  </div>
+  <div class="cards">
+    {% for slot in slots %}
+    {% if slot.book %}{% with book = slot.book %}{% include "card.html" %}{% endwith %}
+    {% else %}<div class="card empty"><p class="kind">{{ slot.name|capitalize }}</p>
+      <p>{% if slot.known %}You have no unread book of this kind that can be suggested now.{% else %}The app knows no genre called “{{ slot.name }}”. Change daily_picks in the settings file.{% endif %}</p></div>{% endif %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

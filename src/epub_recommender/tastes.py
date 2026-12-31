@@ -23,6 +23,7 @@ FAMILIES = {
     "science fiction": ("science fiction", "space opera", "military science fiction", "dystopian", "post-apocalyptic"),
     "sci-fi": ("science fiction", "space opera", "military science fiction", "dystopian", "post-apocalyptic"),
     "mystery": ("mystery", "cozy mystery"),
+    "suspense": ("thriller", "crime"),
 }
 # The beginning of a word, and the scale it is about
 SCALES = {"politic": "politics", "violen": "violence", "swear": "profanity", "profan": "profanity", "sex": "sexual_content",

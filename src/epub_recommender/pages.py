@@ -1,6 +1,7 @@
 """The pages that need the library: asking for books, and the results (UI-4). The security rules are in web.py."""
 from __future__ import annotations
 
+import random
 import re
 import sqlite3
 from collections.abc import Callable, Mapping
@@ -15,6 +16,7 @@ from . import (
     answers,
     cards,
     chips,
+    daily,
     db,
     finding,
     folders,
@@ -32,6 +34,7 @@ from .config import Config
 from .details import COVERS
 from .errors import AppError
 from .names import natural
+from .ranking import Pick
 from .wishes import NOT_SAID
 
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
@@ -88,7 +91,28 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         con, now = library(), history.in_progress(library())
         reading = [book | {"since": now[book["id"]], "digital": bool(folders.digital_copies(con, book["id"]))}
                    for book in finding.rows(con, lookup.books(con, list(now)), covers)]
-        return render_template("home.html", reading=reading, ideas=IDEAS)
+        listed = set(history.tbr(con))
+        slots = [{"number": number, "name": slot.name, "others": slot.others, "known": bool(daily.genres(slot.name)),
+                  "book": slot.pick and card(slot.pick, wishes.silent(), listed)}
+                 for number, slot in enumerate(daily.today(con, settings, date.today(), random.Random()))]
+        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots)
+
+    def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
+        con = library()
+        return cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, settings.app.prefer_cleaned), covers) | {"tbr": pick.work_id in listed}
+
+    @app.post("/daily/another")
+    def other_daily_picks():
+        """Another pick in one slot, or in all of them."""
+        slot = _sent(slot="")["slot"]
+        before = daily.another(library(), settings, [slot] if slot else settings.app.daily_picks, date.today(), random.Random())
+        return jsonify(message="Here is another book." if slot else "Here are other books.", mark=True,
+                       undo={"url": "/daily/back", "data": {"before": before}})
+
+    @app.post("/daily/back")
+    def daily_picks_back():
+        daily.back(library(), _sent(before=0)["before"], date.today())
+        return jsonify(message="Undone. These are the picks from before.")
 
     @app.post("/reading/<int:work>/place")
     def move_book(work: int):
@@ -132,8 +156,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         shown, more = picks.pages(con, found.picks, page)
         search.log_shown(con, number, shown, found.version)
         listed = set(history.tbr(con))
-        books = [cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, settings.app.prefer_cleaned), covers)
-                 | {"tbr": pick.work_id in listed} for pick in shown]
+        books = [card(pick, wanted, listed) for pick in shown]
         return render_template("found.html", number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
                                choices=chips.CHOICES, total=len(found.picks), more=more, page=page, problems=found.problems,
                                audiences=settings.preferences.audiences)

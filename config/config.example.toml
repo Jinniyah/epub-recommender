@@ -124,3 +124,4 @@ rerank             = false           # true: the AI puts the best 30 matches in 
 port           = 0      # 0 = pick a free port at launch; always bound to 127.0.0.1
 backups_to_keep = 7
 prefer_cleaned = false  # default for cleaned copies; each search can override it
+daily_picks    = ["science fiction", "fantasy", "mystery or suspense"]  # today's picks on Home, one of each
