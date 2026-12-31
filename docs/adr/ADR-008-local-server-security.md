@@ -3,15 +3,15 @@
 **Status:** Accepted · **Date:** 2026-12-08
 
 ## Context
-"Localhost only" does not stop other websites open in the same browser from sending requests to a local server (cross-site requests, DNS rebinding). The app also reads untrusted files, renders untrusted HTML (blurbs, LLM output, shared profiles), opens files, writes CSVs that open in Excel, and holds an API key that costs money.
+"Localhost only" does not stop other websites open in the same browser from sending requests to a local server (cross-site requests, DNS rebinding). The app also reads untrusted files, renders untrusted HTML (blurbs, LLM output, shared profiles), shows book files in their folder, writes CSVs that open in Excel, and holds an API key that costs money.
 
 ## Decision
 - Bind to **127.0.0.1**; validate the **Host** header against DNS rebinding.
 - State changes are **POST only**, require a matching **Origin**, and must carry a random **per-launch token in a custom header**. Cross-site pages can't set that header, so it replaces separate CSRF tokens. Exit is protected the same way.
 - **Debug mode is never on**, with no switch for it.
-- Untrusted HTML is sanitized with `nh3`; templates autoescape; strict **Content-Security-Policy**.
+- Untrusted HTML is sanitized with `nh3`; templates autoescape; strict **Content-Security-Policy**: scripts, styles, images and fonts only from the app itself, and no styles written inside a page.
 - Book files: zip-bomb caps, read in memory, `defusedxml`, Pillow pixel limit.
-- "Open" takes book IDs only, allowed extensions only, inside configured sources.
+- "Show in folder" takes book IDs only, inside configured sources, and starts Explorer without a shell. The app never opens a book file, because the reader reads on another device.
 - LLM output is untrusted: allowlisted filters, parameterized SQL, no LLM tools.
 - CSV exports escape leading `= + - @`.
 - API key in `keyring`, never logged; prompts and book text not logged by default.
