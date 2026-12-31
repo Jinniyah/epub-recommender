@@ -75,12 +75,13 @@ def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
 
 
 def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int]]:
-    """Every book, the ones that were read or started, and the owned ones."""
+    """Every book, the ones the reader is done with or started, and the owned ones. "Life is too short" is about one book only."""
     books = [Book(*row) for row in con.execute("""
         SELECT w.id, w.series_id, w.series_number,
                (SELECT max(series_last_number) FROM copy WHERE work_id = w.id AND status = 'present'), w.work_type
         FROM work w ORDER BY w.id""")]
-    return books, history.begun(con, loved), {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    read = {work for work, reading in history.readings(con).items() if reading.status != "unread"} | set(loved)
+    return books, read, {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], start: int | None) -> int | None:

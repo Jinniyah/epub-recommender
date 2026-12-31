@@ -31,7 +31,8 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
     works = {row["id"]: row for row in con.execute("SELECT id, series_id, work_type FROM work")}
     readings = history.readings(con)
     loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
-    started = {works[work]["series_id"] for work in history.begun(con, loved)}
+    started = {works[work]["series_id"] for work in loved}
+    started |= {works[work]["series_id"] for work, reading in readings.items() if reading.status != "unread" and not reading.unwanted}
     never = {work for (work,) in con.execute("SELECT work_id FROM feedback WHERE outcome = 'never' AND undone_at IS NULL")}
     known = current_profiles(con)
 

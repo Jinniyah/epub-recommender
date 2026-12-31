@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -78,18 +78,6 @@ def give_up(con: sqlite3.Connection, work: int, today: date, search: int | None 
     if readings(con).get(work, Reading()).status == "didnt_finish":
         raise AppError("You already said that about this book.")
     return _record(con, work, "didnt_finish", today, search)
-
-
-def begun(con: sqlite3.Connection, loved: Collection[int] = ()) -> set[int]:
-    """Books that count as read or started for their series. `loved` books were read.
-
-    An unwanted book is only passed over in a series that was begun with another book. If it's all there is of a series,
-    the reader never began it, and the rest stays away: nobody starts with book 2.
-    """
-    all_readings, series = readings(con), dict(con.execute("SELECT id, series_id FROM work").fetchall())
-    read = {work for work, reading in all_readings.items() if reading.status != "unread" and not reading.unwanted} | set(loved)
-    known = {series[work] for work in read if series[work] is not None}
-    return read | {work for work, reading in all_readings.items() if reading.unwanted and series[work] in known}
 
 
 def _record(con: sqlite3.Connection, work: int, kind: str, today: date, search: int | None) -> int:
