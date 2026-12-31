@@ -1,10 +1,10 @@
-"""Fills unknown series numbers with suggestions from outside sources, which a person accepts or refuses (ADR-011)."""
+"""Unknown series numbers: suggestions from outside sources and from copies that disagree, for a person to accept (ADR-011)."""
 from __future__ import annotations
 
 import logging
 import sqlite3
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +18,7 @@ FILE = "numbers.csv"
 BOOK, TITLE, AUTHOR, SERIES, NUMBER, SAID_BY, ANSWER = COLUMNS = (
     "Book ID", "Title", "Author", "Series", "Suggested number", "Said by", "Right? (yes or no)")
 FAILURES_IN_A_ROW = 3
+COPIES = "Your copies"  # listed like a service, when the copies of one book have different numbers
 
 Ask = Callable[[str, str], Place]
 
@@ -71,6 +72,17 @@ def run(con: sqlite3.Connection, services: Mapping[str, Ask], progress: Callable
             progress(service, done, len(questions))
 
 
+def ask_which(con: sqlite3.Connection, disputes: Mapping[int, Collection[float]]) -> None:
+    """Put the numbers that the copies of a work disagree about in the list. A yes is kept, even if they agree later."""
+    said = {(work, number) for work, numbers in disputes.items() for number in numbers}
+    for work, number in con.execute("SELECT work_id, number FROM number_suggestion WHERE service = ?"
+                                    " AND accepted IS NOT 1", (COPIES,)).fetchall():
+        if (work, number) not in said:
+            con.execute("DELETE FROM number_suggestion WHERE (work_id, service, number) = (?, ?, ?)", (work, COPIES, number))
+    con.executemany("INSERT OR IGNORE INTO number_suggestion (work_id, service, number) VALUES (?, ?, ?)",
+                    [(work, COPIES, number) for work, number in sorted(said)])
+
+
 def apply_edits(con: sqlite3.Connection, path: Path) -> None:
     """Save the answers. A cleared one is forgotten. With an unclear one, nothing is saved."""
     if not path.exists():
@@ -96,7 +108,7 @@ def apply_edits(con: sqlite3.Connection, path: Path) -> None:
 def update_list(con: sqlite3.Connection, path: Path) -> int:
     """Write the suggestions, open ones first. Returns how many books are waiting for an answer.
 
-    A book that got its number from a file name or Libib isn't listed.
+    A book whose number is clear from its files or Libib isn't listed.
     """
     suggestions: dict[tuple[int, float], list[sqlite3.Row]] = defaultdict(list)
     for row in con.execute("""
@@ -108,7 +120,7 @@ def update_list(con: sqlite3.Connection, path: Path) -> int:
         suggestions[row["work_id"], row["number"]].append(row)
     answered = {work for (work, _number), rows in suggestions.items() if rows[0]["accepted"]}
     rows = [{BOOK: work, TITLE: said[0]["title"], AUTHOR: said[0]["author"], SERIES: said[0]["series"], NUMBER: f"{number:g}",
-             SAID_BY: "; ".join(f"{row['service']}: {row['series_name']} #{number:g}" for row in said),
+             SAID_BY: "; ".join(f"{row['service']}: {row['series_name'] or row['series']} #{number:g}" for row in said),
              ANSWER: {None: "", 0: "no", 1: "yes"}[said[0]["accepted"]]}
             for (work, number), said in suggestions.items()]
     waiting = {row[BOOK] for row in rows if not row[ANSWER]} - answered

@@ -118,7 +118,7 @@ def scan(args: argparse.Namespace) -> None:
     print(f"{result.series_questions} series may be the same as, or part of, another one."
           + (f" Answer in {lists / series.FILE}, then scan again." if result.series_questions else ""))
     if result.number_questions:
-        print(f"{result.number_questions} books have a suggested series number."
+        print(f"{result.number_questions} books have a series number to check."
               f" Answer yes or no in {lists / series_numbers.FILE}, then scan again.")
     problems = [{"File": problem.path, "Problem": problem.message} for problem in result.problems]
     _report("problems", "problems.csv", ("File", "Problem"), problems)

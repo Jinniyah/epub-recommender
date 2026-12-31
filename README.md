@@ -90,7 +90,8 @@ preferred name (for a pen name, the author's main name). `data/matches.csv` work
 
 `run.bat numbers` shows how many books have an unknown place in their series. `run.bat numbers --send` looks them up on
 [ISFDB](https://www.isfdb.org) and [Wikidata](https://www.wikidata.org), which sends them the titles and the authors' last names, and lists what it found in
-`data/numbers.csv`. A number is only used after your yes.
+`data/numbers.csv`. A number is only used after your yes. When copies of one book have different numbers, a scan puts each number in the same list, and the
+book has no number until you say yes to one.
 
 `run.bat lookup book`, `run.bat lookup author` and `run.bat lookup series`, each followed by a name or part of it, show everything the app
 knows: copies, places in a series, reading history and the AI's profile. Add `--json` to use the answer in a script.

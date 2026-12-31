@@ -4,6 +4,7 @@ from builders import add_copy
 from epub_recommender import catalog, series, series_numbers
 from epub_recommender.common.authorities import Place
 from epub_recommender.common.csv_files import read_csv, write_csv
+from epub_recommender.common.normalize import author_key
 from epub_recommender.errors import AppError
 
 
@@ -64,6 +65,12 @@ def answer(path, scan):
     return run
 
 
+def one_book(con):
+    """The reader's yes, in the match list, that the copies of Plumwick are one book."""
+    con.execute("INSERT INTO match_decision (author_key, one_title, other_title, same_book) VALUES (?, 'plumwick', 'plumwick', 1)",
+                (author_key("Doe, Ann"),))
+
+
 def number(con):
     return tuple(con.execute("SELECT series_number, series_number_source FROM work").fetchone())
 
@@ -113,6 +120,46 @@ def test_a_number_in_a_file_name_goes_before_an_accepted_one(con, add, path, loo
     con.execute("UPDATE copy SET series_number = 4, series_source = 'filename'")
     scan()
     assert number(con) == (4, "filename") and read_csv(path) == []
+
+
+@pytest.mark.parametrize("numbers", [(2, 1), (1, 2)])
+def test_copies_that_disagree_about_the_number_wait_for_an_answer(con, add, path, scan, answer, numbers):
+    for number_said in numbers:
+        add("Plumwick", number=number_said)
+    one_book(con)
+    assert (scan(), number(con)) == (1, (None, None))
+    assert [(row[series_numbers.NUMBER], row[series_numbers.SAID_BY]) for row in read_csv(path)] == [
+        ("1", "Your copies: Lantern #1"), ("2", "Your copies: Lantern #2")]
+    assert (answer("1", ANSWER="yes"), number(con)) == (0, (1, "authority"))
+    assert (scan(), number(con)) == (0, (1, "authority"))
+    assert (answer("1", ANSWER="no"), number(con)) == (1, (None, None))
+    assert (answer("2", ANSWER="no"), number(con)) == (0, (None, None))
+
+
+def test_a_disputed_number_isnt_asked_about_after_the_copies_agree(con, add, path, scan):
+    add("Plumwick", number=2, series_source="filename")
+    add("Plumwick", number=1, series_source="libib")
+    one_book(con)
+    assert scan() == 1
+    con.execute("UPDATE copy SET series_number = 1")
+    assert (scan(), number(con), read_csv(path)) == (0, (1, "filename"), [])
+
+
+def test_a_missing_copy_doesnt_dispute_the_number(con, add, scan):
+    add("Plumwick", number=2, status="missing")
+    add("Plumwick", number=1, series_source="filename")
+    one_book(con)
+    assert (scan(), number(con)) == (0, (1, "filename"))
+
+
+def test_a_number_set_by_hand_isnt_disputed(con, add, scan):
+    add("Plumwick")
+    scan()
+    con.execute("UPDATE work SET series_number = 9, series_number_source = 'manual'")
+    con.execute("UPDATE copy SET series_number = 2")
+    add("Plumwick", number=1, series_source="libib")
+    one_book(con)
+    assert (scan(), number(con)) == (0, (9, "manual"))
 
 
 def test_a_changed_book_id_is_refused(add, look_up, answer):
