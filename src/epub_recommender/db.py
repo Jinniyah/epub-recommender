@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from .errors import AppError
@@ -35,13 +35,13 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def backup(path: Path, keep: int) -> Path:
-    """Copy the database into backups/ beside it, then remove all but the newest `keep` copies.
+    """Copy the database into backups/ beside it, one copy for each day, then remove all but the newest `keep`.
 
-    The copy is checked first, so a damaged database never pushes out a good backup.
+    One a day, so a busy afternoon doesn't push out the older days. The copy is checked first, so a damaged database never pushes out a good backup.
     """
     folder = path.parent / "backups"
     folder.mkdir(exist_ok=True)
-    target = folder / f"{path.stem}-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.db"
+    target = folder / f"{path.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}.db"
     unfinished = target.with_suffix(".tmp")
     try:
         with closing(sqlite3.connect(path, timeout=10)) as source, closing(sqlite3.connect(unfinished)) as copy:
@@ -57,7 +57,11 @@ def backup(path: Path, keep: int) -> Path:
         unfinished.unlink(missing_ok=True)
         raise AppError(f"The database {path} is damaged. Your earlier backups are untouched in {folder}.")
     unfinished.replace(target)
-    for old in sorted(folder.glob(f"{path.stem}-*.db"))[:-keep]:
+    day = target.name[:len(f"{path.stem}-20010203")]
+    for earlier in set(folder.glob(f"{day}-*.db")) - {target}:
+        earlier.unlink()
+    # Only what this function made: a copy with a name of its own, such as "before-cleanup", is the reader's to delete
+    for old in sorted(folder.glob(f"{path.stem}-[0-9]*.db"))[:-keep]:
         old.unlink()
     return target
 

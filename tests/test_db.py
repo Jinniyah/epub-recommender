@@ -101,9 +101,27 @@ def test_backup_includes_changes_still_in_the_wal(database):
         assert titles(db.backup(database, 3)) == ["Quiet", "Loud"]
 
 
-def test_only_the_newest_backups_are_kept(database):
-    made = [db.backup(database, 2) for _ in range(4)]
-    assert backups(database) == made[-2:]
+def test_one_backup_a_day_is_kept_and_a_busy_day_never_pushes_out_the_older_ones(database):
+    folder = database.parent / "backups"
+    folder.mkdir()
+    days = [folder / f"test-2001020{day}-120000-000000.db" for day in (1, 2, 3)]
+    for day in days:
+        day.write_bytes(b"synthetic")
+    for title in ("Loud", "Louder"):
+        add_book(database, title)
+        newest = db.backup(database, 3)
+    assert backups(database) == [*days[1:], newest]
+    assert titles(newest) == ["Quiet", "Loud", "Louder"]
+
+
+def test_copies_the_reader_made_are_kept_and_dont_count(database):
+    folder = database.parent / "backups"
+    folder.mkdir()
+    own = [folder / f"test-before-change-{number}.db" for number in range(2)]
+    for copy in own:
+        copy.write_bytes(b"synthetic")
+    automatic = db.backup(database, 1)
+    assert backups(database) == [automatic, *own]
 
 
 def test_damaged_database_never_replaces_a_good_backup(database):

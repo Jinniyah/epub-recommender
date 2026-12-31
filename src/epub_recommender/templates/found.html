@@ -10,7 +10,7 @@
 {% endmacro %}
 {% block main %}
 <h1>Books for you</h1>
-<form class="ask" data-post="/searches">
+<form class="ask" data-post="/searches" data-wait="Looking through your books…">
   <label for="ask">You asked for</label>
   <div class="row">
     <input class="field" id="ask" name="request" value="{{ asked }}" maxlength="500" autocomplete="off">

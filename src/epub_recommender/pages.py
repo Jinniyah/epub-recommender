@@ -3,18 +3,20 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import cards, chips, db, picks, search, wishes
+from . import cards, chips, db, history, picks, rerank, search, wishes
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
 from .errors import AppError
 from .wishes import NOT_SAID
 
+OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
 
@@ -31,10 +33,14 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         if con := g.pop("library", None):
             con.close()
 
-    def saved(number: int) -> int:
-        if library().execute("SELECT 1 FROM search WHERE id = ?", (number,)).fetchone() is None:
+    def saved(number: int, table: str = "search") -> int:
+        """The ID, if there is such a row. `table` is always a fixed name."""
+        if library().execute(f"SELECT 1 FROM {table} WHERE id = ?", (number,)).fetchone() is None:
             abort(404)
         return number
+
+    def title_of(work: int) -> str:
+        return library().execute("SELECT title FROM work WHERE id = ?", (work,)).fetchone()[0]
 
     @app.post("/searches")
     def start_search():
@@ -51,7 +57,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     def results(number: int):
         con = library()
         asked, wanted = wishes.load(con, saved(number))
-        found = search.results(con, number, settings)
+        found = search.results(con, number, settings, lambda question: ask_ai(rerank.PROMPT, question, rerank.SCHEMA))
         page = max(1, request.args.get("pages", 1, int))
         shown, more = picks.pages(con, found.picks, page)
         search.log_shown(con, number, shown, found.version)
@@ -77,6 +83,52 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     def change_search_back(number: int):
         wishes.change_back(library(), saved(number), _sent(changes=0)["changes"])
         return jsonify(message="Undone. These are the picks from before.")
+
+    def picked_in() -> int | None:
+        """The search that the book was picked in, if the change came from one."""
+        number = _sent(search=0)["search"]
+        return saved(number) if number else None
+
+    @app.post("/books/<int:work>/start")
+    def start_reading(work: int):
+        event = history.start(library(), saved(work, "work"), date.today(), picked_in())
+        return jsonify(message=f"Started \u201c{title_of(work)}\u201d.", undo=_undo(event),
+                       swap={f"actions-{work}": render_template("actions.html", book={"id": work, "started": event})})
+
+    @app.post("/books/<int:work>/finish")
+    def read_it(work: int):
+        return finished(history.finish(library(), saved(work, "work"), date.today(), picked_in()))
+
+    @app.post("/readings/<int:event>/rating")
+    def rate(event: int):
+        rating = _sent(rating=0)["rating"]
+        if rating not in OPINIONS:
+            raise AppError("Choose one of the answers.")
+        history.rate(library(), event, rating)
+        return finished(event)
+
+    @app.post("/readings/<int:event>/date")
+    def set_date(event: int):
+        history.set_date(library(), event, _sent(date="")["date"], date.today())
+        return finished(event)
+
+    @app.post("/readings/<int:event>/undo")
+    def take_back(event: int):
+        history.take_back(library(), event)
+        return jsonify(message="Undone.")
+
+    def finished(event: int):
+        """What the message bar shows after Read it: how it was, when, and the next book after a loved one."""
+        con = library()
+        row = con.execute("SELECT id, work_id, date, rating FROM reading_event WHERE id = ?", (event,)).fetchone()
+        loved, following = row["rating"] == 5, picks.next_owned(con, row["work_id"])
+        offer = {"id": following[0], "title": title_of(following[0]), "note": following[1]} if loved and following else None
+        return jsonify(message=f"Marked \u201c{title_of(row['work_id'])}\u201d as read.", undo=_undo(event),
+                       more=render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), offer=offer))
+
+
+def _undo(event: int) -> dict[str, Any]:
+    return {"url": f"/readings/{event}/undo", "data": {}}
 
 
 def _sent(**defaults: Any) -> dict[str, Any]:

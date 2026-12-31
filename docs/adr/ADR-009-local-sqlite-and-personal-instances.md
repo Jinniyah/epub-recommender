@@ -8,7 +8,7 @@ A single-user local app needs a zero-setup database. The web server reads while 
 ## Decision
 - **SQLite in WAL mode** in a gitignored `data/` folder, **never on a sync service**.
 - **Migrations** are numbered `.sql` files applied on startup and tracked with `PRAGMA user_version`. No migration framework.
-- **Backups** on every startup with the SQLite backup API, keeping the last N. Restore is tested.
+- **Backups** on every startup with the SQLite backup API, keeping the newest one of each day, for the last N days. Restore is tested.
 - **Each person runs their own instance** with their own database, history, preferences, and API key. **Book profiles** can be exported to a file keyed by book identity and imported by another instance. Imports are schema-validated, size-capped, and untrusted. Precedence: your correction > shared correction > raw profile.
 
 ## Consequences
