@@ -320,6 +320,7 @@ def merge(con: sqlite3.Connection, series: int, into: int) -> None:
     con.execute("INSERT OR IGNORE INTO series_alias SELECT ?, key, name FROM series_alias WHERE series_id = ?", (into, series))
     con.execute("INSERT OR IGNORE INTO series_person SELECT ?, person_id FROM series_person WHERE series_id = ?",
                 (into, series))
+    con.execute("UPDATE wish_list SET series_id = ? WHERE series_id = ?", (into, series))
     con.execute("DELETE FROM series WHERE id = ?", (series,))
 
 

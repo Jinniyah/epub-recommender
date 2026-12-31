@@ -27,6 +27,7 @@ from . import (
     profiles,
     rerank,
     search,
+    wish_list,
     wishes,
 )
 from .common.llm import Answer
@@ -35,17 +36,18 @@ from .details import COVERS
 from .errors import AppError
 from .names import natural
 from .ranking import Pick
+from .wish_pages import add_wish_pages
 from .wishes import NOT_SAID
 
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adventure, nothing above PG-13",
          "a true story about the sea", "something sad with a hopeful end, on audio")
-LISTS = {"/lookup": "your search", "/tbr": "your TBR list"}  # pages without a name of their own
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list"}  # pages without a name of their own
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
 
-def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, covers: Path = COVERS) -> None:
+def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, covers: Path = COVERS, wish_csv: Path = wish_list.CSV) -> None:
 
     def library() -> sqlite3.Connection:
         """One connection for each request: SQLite connections can't be shared between threads."""
@@ -95,7 +97,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         slots = [{"number": number, "name": slot.name, "others": slot.others, "known": bool(daily.genres(slot.name)),
                   "book": slot.pick and card(slot.pick, wishes.silent(), listed)}
                  for number, slot in enumerate(daily.today(con, settings, date.today(), random.Random()))]
-        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots)
+        return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, arrived=len(wish_list.arrived(con)))
 
     def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
         con = library()
@@ -184,6 +186,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         return saved(number) if number else None
 
     finding.add_finding_pages(app, library, saved, _sent, covers)
+    add_wish_pages(app, library, _sent, wish_csv)
 
     @app.get("/books/<int:number>")
     def book(number: int):

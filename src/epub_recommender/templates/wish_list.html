@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "order.html" as order %}
+{% block title %}Your wish list{% endblock %}
+{% block main %}
+<div class="row between">
+  <div class="stack">
+    <h1>Your wish list</h1>
+    {% if books %}<p>{{ "One book" if books|length == 1 else books|length ~ " books" }} you'd like to own. They never show up in your picks, because you don't have them yet.
+      {% if books|length > 1 %}The arrows, or dragging, put them in your own order.{% endif %}</p>
+    {% else %}<p>Your wish list is empty. Type in a book below.</p>{% endif %}
+  </div>
+  {% if books %}<button type="button" class="button" id="save-csv" data-post="/wish-list/csv" data-send="{}">Save as CSV</button>{% endif %}
+</div>
+<ol class="order long" data-list="/wish-list">
+  {% for book in books %}
+  <li data-drag="{{ book.id }}" data-place="{{ loop.index }}"{% if books|length > 1 %} draggable="true"{% endif %}>
+    <span class="place">{{ loop.index }}</span>
+    <div class="stack">
+      <h2>{{ book.name }}</h2>
+      <p>{{ book.author or "Author not given" }}{% if book.title and book.in_series %}, {{ book.in_series }}{% endif %}</p>
+      <p class="quiet">{{ "You've read it." if book.already_read else "Not read yet." }} Added {{ book.added_on }}.</p>
+      {% if book.id in arrived %}<p class="note">It looks like <a href="/books/{{ arrived[book.id] }}" draggable="false">this book</a> is in your library now. Take it off the list if that's the one you wanted.</p>{% endif %}
+    </div>
+    <button type="button" class="button" aria-label="Take {{ book.name }} off the list" data-post="/wish-list/{{ book.id }}/off" data-send="{}">Take off the list</button>
+    {% if books|length > 1 %}<div class="row moves">{{ order.arrows("/wish-list", book.id, book.name, loop.index, books|length) }}{{ order.to_top("/wish-list", book.id, book.name, loop.index, books|length) }}</div>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+<section class="box stack">
+  <h2>Add a book</h2>
+  <form class="stack add" data-post="/wish-list">
+    <div class="row">
+      <label>Title <input class="field" id="wish-title" name="title" maxlength="{{ longest }}" autocomplete="off" required></label>
+      <label>Author <input class="field" name="author" maxlength="{{ longest }}" autocomplete="off"></label>
+      <button class="button main" id="add-wish">Add to wish list</button>
+    </div>
+    <label class="check"><input type="checkbox" name="already_read"> I've already read it, for example from the library</label>
+  </form>
+  <p class="quiet">When a book on this list turns up in your library, the app tells you and offers to take it off.</p>
+</section>
+{% endblock %}

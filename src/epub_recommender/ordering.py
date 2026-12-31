@@ -18,12 +18,16 @@ def listed(con: sqlite3.Connection, name: str) -> list[int]:
     return [work for (work,) in con.execute("SELECT work_id FROM list_item WHERE list = ? ORDER BY place, work_id", (name,))]
 
 
+def with_moved(order: Sequence[int], item: int, place: int) -> list[int]:
+    """The order with one item, old or new, at this place from 1."""
+    others = [other for other in order if other != item]
+    return [*others[:place - 1], item, *others[place - 1:]]
+
+
 def move(con: sqlite3.Connection, name: str, works: Sequence[int], work: int, place: int) -> None:
     """Puts a book at this place, from 1, in the whole list `works`. It can be a new one."""
-    order = [other for other in works if other != work]
-    order.insert(place - 1, work)
     con.executemany("INSERT OR REPLACE INTO list_item (list, work_id, place) VALUES (?, ?, ?)",
-                    [(name, other, number) for number, other in enumerate(order, 1)])
+                    [(name, other, number) for number, other in enumerate(with_moved(works, work, place), 1)])
 
 
 def forget(con: sqlite3.Connection, name: str, work: int) -> None:
