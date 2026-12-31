@@ -18,17 +18,45 @@ async function post(url, data = {}) {
   return reply;
 }
 
+// The one message bar. `undo` puts back everything the action changed, and may say what it did.
+const bar = document.getElementById("bar");
+const undoButton = document.getElementById("undo");
+let undoLast = null;
+
+function say(text, undo = null) {
+  undoLast = undo;
+  undoButton.hidden = !undo;
+  undoButton.disabled = false;
+  bar.hidden = false;
+  document.getElementById("message").textContent = text;
+  // The pressed button may be gone. Without this, the keyboard would start at the top of the page again
+  if (!document.activeElement || document.activeElement === document.body) bar.focus();
+}
+
+undoButton.addEventListener("click", async () => {
+  undoButton.disabled = true;
+  try {
+    say((await undoLast()) || "Undone.");
+  } catch (error) {
+    say(error.message, undoLast);
+  }
+});
+
+document.getElementById("close-bar").addEventListener("click", () => { bar.hidden = true; });
+
 document.getElementById("exit").addEventListener("click", async (event) => {
   event.target.disabled = true;
-  const status = document.getElementById("status");
   try {
     await post("/exit");
-    document.title = "Recommender is off";
+    document.title = "The app is off";
     document.querySelector("header").remove();
-    document.querySelector("main").remove();
-    status.textContent = "The recommender is off. You can close this tab.";
+    bar.remove();
+    const main = document.querySelector("main");
+    main.replaceChildren(document.getElementById("off").content.cloneNode(true));
+    main.tabIndex = -1;
+    main.focus();
   } catch (error) {
-    status.textContent = error.message;
     event.target.disabled = false;
+    say(error.message);
   }
 });
