@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -69,7 +70,8 @@ def _matching(wanted: str, keys: Mapping[int, Iterable[str]], names: Mapping[int
 
 def book(con: sqlite3.Connection, work: int) -> Facts:
     [facts] = _books(con, "w.id = ?", work)
-    row = con.execute("SELECT work_type, order_code, order_number FROM work WHERE id = ?", (work,)).fetchone()
+    row = con.execute("SELECT work_type, order_code, order_number, series_id FROM work WHERE id = ?", (work,)).fetchone()
+    facts["owned_of_series"] = owned_of_series(con, row["series_id"]) if row["series_id"] else None
     facts["reading_order"] = f"{row['order_code'] or ''}{row['order_number']:g}" if row["order_number"] is not None else None
     facts["work_type"] = row["work_type"]
     facts["copies"] = [dict(copy) for copy in con.execute("""
@@ -103,7 +105,7 @@ def series(con: sqlite3.Connection, number: int) -> Facts:
     parts = con.execute("SELECT name FROM series WHERE parent_id = ? ORDER BY name", (number,))
     return {"id": number, "name": row["name"], "other_names": [alias for (alias,) in aliases if alias != row["name"]],
             "part_of": row["part_of"], "contains": [name for (name,) in parts],
-            "start": row["start"] or _first(con, number), "books": _books(con, "w.series_id = ?", number)}
+            "start": row["start"] or _first(con, number), "owned_of_series": owned_of_series(con, number), "books": _books(con, "w.series_id = ?", number)}
 
 
 def _first(con: sqlite3.Connection, series_id: int) -> str | None:
@@ -112,6 +114,39 @@ def _first(con: sqlite3.Connection, series_id: int) -> str | None:
                          AND coalesce(work_type, 'novel') = 'novel' ORDER BY series_number, id LIMIT 1""",
                       (series_id,)).fetchone()
     return row[0] if row else None
+
+
+def owned_of_series(con: sqlite3.Connection, series_id: int) -> str:
+    """Which books of a series are in the library right now, such as "You own #1 to #3 and #5 of this series." """
+    books = con.execute("""SELECT w.series_number, max(c.series_last_number) FROM work w
+                           JOIN copy c ON c.work_id = w.id AND c.status = 'present'
+                           WHERE w.series_id = ? GROUP BY w.id""", (series_id,)).fetchall()
+    places: set[float] = set()
+    for first, last in books:
+        if first is not None:  # an omnibus also has every whole number up to its last one
+            places |= {first, *range(math.ceil(first), math.floor(last or first) + 1)}
+    unknown = sum(first is None for first, _last in books)
+    if not books:
+        return "You don't own any book of this series."
+    if len(books) == 1 and len(places) <= 1:
+        return "This is the only book you own in this series."
+    if not places:
+        return f"You own {unknown} books of this series, with unknown position."
+    return f"You own {_spans(places)} of this series" + (f", plus {unknown} with unknown position." if unknown else ".")
+
+
+def _spans(places: Iterable[float]) -> str:
+    """Three or more whole numbers in a row become one span. A number such as #1.5 stands on its own."""
+    runs: list[list[float]] = []
+    for place in sorted(places, key=lambda place: (place % 1 != 0, place)):
+        if runs and place % 1 == 0 and place == runs[-1][-1] + 1:
+            runs[-1].append(place)
+        else:
+            runs.append([place])
+    parts = []
+    for run in sorted(runs):
+        parts += [f"#{run[0]:g} to #{run[-1]:g}"] if len(run) > 2 else [f"#{place:g}" for place in run]
+    return " and ".join(part for part in (", ".join(parts[:-1]), parts[-1]) if part)
 
 
 def _books(con: sqlite3.Connection, which: str, value: int) -> list[Facts]:
@@ -156,6 +191,8 @@ def without_profile(con: sqlite3.Connection) -> int:
 def book_lines(facts: Facts) -> list[str]:
     place = f" {_place(facts)}" if facts["series"] else ""
     lines = [facts["title"], f"Author: {facts['authors'] or 'unknown'}", f"Series: {facts['series'] or 'none'}{place}"]
+    if facts["owned_of_series"]:
+        lines.append(facts["owned_of_series"])
     if facts["reading_order"]:
         lines.append(f"Reading order: {facts['reading_order']}")
     lines += [f"Type: {facts['work_type'] or 'not known yet'}", f"Reading: {_reading(facts)}"]
@@ -206,7 +243,7 @@ def series_lines(facts: Facts) -> list[str]:
     lines.append(f"Start with: {facts['start'] or 'not known yet'}")
     if unplaced := sum(item["series_number"] is None for item in facts["books"]):
         lines.append(f"Place unknown ({UNKNOWN}): {unplaced}")
-    return [*lines, "", *_list(facts["books"], numbered=True)]
+    return [*lines, facts["owned_of_series"], "", *_list(facts["books"], numbered=True)]
 
 
 def _other_names(facts: Facts) -> list[str]:
