@@ -33,6 +33,7 @@ COUNT = r"(?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b"
 SERIES_WORDS = re.compile(r"\b(?:series|saga|novels?|books?|bk|trilogy|chronicles?|cycle)\b|^volume 1$", re.IGNORECASE)
 SERIES_SUBTITLE = re.compile(rf"\s*an?\b.*\bnovel|.*\b(?:book|bk\.|part|volume|vol\.) {COUNT}(?!\s*[-–&,]\s*\d).*|.*\S #\d+",
                              re.IGNORECASE)
+SERIES_LABEL = re.compile(r".*\b(?:series|saga|trilogy|chronicles|cycle)", re.IGNORECASE)  # "Lantern Series: Plumwick, Part 2"
 SMALL_WORDS = {"the", "a", "an", "of", "and", "in"}
 
 
@@ -118,9 +119,9 @@ def _plain_title(title: str, series: str | None, series_names: set[str]) -> str:
             return title  # what's left would be only the name of the series
         title = found["title"]
     found = SUBTITLE.fullmatch(title)
-    if found and SERIES_SUBTITLE.fullmatch(found["inside"].strip(" .")) and series_key(found["title"]) not in names:
-        return found["title"]
-    return title
+    if not found or SERIES_LABEL.fullmatch(found["title"]) or series_key(found["title"]) in names:
+        return title  # the real title may come after the colon
+    return found["title"] if SERIES_SUBTITLE.fullmatch(found["inside"].strip(" .")) else title
 
 
 def _read(path: Path) -> list[dict[str, str]]:

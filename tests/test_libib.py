@@ -106,6 +106,9 @@ def test_the_author_is_the_full_name_and_co_authors_are_kept(load, copies, creat
     ("Lantern (Lantern, Book 2)", "Lantern", "Lantern (Lantern, Book 2)"),
     ("Plumwick: Books 1-3", "", "Plumwick: Books 1-3"),
     ("Plumwick: Book 1-3", "", "Plumwick: Book 1-3"),
+    ("Quillet Adventure series: The Tin Orchard, Part 2", "", "Quillet Adventure series: The Tin Orchard, Part 2"),
+    ("The Quillet Saga: The Tin Orchard, Book Two", "", "The Quillet Saga: The Tin Orchard, Book Two"),
+    ("The Tin Orchard: Book Two of the Quillet Saga", "", "The Tin Orchard"),
 ])
 def test_only_a_series_name_is_taken_off_the_title(con, load, copies, title, group, plain):
     add_copy(con, path="x.epub", series="The Known Series")
