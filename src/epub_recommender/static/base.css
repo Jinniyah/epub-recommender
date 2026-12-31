@@ -42,6 +42,7 @@ body { margin: 0; min-height: 100vh; background: var(--ground); color: var(--ink
 h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 600; line-height: 1.25; text-wrap: balance; }
 h1 { font-size: 2.375rem; }
 h2 { font-size: 1.4375rem; }
+h2 a, h3 a { color: inherit; }
 h3 { font-size: 1.125rem; }
 p { margin: 0; max-width: 70ch; }
 a { color: var(--action); }
@@ -81,7 +82,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 
 .field { width: 100%; min-height: var(--touch); padding: var(--space-s) .75rem; border: 2px solid var(--edge); border-radius: var(--round-s);
   background: var(--paper); color: var(--ink); font: inherit; resize: vertical; }
-.field.date { width: auto; }
+.field.date, .field.status { width: auto; }
 .ask { font-weight: 600; }
 .ask .field { font-weight: 400; }
 .ask .row .field { flex: 1 1 18rem; width: auto; }
@@ -126,6 +127,19 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .score.humor_level { --back: var(--humor); --level: var(--humor-level); }
 .card > details > summary { min-height: var(--touch); padding-block: .625rem; color: var(--action); font-weight: 600; cursor: pointer; }
 
+/* ---- The book page */
+.back { max-width: var(--page); margin: 0 auto; padding: var(--space) var(--space-xl) 0; }
+.back + main { padding-top: var(--space); }
+.detail > * { align-self: stretch; }
+.cover.large { width: 14.5rem; height: 21.75rem; }
+.halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: var(--space-l); align-items: start; }
+.halves > .stack { align-items: stretch; }
+.facts { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--space-s) var(--space); margin: 0; }
+.facts dt { color: var(--ink-quiet); }
+.facts dd { margin: 0; }
+.between { align-self: stretch; justify-content: space-between; }
+.copy > :first-child { flex: 1 1 12rem; }
+
 /* ---- A menu under a button */
 .menu { position: relative; margin-left: auto; }
 .menu > summary { list-style: none; }
@@ -169,6 +183,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
   :root { --space-xl: 1rem; }
   h1 { font-size: 1.75rem; }
   .top { position: static; }
+  .card-top:has(.large) { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

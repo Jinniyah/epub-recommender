@@ -1,9 +1,11 @@
+import datetime
 import sqlite3
 
 import pytest
 from builders import add_row, add_work
 
-from epub_recommender.history import Reading, readings, undo
+from epub_recommender.errors import AppError
+from epub_recommender.history import CHOICES, Reading, change, choice_of, readings, take_back, undo
 
 
 def add_event(con, work, kind, date=None, **values):
@@ -86,3 +88,32 @@ def test_a_work_with_history_cannot_be_deleted(con):
     add_event(con, work, "finished")
     with pytest.raises(sqlite3.IntegrityError):
         con.execute("DELETE FROM work")
+
+
+LATER = datetime.date(2001, 3, 4)
+PASTS = [[], [("started", "2001-02-01")], [("finished", "2001")], [("finished", "2001"), ("started", "2001-02-01")],
+         [("didnt_finish", None)], [("started", None), ("finished", "2001-02-03")]]
+
+
+@pytest.mark.parametrize("choice", CHOICES)
+@pytest.mark.parametrize("past", PASTS)
+def test_a_choice_becomes_the_status_and_undo_restores_the_whole_past(con, past, choice):
+    """The one exception: a book that was read before stays read when a reread stops."""
+    work = add_work(con)
+    for kind, day in past:
+        add_event(con, work, kind, day)
+    before = readings(con).get(work, Reading())
+    if choice == choice_of(before):
+        with pytest.raises(AppError, match="already marked"):
+            change(con, work, choice, LATER)
+        return
+    number = change(con, work, choice, LATER)
+    stopped_reread = before.status == "reading" and before.times_read and choice in ("unread", "didnt_finish")
+    assert choice_of(readings(con).get(work, Reading())) == ("read" if stopped_reread else choice)
+    take_back(con, number)
+    assert readings(con).get(work, Reading()) == before
+
+
+def test_a_choice_that_isnt_on_the_list_is_refused(con):
+    with pytest.raises(AppError):
+        change(con, add_work(con), "paused", LATER)

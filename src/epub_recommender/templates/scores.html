@@ -1,0 +1,16 @@
+{% if book.profile %}
+<div class="row">
+  <strong class="rating">{{ book.profile.rating.label }}</strong>
+  {% if book.profile.rating.because %}<span class="quiet">because of {{ book.profile.rating.because|join(", ") }}</span>{% endif %}
+</div>
+{% if book.profile.unsure %}<p class="note">The app isn't sure about this book, so take the scores as a guess.</p>{% endif %}
+<dl class="scores">
+  {% for score in book.profile.scores %}
+  <div class="score {{ score.scale }}">
+    <dt>{{ score.name }}</dt>
+    <dd><span class="level" aria-hidden="true">{% for step in (1, 2, 3) %}<i{% if step <= score.level %} class="on"{% endif %}></i>{% endfor %}</span>
+      <strong>{{ score.level }} of 3</strong> {{ score.words }}</dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endif %}

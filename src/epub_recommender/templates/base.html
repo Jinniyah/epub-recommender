@@ -20,6 +20,8 @@
   </div>
   <div class="spines" aria-hidden="true"></div>
 </header>
+{% set place = back() if back is defined else none %}
+{% if place %}<nav class="back" aria-label="Back"><a href="{{ place.url }}" data-back>Back to {{ place.name }}</a></nav>{% endif %}
 <main>{% block main %}{% endblock %}</main>
 <div id="bar" class="bar" tabindex="-1" hidden>
   <strong id="message" role="status"></strong>

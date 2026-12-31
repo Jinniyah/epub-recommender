@@ -91,15 +91,16 @@ def test_new_and_continue_go_by_the_series(con, add, choose):
     assert choose()[0] == ["Quiet Lake", "Quillet", "Ottermere"]
 
 
-def test_never_recommend_holds_until_it_is_undone(con, add, choose):
+def test_what_the_reader_said_in_a_search_only_counts_there(con, add, choose):
+    """What keeps a book out of every search is its reading history."""
     add("Harbor", dont_recommend=True)
     work = add("Lantern")
     search = add_row(con, "search", request="made up", interpretation="{}")
-    answer = add_row(con, "feedback", search_id=search, work_id=work, outcome="never")
+    add_row(con, "feedback", search_id=search, work_id=work, outcome="never")
     add_row(con, "feedback", search_id=search, work_id=add("Quillet"), outcome="not_today")
+    assert choose() == (["Lantern", "Quillet"], {"never recommend": 1})
+    read(con, work, "didnt_finish")
     assert choose() == (["Quillet"], {"never recommend": 1, "life is too short": 1})
-    con.execute("UPDATE feedback SET undone_at = '2001-02-04' WHERE id = ?", (answer,))
-    assert choose()[0] == ["Lantern", "Quillet"]
 
 
 def test_short_stories_are_shown_only_when_asked_for(add, choose):

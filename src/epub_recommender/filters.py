@@ -33,7 +33,6 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
     loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
     started = {works[work]["series_id"] for work in loved}
     started |= {works[work]["series_id"] for work, reading in readings.items() if reading.status != "unread" and not reading.unwanted}
-    never = {work for (work,) in con.execute("SELECT work_id FROM feedback WHERE outcome = 'never' AND undone_at IS NULL")}
     known = current_profiles(con)
 
     def reason_against(work: int) -> str | None:
@@ -45,7 +44,7 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
         if wishes["version"] != NOT_SAID and all(copy["version_kind"] != wishes["version"] for copy in right):
             return f"no {wishes['version']} copy"
         status = readings.get(work, history.Reading()).status
-        if work in never or status == "didnt_finish":
+        if status == "didnt_finish":
             return "life is too short"
         if work in loved or status != "unread":
             return "already read or started"
