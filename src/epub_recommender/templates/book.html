@@ -16,8 +16,9 @@
       {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
       {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
       {% if line %}<p class="note">{{ line }}</p>{% endif %}
+      {% if now == "tbr" %}<p class="note">It's on <a href="/tbr">your TBR list</a>.</p>{% endif %}
       <div class="row">
-        {% if now == "unread" %}{{ change("Start reading", "reading", true) }}{{ change("Read it", "read") }}{{ change("Life is too short", "didnt_finish") }}
+        {% if now in ("unread", "tbr") %}{{ change("Start reading", "reading", true) }}{% if now == "tbr" %}{{ change("Take off TBR", "unread") }}{% elif owned %}{{ change("Add to TBR", "tbr") }}{% endif %}{{ change("Read it", "read") }}{{ change("Life is too short", "didnt_finish") }}
         {% elif now == "reading" %}{{ change("Read it", "read", true) }}{{ change("Life is too short", "didnt_finish") }}{{ change("Stop reading", "unread") }}
         {% elif now == "didnt_finish" %}{{ change("Give it another chance", "unread", true) }}
         {% else %}{{ change("Read it again", "reading", true) }}{{ change("Mark as not read", "unread") }}{% endif %}
@@ -52,7 +53,7 @@
     </section>
     <section class="box stack">
       <h2>Your reading</h2>
-      <div class="row"><span>Status</span>{{ status(book.id, book.title, now, true) }}</div>
+      <div class="row"><span>Status</span>{{ status(book.id, book.title, now, true, owned) }}</div>
       {% if event %}{% if times > 1 %}<p>You've read it {{ times }} times. This is about the last time.</p>{% endif %}
       {% include "read_it.html" %}
       {% else %}<p class="quiet">Once you've read it, you can add the date and how you liked it here.</p>{% endif %}

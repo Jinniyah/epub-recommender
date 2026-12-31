@@ -8,7 +8,7 @@
     {% if numbered %}<td>{{ book.place }}</td>{% endif %}
     <td class="title"><a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a></td>
     <td>{{ book.formats or "Not in your library" }}</td>
-    <td>{{ status(book.id, book.title, book.now) }}</td>
+    <td>{{ status(book.id, book.title, book.now, owned=book.owned) }}</td>
   </tr>
   {% endfor %}
   </tbody>

@@ -1,3 +1,4 @@
+import datetime
 import json
 
 import pytest
@@ -194,3 +195,14 @@ def test_a_libib_row_that_fits_two_works_isnt_linked(con, add, libib_row):
     libib_row()
     catalog.update_works(con)
     assert con.execute("SELECT work_id FROM libib_row").fetchone()[0] is None
+
+
+def test_the_tbr_list_stays_after_a_scan_also_when_two_works_become_one(con, add, work_of):
+    kept, first, second = add(), add("Quillet"), add("Quilet")
+    catalog.update_works(con)
+    for copy in (kept, second):
+        history.change(con, work_of(copy), "tbr", datetime.date(2001, 3, 4))
+    catalog.update_works(con)
+    assert history.tbr(con) == [work_of(second), work_of(kept)]
+    catalog.merge_works(con, work_of(second), work_of(first))
+    assert history.tbr(con) == [work_of(first), work_of(kept)]

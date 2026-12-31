@@ -1,4 +1,4 @@
-{# What can be done with a pick. `book.started` is the change, if it was started just now. #}
+{# What can be done with a pick. `book.started` is the change, if it was started just now, and `book.tbr` is for a listed one. #}
 <div class="row actions" id="actions-{{ book.id }}">
   {% if book.started %}
   <strong>Reading since today</strong>
@@ -7,6 +7,8 @@
   {% else %}
   <button type="button" class="button main" data-post="/books/{{ book.id }}/status" data-send='{{ {"status": "reading", "search": number}|tojson }}'>Start reading</button>
   <button type="button" class="button" data-post="/books/{{ book.id }}/status" data-send='{{ {"status": "read", "search": number}|tojson }}'>Read it</button>
+  {% if book.tbr %}<a href="/tbr">On your TBR list</a>
+  {% else %}<button type="button" class="button" data-post="/books/{{ book.id }}/status" data-send='{{ {"status": "tbr", "search": number}|tojson }}'>Add to TBR</button>{% endif %}
   <details class="menu">
     <summary class="button">More</summary>
     <div class="menu-items">

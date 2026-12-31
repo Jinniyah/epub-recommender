@@ -99,6 +99,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .chip.add { border-style: dashed; color: var(--action); font-weight: 600; }
 .tag { padding: .125rem var(--space-s); border-radius: var(--round-s); background: var(--tag); font-size: .8125rem; }
+.tag.on { background: var(--action); color: var(--paper); font-weight: 600; }
 .note { padding: var(--space-s) .75rem; border-radius: var(--round-s); background: var(--note); font-size: .875rem; }
 .end { align-items: center; text-align: center; }
 
@@ -155,14 +156,14 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .button.bright { border-color: var(--bright); background: var(--bright); }
 .button.bright:hover { border-color: var(--paper); background: var(--paper); }
 .now { display: flex; flex-direction: column; gap: var(--space); background: var(--now); }
-.progress { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--space); margin: 0; padding: 0; list-style: none; }
-.progress:empty { display: none; }
-.progress li { display: flex; gap: .75rem; align-items: center; padding: .75rem; border-radius: var(--space); background: var(--paper); }
-.progress [draggable="true"] { cursor: grab; }
-.progress .dragged { opacity: .45; }
-.progress .target { box-shadow: 0 0 0 3px var(--action); }
-.progress .stack { flex: 1; gap: .25rem; min-width: 0; }
-.progress .stack > *, .progress .status { max-width: 100%; }
+.order { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: var(--space); margin: 0; padding: 0; list-style: none; }
+.order:empty { display: none; }
+.order li { display: flex; gap: .75rem; align-items: center; padding: .75rem; border-radius: var(--space); background: var(--paper); }
+.order [draggable="true"] { cursor: grab; }
+.order .dragged { opacity: .45; }
+.order .target { box-shadow: 0 0 0 3px var(--action); }
+.order .stack { flex: 1; gap: .25rem; min-width: 0; }
+.order .stack > *, .order .status { max-width: 100%; }
 .numbered { position: relative; flex: none; }
 .numbered .cover { display: block; width: 4.25rem; height: 6.375rem; }
 .numbered span { position: absolute; top: .25rem; left: .25rem; min-width: 1.5rem; border-radius: .75rem; background: var(--paper);
@@ -171,6 +172,13 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .arrow { width: var(--touch); height: var(--touch); padding: .8125rem; border: 0; border-radius: var(--round-s); background: var(--tag); color: var(--action); cursor: pointer; }
 .arrow svg { display: block; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .arrow[aria-disabled] { opacity: .35; cursor: default; }
+
+/* The TBR list has one book on each line */
+.order.long { grid-template-columns: 1fr; }
+.order.long li { flex-wrap: wrap; }
+.order.long .stack { flex: 1 1 14rem; }
+.moves { flex-wrap: nowrap; }
+.button[aria-disabled] { opacity: .35; cursor: default; }
 
 /* ---- Finding a book, and lists of books */
 .find { flex: 1 1 20rem; flex-wrap: nowrap; }

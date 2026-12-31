@@ -1,0 +1,13 @@
+{# What moves a book in a list of the reader's own order. The arrows stay at the ends of the list, so the keyboard keeps its place. #}
+{% macro way(url, id, title, name, to, total) %}
+<button type="button" id="{{ name|replace(" ", "-") }}-{{ id }}" aria-label="Move {{ title }} {{ name }}"
+        class="{{ "button" if name == "to the top" else "arrow" }}"
+        {% if 1 <= to <= total %}data-post="{{ url }}/{{ id }}/place" data-send='{{ {"place": to}|tojson }}'{% else %}aria-disabled="true"{% endif %}>{{ caller() }}</button>
+{% endmacro %}
+{% macro arrows(url, id, title, place, total) %}
+{% call way(url, id, title, "up", place - 1, total) %}<svg aria-hidden="true" viewBox="0 0 18 18"><path d="M3 12 L9 6 L15 12"/></svg>{% endcall %}
+{% call way(url, id, title, "down", place + 1, total) %}<svg aria-hidden="true" viewBox="0 0 18 18"><path d="M3 6 L9 12 L15 6"/></svg>{% endcall %}
+{% endmacro %}
+{% macro to_top(url, id, title, place, total) %}
+{% call way(url, id, title, "to the top", 1 if place > 1 else 0, total) %}To the top{% endcall %}
+{% endmacro %}

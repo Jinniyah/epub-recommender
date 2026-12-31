@@ -466,7 +466,8 @@ def test_an_answer_the_book_cant_have_is_refused(app, violent, con, data):
 
 
 @pytest.mark.parametrize("status, line, buttons", [
-    ("unread", "", ["Start reading", "Read it", "Life is too short"]),
+    ("unread", "", ["Start reading", "Add to TBR", "Read it", "Life is too short"]),
+    ("tbr", "your TBR list</a>.", ["Start reading", "Take off TBR", "Read it", "Life is too short"]),
     ("reading", "reading this, since", ["Read it", "Life is too short", "Stop reading"]),
     ("read", "read this, finished", ["Read it again", "Mark as not read"]),
     ("loved", "read this, finished", ["Read it again", "Mark as not read"]),
@@ -698,3 +699,76 @@ def test_home_knows_which_books_are_only_on_paper(app, add, con, three):
         con.execute("UPDATE copy SET path = NULL, medium = 'physical', libib_id = '1' WHERE work_id = ?", (three[0],))
     page = app.get("/").text
     assert "Check your physical library" in page and page.count("Show in folder") == 2
+
+
+def on_the_list(app):
+    return re.findall(r'<h2><a id="book-\d+".*?>(.*?)</a>', app.get("/tbr").text)
+
+
+def test_an_empty_tbr_list_says_how_to_add_a_book(app, add):
+    add("Harbor")
+    page = app.get("/tbr").text
+    assert "Your list is empty" in page and "Press Add to TBR" in page and on_the_list(app) == []
+
+
+def test_add_to_tbr_on_a_card_puts_it_on_top_and_keeps_the_card(app, add):
+    for title in ("Harbor", "Quillet"):
+        add(title)
+    here = app.search()
+    app.post("/books/1/status", status="tbr")
+    done = app.post("/books/2/status", status="tbr", search=1).json
+    assert "on top of your TBR list" in done["message"] and "On your TBR list" in done["swap"]["actions-2"]
+    assert on_the_list(app) == ["Quillet", "Harbor"]
+    page = app.get(here).text
+    assert page.count('<span class="tag on">TBR</span>') == 2 and "Add to TBR" not in page and "on your TBR list" in page
+    undo(app, done)
+    assert on_the_list(app) == ["Harbor"]
+
+
+def test_the_tbr_list_can_be_put_in_another_order(app, add):
+    for title in ("Harbor", "Quillet", "Zarrow"):
+        app.post(f"/books/{add(title)}/status", status="tbr")
+    assert "is now number 1 of 3" in app.post("/tbr/2/place", place=1).json["message"]
+    assert on_the_list(app) == ["Quillet", "Zarrow", "Harbor"]
+    assert app.post("/tbr/1/place", place=4).status_code == 400
+
+
+def test_take_off_the_list_has_undo(app, add):
+    app.post(f"/books/{add('Harbor')}/status", status="tbr")
+    done = press(app, app.get("/tbr").text, "Take off the list").json
+    assert "is off your TBR list" in done["message"] and on_the_list(app) == []
+    undo(app, done)
+    assert on_the_list(app) == ["Harbor"]
+
+
+def test_a_listed_book_that_left_the_library_stays_and_says_so(app, add, con):
+    app.post(f"/books/{add('Harbor')}/status", status="tbr")
+    with con:
+        con.execute("UPDATE copy SET status = 'missing'")
+    page = app.get("/tbr").text
+    assert "Not in your library" in page and "Take off the list" in page and ">Start reading<" not in page
+
+
+@pytest.mark.parametrize("status, offered", [("unread", True), ("didnt_finish", True), ("read", False), ("loved", False)])
+def test_the_dropdown_offers_tbr_only_for_a_book_that_can_be_listed(app, add, status, offered):
+    work = add("Harbor", series="Lantern", number=1)
+    if status != "unread":
+        app.post(f"/books/{work}/status", status=status)
+    assert ('<option value="tbr"' in app.get("/series/1").text) == offered
+
+
+def test_a_series_where_only_a_book_was_turned_down_isnt_started(app, add):
+    works = [add(title, series="Lantern", number=number) for number, title in enumerate(("Harbor", "Quillet", "Zarrow"), 1)]
+    app.post(f"/books/{works[0]}/status", status="didnt_finish")
+    app.post(f"/books/{works[2]}/status", status="tbr")
+    page = app.get("/series/1").text
+    assert "You haven&#39;t started this series" in page or "You haven't started this series" in page
+    assert "Start with book 2, Quillet." in page and "Start with another book" in page
+
+
+def test_a_card_says_that_the_tbr_list_helped_also_when_other_reasons_count_more(app, add):
+    add("Harbor", profile_changes={"genre_primary": "mystery", "tone": ["dark", "whimsical", "hopeful"], "ending": "happy"})
+    app.post("/books/1/status", status="tbr")
+    page = app.get(app.search(genres=["mystery"], tones=["dark", "whimsical", "hopeful"], endings=["happy"])).text
+    why = re.search(r"<strong>Why this one:</strong> (.*?)</p>", page, re.DOTALL)[1]
+    assert "on your TBR list" in why and "mystery" in why

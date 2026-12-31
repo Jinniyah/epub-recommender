@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from builders import add_copy, add_row, add_work
 
-from epub_recommender import answers, picks, profiles, ranking, wishes
+from epub_recommender import answers, history, picks, profiles, ranking, wishes
 from epub_recommender.common.llm import Answer, LLMError, Usage
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
 from epub_recommender.search import results
@@ -266,3 +266,11 @@ def test_the_place_of_a_rejected_book_goes_to_the_next_best(con, add, find, sear
     works = [add(f"Harbor {number}") for number in range(8)]
     say(works[2])
     assert [pick.work_id for pick in picks.fill(con, find(search=search)[1].picks)] == [*works[:2], *works[3:7]]
+
+
+def test_the_tbr_list_moves_a_book_up_but_never_past_a_filter(con, add, find):
+    add("Harbor")
+    works = [add("Quillet"), add("Zarrow", audience="children")]
+    for work in works:
+        history.change(con, work, "tbr", TODAY)
+    assert find(audiences=["adult"])[0] == ["Quillet", "Harbor"]

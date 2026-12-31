@@ -146,3 +146,25 @@ def test_the_romance_pairing_never_changes_the_order(book, ranked):
     books = {number: book({"romance": 2}, romance_pairing=[{"pairing": pairing, "role": "main"}])
              for number, pairing in enumerate(profiles.PAIRINGS)}
     assert len({pick.score for pick in ranked(books, scales=[wish("romance", 2, 3)])}) == 1
+
+
+def test_a_higher_place_on_the_tbr_list_gives_a_bigger_boost_and_the_reason_says_so(book, silent):
+    books = {HARBOR: book(), LANTERN: book(), QUILLET: book()}
+    picks = rank(books, silent, listed={QUILLET: 1.0, LANTERN: 0.75})
+    assert order(picks) == [QUILLET, LANTERN, HARBOR]
+    assert ["it's on your TBR list" in pick.why for pick in picks] == [True, True, False]
+
+
+@pytest.mark.parametrize("wanted, fits, not_quite", [
+    ({"genres": ["mystery"]}, {"genre_primary": "mystery"}, {"genre_primary": "horror", "genre_secondary": ["mystery"]}),
+    ({"genres": ["mystery"]}, {"genre_primary": "mystery"}, {"genre_primary": "horror"}),
+    ({"tones": ["whimsical"]}, {"tone": ["whimsical"]}, {"tone": ["dark"]}),
+])
+def test_a_listed_book_that_doesnt_fit_the_request_never_passes_one_that_does(book, silent, wanted, fits, not_quite):
+    books = {HARBOR: book(**{"genre_secondary": []} | not_quite), LANTERN: book(**{"genre_secondary": []} | fits)}
+    assert order(rank(books, silent | wanted, listed={HARBOR: 1.0})) == [LANTERN, HARBOR]
+
+
+def test_the_tbr_list_doesnt_lift_a_book_with_something_the_reader_wants_to_avoid(book, silent):
+    [warned] = rank({HARBOR: book(content_warnings=["torture"])}, silent | {"avoid": ["torture"]}, listed={HARBOR: 1.0})
+    assert warned.why == []

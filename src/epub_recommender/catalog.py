@@ -58,6 +58,7 @@ def merge_works(con: sqlite3.Connection, work: int, into: int) -> None:
     """Two works turned out to be one. Everything known about `work` moves, so no history is lost."""
     for table in ("copy", "reading_event", "profile", "feedback", "event_log", "libib_row"):
         con.execute(f"UPDATE {table} SET work_id = ? WHERE work_id = ?", (into, work))
+    con.execute("UPDATE OR IGNORE list_item SET work_id = ? WHERE work_id = ?", (into, work))  # ignored: both are in the list
     con.execute("UPDATE series SET entry_work_id = ? WHERE entry_work_id = ?", (into, work))
     con.execute("DELETE FROM work WHERE id = ?", (work,))
 
