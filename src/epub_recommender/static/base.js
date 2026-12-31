@@ -81,8 +81,10 @@ async function act(url, data) {
       await refresh();
       return back.message;
     }), done.more);
+    return true;
   } catch (error) {
     complain(error.message);
+    return false;
   }
 }
 
@@ -92,7 +94,7 @@ document.addEventListener("submit", async (event) => {
   const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
   button.disabled = true;
   if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait);
-  await act(event.target.dataset.post, contents(event.target));
+  await act(event.target.dataset.post, { ...JSON.parse(event.target.dataset.with ?? "{}"), ...contents(event.target) });
   button.disabled = false;
 });
 document.addEventListener("click", async (event) => {
@@ -113,6 +115,53 @@ function contents(form) {
   }
   return data;
 }
+
+// A dropdown for the reading status. The arrow keys change it at once, so that only counts after Enter or leaving it
+let typed = false;
+async function choose(list) {
+  if (list.value === list.dataset.now) return;
+  const before = list.dataset.now;
+  list.dataset.now = list.value; // so leaving it while this runs doesn't send it twice
+  const done = await act(list.dataset.status, { ...JSON.parse(list.dataset.with), status: list.value });
+  if (!done) list.value = list.dataset.now = before;
+}
+document.addEventListener("pointerdown", (event) => { if (event.target.closest("select[data-status]")) typed = false; });
+document.addEventListener("keydown", (event) => {
+  const list = event.target.closest("select[data-status]");
+  if (!list) return;
+  const waiting = typed && list.value !== list.dataset.now;
+  if (event.key === "Enter" && waiting) {
+    event.preventDefault();
+    typed = false;
+    choose(list);
+  } else if (event.key === "Escape" && waiting) {
+    list.value = list.dataset.now;
+    say("Nothing was changed.");
+  } else if (event.key === " " || event.key === "Enter" || event.altKey) {
+    typed = false; // these open the list, and there a choice is only made with Enter or a click
+  } else if (event.key !== "Tab" && event.key !== "Shift") {
+    typed = true;
+  }
+});
+document.addEventListener("change", (event) => {
+  const list = event.target.closest("select[data-status]");
+  if (!list) return;
+  if (!typed) choose(list);
+  else say(`Press Enter to choose “${list.selectedOptions[0].text}”, or Esc to leave it as it was.`);
+});
+document.addEventListener("focusout", (event) => {
+  const list = event.target.closest?.("select[data-status]");
+  if (!list || !typed) return;
+  typed = false;
+  choose(list);
+});
+
+// Going back keeps the place on the page and the way back from there. The link itself works too, such as in a new tab
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("a[data-back]") || event.ctrlKey || event.shiftKey || event.metaKey || history.length < 2) return;
+  event.preventDefault();
+  history.back();
+});
 
 // The one panel. The browser keeps Tab inside it, closes it with Esc and gives the focus back to where it was
 document.addEventListener("click", async (event) => {

@@ -145,16 +145,6 @@ def said(con: sqlite3.Connection, search: int) -> list[Said]:
            WHERE f.search_id = ? AND f.undone_at IS NULL ORDER BY f.id DESC""", (search,))]
 
 
-def of_event(con: sqlite3.Connection, event: int) -> int | None:
-    """The answer that a reading event came with. Undoing that answer also undoes the event."""
-    row = con.execute("SELECT f.id FROM feedback f JOIN reading_event e ON e.batch_id = 'answer ' || f.id WHERE e.id = ?", (event,)).fetchone()
-    return row[0] if row else None
-
-
-def event_of(con: sqlite3.Connection, answer: int) -> int:
-    return con.execute("SELECT id FROM reading_event WHERE batch_id = ?", (_batch(answer),)).fetchone()[0]
-
-
 def gone(con: sqlite3.Connection, search: int) -> set[int]:
     """The books that this search doesn't show any more."""
     return {work for (work,) in con.execute("SELECT work_id FROM feedback WHERE search_id = ? AND undone_at IS NULL", (search,))}

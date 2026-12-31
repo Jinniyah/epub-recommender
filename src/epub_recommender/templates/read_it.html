@@ -1,20 +1,20 @@
+{# How it was and when. `here` is true on the book page and false in the message bar; `since` is the change before this one,
+   and `answer` what was said in a search, if that made it read. #}
+{% set key = "here-" if here else "" %}
 <div class="row" role="group" aria-label="How was it?">
   <span>How was it?</span>
   {% for stars, opinion in opinions.items() %}
-  <button type="button" class="chip" id="opinion-{{ stars }}" aria-pressed="{{ "true" if event.rating == stars else "false" }}"
-          data-post="/readings/{{ event.id }}/rating" data-send='{{ {"rating": stars}|tojson }}'>{{ opinion }}</button>
+  <button type="button" class="chip" id="{{ key }}opinion-{{ stars }}" aria-pressed="{{ "true" if event.rating == stars else "false" }}"
+          data-post="/readings/{{ event.id }}/rating" data-send='{{ {"rating": stars, "here": here, "since": since, "answer": answer}|tojson }}'>{{ opinion }}</button>
   {% endfor %}
+  {% if event.rating and event.rating not in opinions %}<span class="quiet">You gave it {{ "%g"|format(event.rating) }} of 5 stars.</span>{% endif %}
 </div>
-<form class="row" data-post="/readings/{{ event.id }}/date">
+<form class="row" data-post="/readings/{{ event.id }}/date" data-with='{{ {"here": here, "since": since, "answer": answer}|tojson }}'>
   <label class="row">Finished on <input class="field date" type="date" name="date" value="{{ event.date or "" }}" max="{{ today }}"></label>
-  <button class="button" id="save-date">Save date</button>
+  <button class="button" id="{{ key }}save-date">Save date</button>
   {% if event.date %}
-  <button type="button" class="button link" id="forget-date" data-post="/readings/{{ event.id }}/date" data-send='{"date": ""}'>I don't remember</button>
+  {% if event.date|length < 10 %}<span class="quiet">So far, the app knows {{ event.date }}.</span>{% endif %}
+  <button type="button" class="button link" id="{{ key }}forget-date" data-post="/readings/{{ event.id }}/date"
+          data-send='{{ {"date": "", "here": here, "since": since, "answer": answer}|tojson }}'>I don't remember</button>
   {% else %}<span class="quiet">Date unknown</span>{% endif %}
 </form>
-{% if offer %}
-<div class="row">
-  <span>Next in the series: <strong>{{ offer.title }}</strong>. {{ offer.note }}</span>
-  <button type="button" class="button main" data-post="/books/{{ offer.id }}/start" data-send="{}">Start reading</button>
-</div>
-{% endif %}

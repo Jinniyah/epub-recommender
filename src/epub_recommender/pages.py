@@ -1,15 +1,17 @@
 """The pages that need the library: asking for books, and the results (UI-4). The security rules are in web.py."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import answers, cards, chips, db, folders, history, picks, rerank, search, wishes
+from . import answers, cards, chips, db, folders, history, lookup, picks, profiles, rerank, search, wishes
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
@@ -40,6 +42,22 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         if library().execute(f"SELECT 1 FROM {table} WHERE id = ?", (number,)).fetchone() is None:
             abort(404)
         return number
+
+    app.jinja_env.globals["STATUSES"] = history.CHOICES
+
+    @app.context_processor
+    def ways_back():
+        return {"back": back}
+
+    def back() -> dict[str, str] | None:
+        """The page of the app that the reader came from, unless it's Home, which every page has a button for."""
+        came = urlsplit(request.referrer or "")
+        page = re.fullmatch(r"/(searches|books)/(\d{1,18})", came.path)
+        if came.netloc != request.host or came.path == request.path or page is None:
+            return None
+        names = {"searches": "SELECT 'your picks' FROM search WHERE id = ?", "books": "SELECT title FROM work WHERE id = ?"}
+        name = library().execute(names[page[1]], (int(page[2]),)).fetchone()
+        return {"url": came.path + (f"?{came.query}" if came.query else ""), "name": name[0]} if name else None
 
     def title_of(work: int) -> str:
         return library().execute("SELECT title FROM work WHERE id = ?", (work,)).fetchone()[0]
@@ -91,20 +109,43 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         number = _sent(search=0)["search"]
         return saved(number) if number else None
 
-    @app.post("/books/<int:work>/start")
-    def start_reading(work: int):
-        event = history.start(library(), saved(work, "work"), date.today(), picked_in())
-        return jsonify(message=f"Started \u201c{title_of(work)}\u201d.", undo=_undo(event),
-                       swap={f"actions-{work}": render_template("actions.html", book={"id": work, "started": event})})
+    @app.get("/books/<int:work>")
+    def book(work: int):
+        con = library()
+        facts, wishes_now = lookup.book(con, saved(work, "work")), dict.fromkeys(("format", "version"), NOT_SAID)
+        owned = any(copy["status"] == "present" for copy in facts["copies"])
+        best = picks.best_copy(con, work, wishes_now, settings.app.prefer_cleaned) if owned else None
+        reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
+        return render_template(
+            "book.html", book=cards.top(con, work, best, covers), now=history.choice_of(reading), times=reading.times_read,
+            line=cards.reading_line(reading, facts["reading_events"]), event=event, opinions=OPINIONS, today=date.today().isoformat(),
+            since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
+            found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
+            words=cards.in_words(profile) if profile else None, made=profile and profile["created_at"][:10],
+            sure="sure" if profile and profile["confidence"] >= profiles.UNSURE else "not sure")
 
-    @app.post("/books/<int:work>/finish")
-    def read_it(work: int):
-        return finished(history.finish(library(), saved(work, "work"), date.today(), picked_in()))
+    @app.post("/books/<int:work>/status")
+    def change_status(work: int):
+        """Start reading, Read it and Life is too short, on a card, on the book page and in every dropdown."""
+        con, sent = library(), _sent(status="", here=False)
+        number = history.change(con, saved(work, "work"), sent["status"], date.today(), picked_in())
+        now, title = history.readings(con).get(work, history.Reading()), title_of(work)
+        if sent["status"] in ("read", "loved"):
+            return finished(work, number, sent["here"])
+        if now.status == "read":
+            message = f"You read “{title}” before, so it still counts as read."
+        else:
+            message = {"reading": f"Started “{title}”.", "unread": f"“{title}” is marked as not read.",
+                       "didnt_finish": f"Life is too short for “{title}”. It won't be suggested again."}[now.status]
+        done = {"message": message, "undo": _undo(number), "mark": True}
+        if sent["status"] == "reading" and not sent["here"]:
+            done["swap"] = {f"actions-{work}": render_template("actions.html", book={"id": work, "started": number})}
+        return jsonify(done)
 
-    @app.post("/books/<int:work>/give-up")
-    def life_is_too_short(work: int):
-        event = history.give_up(library(), saved(work, "work"), date.today(), picked_in())
-        return jsonify(message=f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.", undo=_undo(event), mark=True)
+    @app.post("/changes/<int:number>/undo")
+    def take_back(number: int):
+        history.take_back(library(), saved(number, "event_log"))
+        return jsonify(message="Undone.")
 
     @app.post("/books/<int:work>/show")
     def show_in_folder(work: int):
@@ -140,7 +181,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
         given = answers.give(con, saved(number), saved(work, "work"), settings.llm, sent["codes"], sent["words"], sent["outcome"],
                              sent["remember"], lambda question: ask_ai(answers.PROMPT, question, answers.SCHEMA))
         if sent["outcome"] == "read":
-            return finished(answers.event_of(con, given.id), given.problem)
+            return finished(work, answer=given.id, problem=given.problem)
         message = (f"Not today: \u201c{title_of(work)}\u201d is gone from this search." if sent["outcome"] == "not_today"
                    else f"Life is too short for \u201c{title_of(work)}\u201d. It won't be suggested again.")
         return jsonify(message=f"{message} {given.problem}".strip(), undo=_undo_answer(given.id), mark=True)
@@ -152,36 +193,39 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
 
     @app.post("/readings/<int:event>/rating")
     def rate(event: int):
-        rating = _sent(rating=0)["rating"]
-        if rating not in OPINIONS:
+        sent = _sent(rating=0, here=False, since=0, answer=0)
+        if sent["rating"] not in OPINIONS:
             raise AppError("Choose one of the answers.")
-        history.rate(library(), event, rating)
-        return finished(event)
+        change = history.rate(library(), saved(event, "reading_event"), sent["rating"], sent["since"])
+        return finished(book_of(event), change, sent["here"], sent["answer"])
 
     @app.post("/readings/<int:event>/date")
     def set_date(event: int):
-        history.set_date(library(), event, _sent(date="")["date"], date.today())
-        return finished(event)
+        sent = _sent(date="", here=False, since=0, answer=0)
+        change = history.set_date(library(), saved(event, "reading_event"), sent["date"], date.today(), sent["since"])
+        return finished(book_of(event), change, sent["here"], sent["answer"])
 
-    @app.post("/readings/<int:event>/undo")
-    def take_back(event: int):
-        history.take_back(library(), event)
-        return jsonify(message="Undone.")
+    def book_of(event: int) -> int:
+        return library().execute("SELECT work_id FROM reading_event WHERE id = ?", (event,)).fetchone()[0]
 
-    def finished(event: int, problem: str = ""):
-        """What the message bar shows after Read it: how it was, when, and the next book after a loved one."""
+    def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, problem: str = ""):
+        """What the message bar shows after Read it: how it was, when, and the next book after a loved one.
+
+        The book page has the first two itself (`here`). `answer` is what was said in a search that made it read, so Undo takes
+        back that answer too.
+        """
         con = library()
-        row = con.execute("SELECT id, work_id, date, rating FROM reading_event WHERE id = ?", (event,)).fetchone()
-        loved, following = row["rating"] == 5, picks.next_owned(con, row["work_id"])
-        offer = {"id": following[0], "title": title_of(following[0]), "note": following[1]} if loved and following else None
-        answered = answers.of_event(con, event)
-        return jsonify(message=f"Marked \u201c{title_of(row['work_id'])}\u201d as read. {problem}".strip(), mark=True,
-                       undo=_undo_answer(answered) if answered else _undo(event),
-                       more=render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), offer=offer))
+        row, following = history.last_finish(con, work), picks.next_owned(con, work)
+        offer = {"id": following[0], "title": title_of(following[0]), "note": following[1]} if row["rating"] == history.LOVED and following else None
+        more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), since=change, answer=answer,
+                                                  here=False)
+        return jsonify(message=f"Marked “{title_of(work)}” as read. {problem}".strip(), mark=True,
+                       undo=_undo_answer(answer) if answer else _undo(change),
+                       more=more + (render_template("next.html", offer=offer) if offer else ""))
 
 
-def _undo(event: int) -> dict[str, Any]:
-    return {"url": f"/readings/{event}/undo", "data": {}}
+def _undo(change: int) -> dict[str, Any]:
+    return {"url": f"/changes/{change}/undo", "data": {}}
 
 
 def _undo_answer(answer: int) -> dict[str, Any]:

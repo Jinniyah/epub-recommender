@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "status.html" import status %}
+{% macro change(label, choice, main=false) %}
+<button type="button" class="button{% if main %} main{% endif %}" id="do-{{ choice }}" data-post="/books/{{ book.id }}/status"
+        data-send='{{ {"status": choice, "here": true}|tojson }}'>{{ label }}</button>
+{% endmacro %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block main %}
+<article class="box stack detail">
+  <div class="card-top">
+    <img class="cover large" src="/covers/{{ book.cover }}" alt="" width="232" height="348">
+    <div class="stack">
+      <h1>{{ book.title }}</h1>
+      {% if book.authors %}<p>{{ book.authors }}</p>{% endif %}
+      {% if book.series %}<p>{{ book.series }}. {{ book.owned }}</p>{% endif %}
+      {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
+      {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
+      {% if line %}<p class="note">{{ line }}</p>{% endif %}
+      <div class="row">
+        {% if now == "unread" %}{{ change("Start reading", "reading", true) }}{{ change("Read it", "read") }}{{ change("Life is too short", "didnt_finish") }}
+        {% elif now == "reading" %}{{ change("Read it", "read", true) }}{{ change("Life is too short", "didnt_finish") }}{{ change("Stop reading", "unread") }}
+        {% elif now == "didnt_finish" %}{{ change("Give it another chance", "unread", true) }}
+        {% else %}{{ change("Read it again", "reading", true) }}{{ change("Mark as not read", "unread") }}{% endif %}
+      </div>
+    </div>
+  </div>
+  {% if book.profile %}{% include "scores.html" %}
+  {% else %}<p class="note">The AI hasn't described this book yet, so it can't be suggested.</p>{% endif %}
+</article>
+<div class="halves">
+  {% if words %}
+  <section class="box stack">
+    <h2>What it's like</h2>
+    <dl class="facts">{% for name, text in words.items() %}<dt>{{ name }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+    <p class="quiet">Written by AI on {{ made }}, from the title, the author, and the series, length and description if they were known.
+      It was {{ sure }} about this book.</p>
+  </section>
+  {% endif %}
+  <div class="stack">
+    <section class="box stack">
+      <h2>Your copies</h2>
+      {% for copy in copies %}
+      <div class="row between copy">
+        <div>
+          <p><strong>{{ copy.kind }}</strong>{% if copy.narrator %}, read by {{ copy.narrator }}{% endif %}</p>
+          <p class="quiet">{{ copy.place }}</p>
+        </div>
+        {% if copy.shown %}<button type="button" class="button" data-post="/copies/{{ copy.id }}/show" data-send="{}">Show in folder</button>{% endif %}
+      </div>
+      {% else %}<p>You don't own a copy of its own.</p>{% endfor %}
+      {% for other in found_in %}<p>It's also in {{ other }}.</p>{% endfor %}
+    </section>
+    <section class="box stack">
+      <h2>Your reading</h2>
+      <div class="row"><span>Status</span>{{ status(book.id, book.title, now, true) }}</div>
+      {% if event %}{% if times > 1 %}<p>You've read it {{ times }} times. This is about the last time.</p>{% endif %}
+      {% include "read_it.html" %}
+      {% else %}<p class="quiet">Once you've read it, you can add the date and how you liked it here.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% if book.described %}
+<section class="box stack"><h2>Description</h2><p>{{ book.described.text }}</p><p class="quiet">From {{ book.described.source }}.</p></section>
+{% endif %}
+{% endblock %}
