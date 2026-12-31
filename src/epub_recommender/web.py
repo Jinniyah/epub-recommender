@@ -73,10 +73,6 @@ def create_app(port: int, token: str, on_exit: Callable[[], None], covers: Path 
         log.exception("Unexpected error")
         return explain("Something went wrong inside the app. The details are in its log file.", 500)
 
-    @app.get("/")
-    def home():
-        return render_template("home.html")
-
     @app.get("/covers/<int:copy>")
     def cover(copy: int):
         file = cover_path(covers, copy)

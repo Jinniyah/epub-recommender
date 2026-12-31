@@ -11,7 +11,22 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, g, jsonify, render_template, request
 
-from . import answers, cards, chips, db, finding, folders, history, lookup, picks, profiles, rerank, search, wishes
+from . import (
+    answers,
+    cards,
+    chips,
+    db,
+    finding,
+    folders,
+    history,
+    lookup,
+    ordering,
+    picks,
+    profiles,
+    rerank,
+    search,
+    wishes,
+)
 from .common.llm import Answer
 from .config import Config
 from .details import COVERS
@@ -20,6 +35,8 @@ from .names import natural
 from .wishes import NOT_SAID
 
 SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
+IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adventure, nothing above PG-13",
+         "a true story about the sea", "something sad with a hopeful end, on audio")
 OPINIONS = {5: "Loved it", 3: "Fine", 1: "Not for me"}  # stars
 AskAI = Callable[[str, str, Mapping[str, Any]], Answer]  # the instructions, the question, and the form of the answer
 
@@ -64,6 +81,23 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
 
     def title_of(work: int) -> str:
         return library().execute("SELECT title FROM work WHERE id = ?", (work,)).fetchone()[0]
+
+    @app.get("/")
+    def home():
+        con, now = library(), history.in_progress(library())
+        reading = [book | {"since": now[book["id"]], "digital": bool(folders.digital_copies(con, book["id"]))}
+                   for book in finding.rows(con, lookup.books(con, list(now)), covers)]
+        return render_template("home.html", reading=reading, ideas=IDEAS)
+
+    @app.post("/reading/<int:work>/place")
+    def move_book(work: int):
+        """Another place in the list of books in progress."""
+        con, place = library(), _sent(place=0)["place"]
+        now = list(history.in_progress(con))
+        if work not in now or not 1 <= place <= len(now):
+            raise AppError("That list has changed. Refresh the page and try again.")
+        ordering.move(con, ordering.READING, now, work, place)
+        return jsonify(message=f"“{title_of(work)}” is now number {place} of {len(now)}.")
 
     @app.post("/searches")
     def start_search():

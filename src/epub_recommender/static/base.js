@@ -96,18 +96,19 @@ document.addEventListener("submit", async (event) => {
     return;
   }
   const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
-  button.disabled = true;
+  if (button.dataset.busy) return;
+  button.dataset.busy = "yes"; // a disabled button would lose the keyboard focus
   if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait);
   await act(event.target.dataset.post, { ...JSON.parse(event.target.dataset.with ?? "{}"), ...contents(event.target) });
-  button.disabled = false;
+  delete button.dataset.busy;
 });
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-post]");
-  if (!button) return;
+  if (!button || button.dataset.busy) return;
   closeMenu(button.closest("details.menu"));
-  button.disabled = true;
+  button.dataset.busy = "yes";
   await act(button.dataset.post, JSON.parse(button.dataset.send));
-  button.disabled = false;
+  delete button.dataset.busy;
 });
 
 // What a form holds. A box with a value of its own is one of a list, any other box is yes or no
@@ -177,6 +178,44 @@ document.addEventListener("click", async (event) => {
   history.replaceState(null, "", here);
   await refresh();
   document.getElementById(first)?.focus();
+});
+
+// Home: an example goes into the box, where the reader can still change it
+document.addEventListener("click", (event) => {
+  const idea = event.target.closest("[data-idea]");
+  if (!idea) return;
+  const box = document.getElementById("ask");
+  box.value = idea.textContent;
+  box.focus();
+});
+
+// Home: dragging a book in progress to its new place. The arrow buttons do the same
+let dragged = null;
+function mark(name, item) {
+  for (const old of document.querySelectorAll(`.progress .${name}`)) old.classList.remove(name);
+  item?.classList.add(name);
+}
+document.addEventListener("dragstart", (event) => {
+  dragged = event.target.closest?.("[data-drag]");
+  if (!dragged) return;
+  event.dataTransfer.effectAllowed = "move";
+  mark("dragged", dragged);
+});
+document.addEventListener("dragover", (event) => {
+  const place = dragged && event.target.closest("[data-drag]");
+  if (place) event.preventDefault(); // only then can it be dropped here
+  if (dragged) mark("target", place === dragged ? null : place);
+});
+document.addEventListener("drop", (event) => {
+  const place = dragged && event.target.closest("[data-drag]");
+  if (!place) return;
+  event.preventDefault();
+  if (place !== dragged) act(`/reading/${dragged.dataset.drag}/place`, { place: Number(place.dataset.place) });
+});
+document.addEventListener("dragend", () => {
+  dragged = null;
+  mark("dragged");
+  mark("target");
 });
 
 // The one panel. The browser keeps Tab inside it, closes it with Esc and gives the focus back to where it was
