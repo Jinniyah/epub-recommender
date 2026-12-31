@@ -80,6 +80,13 @@ def test_pages_share_one_stylesheet_and_have_no_styles_of_their_own(client, path
     assert page.count('rel="stylesheet"') == 1 and "<style" not in page and "style=" not in page
 
 
+def test_the_font_comes_from_the_app_itself_with_its_license(client):
+    styles = client.get("/static/base.css", headers={"Host": ADDRESS}).text
+    assert "://" not in styles
+    assert client.get("/static/fredoka.ttf", headers={"Host": ADDRESS}).status_code == 200
+    assert "SIL OPEN FONT LICENSE" in client.get("/static/fredoka-license.txt", headers={"Host": ADDRESS}).text
+
+
 def test_templates_escape_text_and_sanitize_blurbs(app):
     bad = '<p onclick="x()">Fun <script>steal()</script><a href="javascript:x()">read</a> <b>now</b><img src=x></p>'
     with app.test_request_context():
