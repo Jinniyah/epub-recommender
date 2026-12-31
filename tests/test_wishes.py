@@ -13,7 +13,7 @@ from epub_recommender.errors import AppError
 from epub_recommender.wishes import tidy
 
 AI = Llm()
-PINNED = {"1": "6b527b78726073b4", "2": "354cb0f30aa4f3d5"}
+PINNED = {"1": "6b527b78726073b4", "2": "354cb0f30aa4f3d5", "3": "ebb78fe58f49bd2e"}
 
 
 @pytest.fixture

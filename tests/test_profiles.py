@@ -9,7 +9,7 @@ from epub_recommender import profiles
 from epub_recommender.common import llm
 from epub_recommender.profiles import content_rating, pairing_label, tidy
 
-PINNED = {"3": "d16d7ebf957d8698"}
+PINNED = {"3": "d16d7ebf957d8698", "4": "34a444bd2c6f2dad"}
 
 
 @pytest.fixture
@@ -91,7 +91,8 @@ def test_small_faults_are_repaired_instead_of_asking_again(profile):
     ({"violence": 2, "profanity": 1}, [], "PG-13", ["violence 2 of 3"]),
     ({"sexual_content": 1}, ["war"], "PG-13", ["sexual content 1 of 3", "war"]),
     ({"violence": 3, "profanity": 3}, [], "R", ["violence 3 of 3", "profanity 3 of 3"]),
-    ({"violence": 2}, ["graphic violence"], "R", ["graphic violence"]),
+    ({"violence": 2}, ["graphic violence", "gore"], "PG-13", ["violence 2 of 3", "graphic violence", "gore"]),
+    ({"violence": 3}, ["graphic violence", "gore"], "R", ["violence 3 of 3"]),
     ({"sexual_content": 2}, [], "R", ["sexual content 2 of 3"]),
     ({"sexual_content": 3, "violence": 3}, ["gore"], "NC-17", ["sexual content 3 of 3"]),
     ({"politics": 3, "emotional_intensity": 3}, [], "G", []),

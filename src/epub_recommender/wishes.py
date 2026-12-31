@@ -20,7 +20,7 @@ from .spending import Ask
 Wishes = dict[str, Any]
 
 # A new version means that remembered requests are asked again. test_wishes.py checks that it changes when it has to.
-VERSION = "2"
+VERSION = "3"
 LONGEST_REQUEST = 500
 
 NOT_SAID = "not said"
