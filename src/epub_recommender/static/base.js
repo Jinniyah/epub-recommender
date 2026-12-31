@@ -65,7 +65,9 @@ async function act(url, data) {
       return;
     }
     const parts = Object.entries(done.swap ?? {});
-    if (parts.length && parts.every(([id]) => document.getElementById(id))) {
+    if (done.stay) {
+      // nothing on the page changed
+    } else if (parts.length && parts.every(([id]) => document.getElementById(id))) {
       for (const [id, html] of parts) document.getElementById(id).outerHTML = html;
     } else {
       await refresh();
@@ -92,9 +94,24 @@ document.addEventListener("submit", async (event) => {
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-post]");
   if (!button) return;
+  closeMenu(button.closest("details.menu"));
   button.disabled = true;
   await act(button.dataset.post, JSON.parse(button.dataset.send));
   button.disabled = false;
+});
+
+// A menu closes with Esc, with a choice, or with a press elsewhere. The keyboard goes back to its button
+function closeMenu(menu) {
+  if (!menu?.open) return;
+  const inside = menu.contains(document.activeElement);
+  menu.open = false;
+  if (inside) menu.querySelector("summary").focus();
+}
+document.addEventListener("click", (event) => {
+  for (const menu of document.querySelectorAll("details.menu[open]")) if (!menu.contains(event.target)) closeMenu(menu);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu(document.querySelector("details.menu[open]"));
 });
 document.addEventListener("change", (event) => {
   const group = event.target.closest("fieldset[data-post]");

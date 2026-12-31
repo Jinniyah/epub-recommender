@@ -2,9 +2,18 @@
 <div class="row actions" id="actions-{{ book.id }}">
   {% if book.started %}
   <strong>Reading since today</strong>
+  <button type="button" class="button" data-post="/books/{{ book.id }}/show" data-send="{}">Show in folder</button>
   <button type="button" class="button link" data-post="/readings/{{ book.started }}/undo" data-send="{}">Undo</button>
   {% else %}
   <button type="button" class="button main" data-post="/books/{{ book.id }}/start" data-send='{{ {"search": number}|tojson }}'>Start reading</button>
   <button type="button" class="button" data-post="/books/{{ book.id }}/finish" data-send='{{ {"search": number}|tojson }}'>Read it</button>
+  <details class="menu">
+    <summary class="button">More</summary>
+    <div class="menu-items">
+      <button type="button" data-post="/searches/{{ number }}/answers" data-send='{{ {"work": book.id}|tojson }}'>Not today</button>
+      <button type="button" data-post="/books/{{ book.id }}/give-up" data-send='{{ {"search": number}|tojson }}'>Life is too short</button>
+      <button type="button" data-post="/books/{{ book.id }}/show" data-send="{}">Show in folder</button>
+    </div>
+  </details>
   {% endif %}
 </div>

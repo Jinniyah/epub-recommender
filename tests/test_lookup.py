@@ -115,7 +115,7 @@ def test_a_book_shows_its_copies_history_and_profile(shelf, profile):
     give_profile(shelf, work, profile | {"romance_pairing": [{"pairing": "M/F", "role": "main"}],
                                          "content_warnings": ["war"], "changes_over_time": "Darker."})
     text = shown(shelf, "book", "Quiet Lake")
-    for part in ("Series: Lantern #1", "Reading: didn't finish, 2.5 of 5 stars", "stopped 2001-02, from manual: Too damp",
+    for part in ("Series: Lantern #1", "Reading: life is too short, 2.5 of 5 stars", "life is too short 2001-02, from manual: Too damp",
                  "ebook, epub, original, Kindle, present\n    0.epub".replace("0.", "1."), "physical, paperback, original, Kindle, missing",
                  "Libib 77", "also in: all.epub (present)", "by pretend", "Rating: PG-13 (war)", "Genre: cozy fantasy",
                  "romance: major thread (2 of 3), M/F", "Later: Darker."):

@@ -80,9 +80,7 @@ def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[B
         SELECT w.id, w.series_id, w.series_number,
                (SELECT max(series_last_number) FROM copy WHERE work_id = w.id AND status = 'present'), w.work_type
         FROM work w ORDER BY w.id""")]
-    readings = history.readings(con)
-    read = {book.id for book in books if book.id in loved or readings.get(book.id, history.Reading()).status != "unread"}
-    return books, read, {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    return books, history.begun(con, loved), {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], start: int | None) -> int | None:

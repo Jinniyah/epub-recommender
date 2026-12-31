@@ -14,8 +14,8 @@ from .common.normalize import author_key, series_key, title_key
 from .names import AUTHORS
 
 Facts = dict[str, Any]
-STATUS = {"unread": "not read", "reading": "reading", "read": "read", "didnt_finish": "didn't finish"}
-EVENT = {"started": "started", "finished": "finished", "didnt_finish": "stopped"}
+STATUS = {"unread": "not read", "reading": "reading", "read": "read", "didnt_finish": "life is too short"}
+EVENT = {"started": "started", "finished": "finished", "didnt_finish": "life is too short"}
 UNKNOWN = "#ZZ"  # in the series, place unknown
 
 

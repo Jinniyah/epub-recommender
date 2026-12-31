@@ -86,10 +86,30 @@ def test_a_series_being_read_now_goes_first(add, find):
     assert find("continue")[0] == ["Zarrow Two", "Lantern Two"]
 
 
-def test_a_series_stopped_partway_still_goes_on(add, find):
-    add("Lantern One", "Lantern", 1, read="2000", kind="didnt_finish")
+@pytest.mark.parametrize("source", ["manual", "libib"])
+def test_giving_up_on_a_book_doesnt_stop_its_series(con, add, find, source):
+    one = add("Lantern One", "Lantern", 1)
     add("Lantern Two", "Lantern", 2)
+    if source == "manual":
+        add_row(con, "reading_event", work_id=one, kind="started", source=source)
+    add_row(con, "reading_event", work_id=one, kind="didnt_finish", source=source)
     assert find()[0] == find("continue")[0] == ["Lantern Two"]
+
+
+def test_a_series_never_begun_stays_away_when_its_first_book_is_unwanted(con, add, find):
+    """Nobody starts with book 2, and "Life is too short" about book 1 doesn't count as having begun."""
+    one = add("Lantern One", "Lantern", 1)
+    add("Lantern Two", "Lantern", 2)
+    add_row(con, "reading_event", work_id=one, kind="didnt_finish", source="manual")
+    assert [find(mode)[0] for mode in (None, "new", "continue")] == [[], [], []]
+
+
+def test_an_unwanted_book_is_passed_over_in_a_series_that_was_begun(con, add, find):
+    add("Lantern One", "Lantern", 1, read="2000")
+    two = add("Lantern Two", "Lantern", 2)
+    add("Lantern Three", "Lantern", 3)
+    add_row(con, "reading_event", work_id=two, kind="didnt_finish", source="manual")
+    assert find()[0] == ["Lantern Three"]
 
 
 def test_what_is_wanted_weighs_more_than_having_read_a_series_lately(add, find):
