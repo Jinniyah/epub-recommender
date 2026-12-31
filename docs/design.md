@@ -17,13 +17,13 @@ An avid reader owns ~5,600 book files (EPUBs, cleaned copies, AI-generated and p
 
 ## Non-goals
 
-Recommending unowned books or shopping · social features · multi-user accounts · phone or remote access · macOS/Linux · being a reader app · local LLMs (possible later) · full library record formats (MARC, RDA).
+Recommending books you don't own · shopping (the wish list only records books) · social features · multi-user accounts · phone or remote access · macOS/Linux · being a reader app · local LLMs (possible later) · full library record formats (MARC, RDA).
 
 ## v1 scope
 
-**Open → ask → good pick → Start reading / Read it → next pick.** v1 covers the main collection (ebook, cleaned, and audio folders) plus physical books from Libib, with taste from a config preferences block.
+**Open → ask → good pick → Start reading / Read it → next pick.** v1 covers the main collection (ebook, cleaned, and audio folders) plus physical books from Libib, with taste from a config preferences block. It also has a list of books to read next (TBR), a wish list, daily picks, and a page to correct a book's details and ratings.
 
-An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, daily picks, series shelf, setup screens, and a second collection all come later.
+An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, series shelf, setup screens, and a second collection all come later.
 
 Risky assumptions were tested first by throwaway **spikes** (scripts not kept in this repo): data quality and auto-match rate, authority-source coverage, and the profile prompt. The result was go, with adjustments ([ADR-011](adr/ADR-011-spike-results.md)); graded golden queries are still to come.
 
@@ -73,4 +73,6 @@ Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual 
 
 ## UX direction
 
-A quiet interface that lets covers carry the color; the series shelf is the one bold element. Cards lead with **Start reading**, then **Read it** (marks the pick as read and swaps in the next best); everything else sits in an overflow menu. The interpreted request appears as editable chips. Accessible by default: focus states, contrast, reduced motion, and screen-reader announcements on card swaps.
+Colorful and fun, like a library's pages for children, but professional and calm enough to read: one light green background on every page, white boxes, and color in the covers, the scores and small drawings. One stylesheet holds the whole look.
+
+Cards lead with **Start reading**, then **Read it** (marks the pick as read and swaps in the next best), then **Add to TBR**; everything else sits in a **More** menu. The app shows a book's file in its folder but never opens it, because reading happens on another device. **Home** is one press away on every page, every step has a way forward and back, and every change has an Undo. The interpreted request appears as editable chips. Accessible by default: focus states, contrast, reduced motion, and screen-reader announcements for every message.
