@@ -56,6 +56,36 @@ def test_an_author_is_found_by_a_pen_name_and_shows_every_book(shelf):
         "  #ZZ Plumwick: not read", "", "Not in a series", "  Harbor Fennimore: not read"]
 
 
+@pytest.mark.parametrize("books, line", [
+    ([(1, None), (2, None), (3, None), (5, None)], "You own #1 to #3 and #5 of this series."),
+    ([(2, None), (1, None)], "You own #1 and #2 of this series."),
+    ([(1, None), (1.5, None), (2, None), (3, None), (7, None)], "You own #1 to #3, #1.5 and #7 of this series."),
+    ([(4, None)], "This is the only book you own in this series."),
+    ([(None, None)], "This is the only book you own in this series."),
+    ([(1, 3)], "You own #1 to #3 of this series."),  # one omnibus
+    ([(1, 3), (2, None), (4, None)], "You own #1 to #4 of this series."),
+    ([(1, None), (2, None), (None, None)], "You own #1 and #2 of this series, plus 1 with unknown position."),
+    ([(None, None), (None, None)], "You own 2 books of this series, with unknown position."),
+    ([], "You don't own any book of this series."),
+])
+def test_the_owned_books_of_a_series_are_told_in_one_line(con, books, line):
+    lantern = add_row(con, "series", name="Lantern")
+    for number, (first, last) in enumerate(books):
+        work = add_work(con, f"Quillet {number}", series_id=lantern, series_number=first)
+        add_copy(con, work_id=work, path=f"{number}.epub", series="Lantern", series_number=first, series_last_number=last)
+    gone = add_work(con, "Zarrow", series_id=lantern, series_number=6)
+    for status in ("missing", "withdrawn"):
+        add_copy(con, work_id=gone, path=f"{status}.epub", status=status)
+    add_work(con, "Plumwick", series_id=lantern, series_number=8)  # known, but never owned
+    assert lookup.owned_of_series(con, lantern) == line
+
+
+def test_a_book_and_its_series_both_say_what_is_owned(shelf):
+    line = "You own #1 and #2 of this series, plus 1 with unknown position."
+    assert line in shown(shelf, "book", "Quiet Lake") and line in shown(shelf, "series", "Lantern")
+    assert "You own" not in shown(shelf, "book", "Harbor Fennimore")
+
+
 def test_a_series_is_shown_in_order_with_where_to_start(shelf):
     [number] = names.find_series(shelf, "Lantern")
     universe = names.add_series(shelf, "Zarrow")
