@@ -11,6 +11,12 @@ AUTHORS = """(SELECT group_concat(name, '; ') FROM (SELECT p.name FROM work_auth
                                                        WHERE a.work_id = w.id ORDER BY a.position))"""
 
 
+def natural(name: str) -> str:
+    """"Doe, Ann" as "Ann Doe". A name with more or fewer commas stays as it is."""
+    parts = name.split(", ")
+    return f"{parts[1]} {parts[0]}" if len(parts) == 2 else name
+
+
 def add_person(con: sqlite3.Connection, name: str) -> int:
     """The person with this name or alias, added if new."""
     if known := find_person(con, name):

@@ -1,10 +1,19 @@
 {% extends "base.html" %}
 {% block main %}
 <div class="box welcome">
-  <div class="stack">
-    <h1>What to read next</h1>
-    <p>The app is running. It can't suggest books yet, because that part is still being built.</p>
-  </div>
+  <form class="stack ask" data-post="/searches">
+    <h1><label for="ask">What are you in the mood for?</label></h1>
+    <textarea class="field" id="ask" name="request" rows="2" maxlength="500" required aria-describedby="hint"
+              placeholder="Say it in your own words, with anything you don't want"></textarea>
+    <fieldset class="choice">
+      <legend>Show</legend>
+      <label><input type="radio" name="mode" value="not said" checked>Either</label>
+      <label><input type="radio" name="mode" value="new">Something new</label>
+      <label><input type="radio" name="mode" value="continue">The next in a series I started</label>
+    </fieldset>
+    <button class="button main">Find books</button>
+    <p class="quiet" id="hint">Enter searches, and Shift+Enter adds a line. What you type is sent to the AI service.</p>
+  </form>
   <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
 </div>
 {% endblock %}

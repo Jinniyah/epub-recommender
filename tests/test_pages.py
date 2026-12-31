@@ -1,0 +1,207 @@
+"""The AI is always a pretend one here. Nothing is sent and nothing costs money."""
+import json
+import re
+
+import pytest
+from builders import add_copy, add_row, add_work
+
+from epub_recommender import db, profiles
+from epub_recommender.common.llm import Answer, Usage
+from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
+from epub_recommender.pages import add_pages
+from epub_recommender.web import create_app
+
+PORT, TOKEN = 5123, "synthetic-token"
+ADDRESS = f"127.0.0.1:{PORT}"
+OWN = {"Host": ADDRESS, "Origin": f"http://{ADDRESS}", "X-Launch-Token": TOKEN}
+
+
+@pytest.fixture
+def con(tmp_path):
+    db.migrate(tmp_path / "library.db")
+    connection = db.connect(tmp_path / "library.db")
+    yield connection
+    connection.close()
+
+
+@pytest.fixture
+def add(con, profile):
+    """Add an owned book. `profile_changes=None` leaves it without a profile."""
+    def add(title, author="Doe, Ann", series=None, number=None, *, copies=({},), profile_changes=(), **work):
+        with con:
+            if series:
+                known = con.execute("SELECT id FROM series WHERE name = ?", (series,)).fetchone()
+                work |= {"series_id": known[0] if known else add_row(con, "series", name=series), "series_number": number}
+            book = add_work(con, title, **work)
+            add_row(con, "work_author", work_id=book, person_id=add_row(con, "person", name=author))
+            for place, copy in enumerate(copies):
+                add_copy(con, work_id=book, path=f"{book}-{place}", **copy)
+            if profile_changes is not None:
+                add_row(con, "profile", work_id=book, model="pretend", prompt_version=profiles.VERSION,
+                        data=json.dumps(profile | dict(profile_changes)))
+        return book
+    return add
+
+
+@pytest.fixture
+def app(con, tmp_path, silent):
+    """The app, with an AI that understands every request as `app.understood`, and counts the questions."""
+    class Trial:
+        understood, asked = {}, 0
+
+        def __init__(self):
+            settings = Config(Library("x"), (), Libib(), Preferences(), Llm(), App())
+            app = create_app(PORT, TOKEN, on_exit=lambda: None, covers=tmp_path)
+            add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path)
+            self.client = app.test_client()
+
+        def answer(self, _prompt, _question, _schema):
+            self.asked += 1
+            return Answer(silent | self.understood, Usage())
+
+        def get(self, path):
+            return self.client.get(path, headers=OWN)
+
+        def post(self, path, **data):
+            return self.client.post(path, headers=OWN, json=data)
+
+        def search(self, request="a tale", choices=None, **understood):
+            self.understood = understood
+            return self.post("/searches", request=request, **choices or {}).json["go"]
+
+        def titles(self, path):
+            return re.findall(r'<h2 id="title-\d+">(.*?)</h2>', self.get(path).text)
+    return Trial()
+
+
+def test_a_request_leads_to_its_own_page_with_cards(app, add):
+    add("Harbor Keeper", series="Lantern", number=1)
+    page = app.get(app.search("something cozy")).text
+    assert "something cozy" in page and "Harbor Keeper" in page and "Ann Doe" in page
+    assert "Book 1 of Lantern. This is the only book you own in this series." in page
+    assert "A lamp keeper counts lamps." in page
+
+
+def test_scores_have_a_name_a_number_and_words(app, add, profile):
+    scores = profile["scores"] | {"violence": {"why": "", "value": 2}, "romance": {"why": "", "value": 1}}
+    add("Harbor", profile_changes={"scores": scores, "romance_pairing": [{"pairing": "M/F", "role": "side plot"}]})
+    page = " ".join(app.get(app.search()).text.split())
+    assert "<dt>Violence</dt>" in page and "<strong>2 of 3</strong> on the page" in page
+    assert "<strong>1 of 3</strong> minor subplot, M/F (side plot)" in page
+    assert "PG-13" in page and "because of violence 2 of 3" in page
+
+
+def test_a_book_the_ai_wasnt_sure_of_says_so(app, add):
+    add("Harbor", profile_changes={"confidence": 0.2})
+    assert "isn't sure about this book" in app.get(app.search()).text.replace("&#39;", "'")
+
+
+def test_taking_off_a_word_changes_the_picks_and_undo_brings_them_back(app, add):
+    add("Zarrow", profile_changes={"genre_primary": "horror"})
+    add("Harbor")
+    path = app.search(genres=["horror"])
+    assert app.titles(path) == ["Zarrow", "Harbor"]
+    done = app.post(path + "/change", take_off="genres:horror").json
+    assert "Horror" in done["message"]
+    assert app.titles(path) == ["Zarrow", "Harbor"] and "Take off Horror" not in app.get(path).text
+    app.post(done["undo"]["url"], **done["undo"]["data"])
+    assert "Take off Horror" in app.get(path).text
+    assert app.asked == 1  # only the request itself went to the AI
+
+
+def test_only_the_last_change_is_undone(app, add):
+    add("Harbor", copies=[{"medium": "physical"}])
+    add("Quillet")
+    path = app.search()
+    app.post(path + "/change", choices={"format": "paper"})
+    done = app.post(path + "/change", choices={"version": "cleaned"}).json
+    assert app.titles(path) == []
+    app.post(done["undo"]["url"], **done["undo"]["data"])
+    assert app.titles(path) == ["Harbor"]
+
+
+def test_the_same_request_starts_again_from_what_the_ai_understood(app, add):
+    add("Harbor")
+    path = app.search(genres=["horror"])
+    app.post(path + "/change", take_off="genres:horror")
+    assert "Take off Horror" in app.get(app.search()).text
+    assert app.asked == 1
+
+
+def test_the_readers_own_choices_go_with_the_request(app, add):
+    add("Harbor", copies=[{"medium": "audiobook"}], series="Lantern", number=1)
+    add("Quillet")
+    assert app.titles(app.search(choices={"mode": "new", "format": "audio"})) == ["Harbor"]
+
+
+@pytest.mark.parametrize("path, data", [
+    ("/searches", {"request": 7}), ("/searches", {"request": "a tale", "mode": "sideways"}), ("/searches", {"request": " "}),
+    ("/searches/1/change", {"take_off": "genres:horror"}), ("/searches/1/change", {"choices": {"genres": "horror"}}),
+    ("/searches/1/change", {"choices": {"format": ["paper"]}}), ("/searches/1/change-back", {"changes": "1"}),
+])
+def test_what_the_app_doesnt_understand_is_refused_and_costs_nothing(app, path, data):
+    app.search()
+    assert app.post(path, **data).status_code == 400
+    assert app.asked == 1
+
+
+def test_a_search_that_isnt_there_is_a_missing_page(app):
+    assert app.get("/searches/9").status_code == 404
+    assert app.post("/searches/9/change", choices={}).status_code == 404
+
+
+def test_more_books_come_in_the_same_order_without_another_question(app, add):
+    titles = [f"Harbor {number}" for number in range(8)]
+    for number, title in enumerate(titles):
+        add(title, author=f"Doe {number}, Ann")
+    path = app.search()
+    page = app.get(path).text
+    assert "Showing 6 of 8 books" in page and "Show 2 more" in page
+    assert app.titles(path) == titles[:6] and app.titles(path + "?pages=2") == titles
+    assert "These are all 8 books that fit" in app.get(path + "?pages=2").text
+    assert app.asked == 1
+
+
+def test_every_shown_book_is_logged_once_at_its_first_place(app, add, con):
+    books = [add(f"Harbor {number}", author=f"Doe {number}, Ann") for number in range(8)]
+    path = app.search()
+    for page in (path, path, path + "?pages=2"):
+        app.get(page)
+    logged = con.execute("SELECT work_id, position FROM event_log WHERE kind = 'shown' ORDER BY id").fetchall()
+    assert [tuple(row) for row in logged] == [(book, place) for place, book in enumerate(books, 1)]
+
+
+@pytest.mark.parametrize("copies, size", [
+    ([{}], "Length: novel."),
+    ([{"medium": "audiobook", "minutes": 440}], "About 7 hours to listen."),
+    ([{"medium": "physical"}], "400 pages, about 10 hours to read."),
+])
+def test_the_size_comes_from_the_best_source(app, add, con, copies, size):
+    work = add("Harbor", copies=copies)
+    if copies[0].get("medium") == "physical":
+        with con:
+            add_row(con, "libib_row", libib_id="1", data=json.dumps({"length": "400"}), work_id=work)
+    assert size in app.get(app.search()).text
+
+
+def test_a_description_from_outside_names_its_source_and_is_only_text(app, add, con):
+    work = add("Harbor")
+    with con:
+        add_row(con, "work_description", work_id=work, source="Open Library", source_key="1", text="Lamps <script>x()</script>")
+    page = app.get(app.search()).text
+    assert "Description from Open Library" in page and "Lamps &lt;script&gt;" in page
+
+
+def test_the_cover_of_another_copy_is_used_if_the_offered_one_has_none(app, add, con, tmp_path):
+    add("Harbor", copies=[{}, {"medium": "physical"}])
+    second = con.execute("SELECT max(id) FROM copy").fetchone()[0]
+    (tmp_path / f"{second}.jpg").write_bytes(b"x")
+    assert f"/covers/{second}" in app.get(app.search()).text
+
+
+def test_changes_from_another_site_are_refused(app, add):
+    add("Harbor")
+    path = app.search(genres=["horror"])
+    for headers in (OWN | {"Origin": "http://evil.example"}, OWN | {"X-Launch-Token": "wrong"}):
+        assert app.client.post(path + "/change", headers=headers, json={"take_off": "genres:horror"}).status_code == 403
+    assert "Take off Horror" in app.get(path).text

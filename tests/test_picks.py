@@ -197,3 +197,12 @@ def test_the_copy_has_the_format_asked_for(offered):
 def test_a_dramatization_is_offered_only_if_there_is_nothing_else(offered):
     assert offered(("audiobook", "dramatized"), ("physical", "original")) == ("physical", "original")
     assert offered(("audiobook", "dramatized")) == ("audiobook", "dramatized")
+
+
+def test_show_more_goes_on_in_the_same_order_and_brings_back_who_was_passed_over(con, add):
+    by_doe = [add(f"Harbor {number}", author="Doe, Ann") for number in range(3)]
+    others = [add(f"Lantern {number}") for number in range(6)]
+    everything = ranked(*by_doe, *others)
+    first, more = picks.pages(con, everything, 1)
+    assert [pick.work_id for pick in more] == [by_doe[2], *others[4:]]
+    assert picks.pages(con, everything, 2) == ([*first, *more], [])

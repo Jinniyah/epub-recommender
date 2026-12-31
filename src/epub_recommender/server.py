@@ -6,15 +6,21 @@ import secrets
 import socket
 import threading
 import webbrowser
+from pathlib import Path
 
 import waitress
 
+from . import api_keys, spending
+from .common import llm
+from .config import Config, Llm
 from .errors import AppError
+from .pages import AskAI, add_pages
 from .web import HOST, create_app
 
 
-def serve(port: int, open_browser: bool = True) -> None:
+def serve(settings: Config, database: Path, open_browser: bool = True) -> None:
     """Run until Exit or Ctrl+C. Port 0 picks a free one."""
+    port = settings.app.port
     # Bound here, not by waitress, because the Host check needs to know the port first.
     with socket.socket() as sock:
         try:
@@ -24,6 +30,7 @@ def serve(port: int, open_browser: bool = True) -> None:
                            "in your settings to pick a free one.") from None
         port = sock.getsockname()[1]
         app = create_app(port, secrets.token_urlsafe(32), on_exit=_stop_soon)
+        add_pages(app, settings, database, _ask_ai(settings.llm))
         server = waitress.create_server(app, sockets=[sock], threads=4, ident=None)
         url = f"http://{HOST}:{port}/"
         print(f"The recommender is running at {url}\nUse Exit on the page, or Ctrl+C here, to stop it.", flush=True)
@@ -31,6 +38,14 @@ def serve(port: int, open_browser: bool = True) -> None:
             webbrowser.open(url)
         server.run()  # returns on Ctrl+C
         server.close()
+
+
+def _ask_ai(ai: Llm) -> AskAI:
+    """The key is only read when there is something to ask, so the app also opens without one."""
+    def ask(prompt, question, schema):
+        provider = llm.connect(ai.provider, api_keys.get(ai.provider), ai.model, **spending.model_for(ai).options)
+        return llm.ask(provider, prompt, question, schema)
+    return ask
 
 
 def _stop_soon() -> None:

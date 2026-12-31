@@ -15,7 +15,7 @@ from .lookup import current_profiles
 from .profiles import Profile
 from .wishes import NOT_SAID, Wishes
 
-MEDIUM = {"digital": "ebook", "audio": "audiobook"}
+MEDIUM = {"digital": "ebook", "audio": "audiobook", "paper": "physical"}
 SHORT_STORIES = ("collection", "anthology")
 
 
@@ -25,9 +25,9 @@ class Choice(NamedTuple):
 
 
 def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) -> Choice:
-    media = defaultdict(set)
-    for work, medium in con.execute("SELECT work_id, medium FROM copy WHERE status = 'present' AND work_id IS NOT NULL"):
-        media[work].add(medium)
+    copies = defaultdict(list)
+    for copy in con.execute("SELECT work_id, medium, version_kind FROM copy WHERE status = 'present' AND work_id IS NOT NULL"):
+        copies[copy["work_id"]].append(copy)
     works = {row["id"]: row for row in con.execute("SELECT id, series_id, work_type FROM work")}
     readings = history.readings(con)
     loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
@@ -39,8 +39,11 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
     def reason_against(work: int) -> str | None:
         series = works[work]["series_id"]
         in_started_series = series is not None and series in started
-        if wishes["format"] != NOT_SAID and MEDIUM[wishes["format"]] not in media[work]:
+        right = [copy for copy in copies[work] if wishes["format"] == NOT_SAID or copy["medium"] == MEDIUM[wishes["format"]]]
+        if not right:
             return "another format"
+        if wishes["version"] != NOT_SAID and all(copy["version_kind"] != wishes["version"] for copy in right):
+            return f"no {wishes['version']} copy"
         if work in never:
             return "never recommend"
         if work in loved or readings.get(work, history.Reading()).status != "unread":
@@ -54,7 +57,7 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
         return _profile_reason(known[work], works[work]["work_type"], wishes, preferences)
 
     allowed, left_out = {}, Counter()
-    for work in sorted(media):
+    for work in sorted(copies):
         if reason := reason_against(work):
             left_out[reason] += 1
         else:

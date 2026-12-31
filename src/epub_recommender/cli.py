@@ -99,9 +99,9 @@ def _count(text: str) -> int:
 
 
 def serve(args: argparse.Namespace) -> None:
-    app = config.load().app
-    db.prepare(db.DATABASE_PATH, app.backups_to_keep)
-    server.serve(app.port, open_browser=not args.no_browser)
+    settings = config.load()
+    db.prepare(db.DATABASE_PATH, settings.app.backups_to_keep)
+    server.serve(settings, db.DATABASE_PATH, open_browser=not args.no_browser)
 
 
 def scan(args: argparse.Namespace) -> None:

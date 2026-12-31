@@ -44,6 +44,60 @@ undoButton.addEventListener("click", async () => {
 
 document.getElementById("close-bar").addEventListener("click", () => { bar.hidden = true; });
 
+// Loads this page again without leaving it, so the message bar and the keyboard's place stay.
+async function refresh() {
+  const place = document.activeElement?.id;
+  const page = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+  document.querySelector("main").replaceWith(page.querySelector("main"));
+  if (place) document.getElementById(place)?.focus({ preventScroll: true });
+}
+
+// Sends one change. The answer says where to go, or what to tell the reader and how to undo it.
+async function act(url, data) {
+  try {
+    const done = await post(url, data);
+    if (done.go) {
+      location.href = done.go;
+      return;
+    }
+    await refresh();
+    say(done.message, done.undo && (async () => {
+      const back = await post(done.undo.url, done.undo.data);
+      await refresh();
+      return back.message;
+    }));
+  } catch (error) {
+    say(error.message);
+  }
+}
+
+// Anything with data-post makes a change: a form when it's sent, a button when it's pressed, a group of choices when one is picked
+document.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.target.querySelector("button.main");
+  button.disabled = true;
+  say("Looking through your books…");
+  await act(event.target.dataset.post, Object.fromEntries(new FormData(event.target)));
+  button.disabled = false;
+});
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-post]");
+  if (!button) return;
+  button.disabled = true;
+  await act(button.dataset.post, JSON.parse(button.dataset.send));
+  button.disabled = false;
+});
+document.addEventListener("change", (event) => {
+  const group = event.target.closest("fieldset[data-post]");
+  if (group) act(group.dataset.post, { choices: { [event.target.name]: event.target.value } });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.target.matches("form[data-post] textarea") && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  }
+});
+
 document.getElementById("exit").addEventListener("click", async (event) => {
   event.target.disabled = true;
   try {
