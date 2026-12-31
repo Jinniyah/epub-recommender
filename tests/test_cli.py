@@ -24,6 +24,7 @@ from epub_recommender.cli import main
 from epub_recommender.common import llm
 from epub_recommender.common.authorities import Place
 from epub_recommender.common.csv_files import read_csv, write_csv
+from epub_recommender.common.normalize import title_key
 from epub_recommender.errors import AppError
 
 
@@ -166,6 +167,37 @@ def test_profiles_sends_nothing_unless_told_to(monkeypatch, tmp_path, capsys, pr
     assert "1 profiles made." in capsys.readouterr().out
     assert main(["profiles", "--send"]) == 0
     assert len(connected) == 2  # nothing left to ask
+
+
+@pytest.fixture
+def shelf(monkeypatch, tmp_path):
+    settings = config.load(Path(__file__).parents[1] / "config" / "config.example.toml")
+    monkeypatch.setattr(config, "load", lambda: settings)
+    monkeypatch.setattr(db, "DATABASE_PATH", tmp_path / "library.db")
+    db.migrate(db.DATABASE_PATH)
+    with closing(db.connect(db.DATABASE_PATH)) as con, con:
+        for number, title in enumerate(("Plumwick", "The Quillet", "Zarrow", "Zarrow")):
+            add_copy(con, work_id=add_work(con, title, title_key=title_key(title)), path=f"{number}.epub")
+
+
+def test_only_the_named_books_are_asked_about(shelf, monkeypatch, capsys, profile):
+    asked = []
+
+    class Pretend:
+        def complete(self, system, user, schema):
+            asked.append(user)
+            return llm.Reply(json.dumps(profile), llm.Usage(1000, 100))
+    monkeypatch.setattr(llm, "connect", lambda *args, **options: Pretend())
+    monkeypatch.setattr(api_keys, "get", lambda provider: "synthetic-key")
+    assert main(["profiles", "--send", "--title", "quillet", "--title", "The Quillet"]) == 0
+    assert len(asked) == 1 and "The Quillet" in asked[0]
+
+
+@pytest.mark.parametrize(("title", "count"), [("Fennimore", "No"), ("Zarrow", "2")])
+def test_a_title_that_isnt_one_book_sends_nothing(shelf, monkeypatch, capsys, title, count):
+    monkeypatch.setattr(llm, "connect", lambda *args, **options: pytest.fail("connected"))
+    assert main(["profiles", "--send", "--title", "Plumwick", "--title", title]) == 1
+    assert f"{count} books without a profile are called \"{title}\"" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("number", ["0", "-1", "ten"])

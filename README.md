@@ -98,7 +98,7 @@ knows: copies, places in a series, reading history and the AI's profile. Add `--
 `run.bat lookup romance-pairing M/F` lists the books with that pairing according to their profiles, and `--csv` also writes the list to `data/romance_pairing.csv`.
 
 `run.bat profiles` shows how many books the AI hasn't described yet and about what that costs. `run.bat profiles --send` makes the
-profiles, and `--books 20` tries it on 20 books first. It sends OpenAI the title, author, series, page count and description of each book, and
+profiles, and `--books 20` tries it on 20 books first. `--title "A Title"`, once or more, does only the books you name. It sends OpenAI the title, author, series, page count and description of each book, and
 nothing about you. It stops before your monthly limit (`monthly_budget_usd` in the settings) is passed. You can stop it with Ctrl+C and run it
 again later: finished books aren't paid for twice. It needs your API key, saved once with `run.bat set-key openai`.
 
