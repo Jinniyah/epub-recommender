@@ -49,7 +49,7 @@ def author(number: int):
     every = [item for group in facts["series"] for item in group["books"]]
     shown = {item["id"]: item for item in rows(con, every[:left], tools().covers)}
     groups = [group | {"books": [shown[item["id"]] for item in group["books"] if item["id"] in shown]} for group in facts["series"]]
-    return render_template("author.html", name=natural(facts["name"]), others=[natural(name) for name in facts["other_names"]],
+    return render_template("author.html", number=number, name=natural(facts["name"]), others=[natural(name) for name in facts["other_names"]],
                            groups=[group for group in groups if group["books"]], owned=sum(item["owned"] for item in every),
                            read=sum(item["status"] == "read" for item in every), shown=len(shown), total=len(every),
                            more=every[left]["id"] if len(every) > left else None, page=page_number())

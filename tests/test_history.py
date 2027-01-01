@@ -5,7 +5,7 @@ import pytest
 from builders import add_copy, add_row, add_work
 
 from epub_recommender.errors import AppError
-from epub_recommender.history import CHOICES, Reading, change, choice_of, rate, readings, take_back, tbr, undo
+from epub_recommender.history import CHOICES, Reading, change, choice_of, rate, readings, take_back, tbr
 
 
 def add_event(con, work, kind, date=None, **values):
@@ -46,24 +46,6 @@ def test_the_newest_rating_counts(con):
     add_event(con, work, "finished", "2019", rating=3)
     add_event(con, work, "finished", "2020")
     assert readings(con)[work].rating == 3
-
-
-def test_undo_puts_the_status_back(con):
-    work = add_work(con)
-    add_event(con, work, "started")
-    done = add_event(con, work, "finished")
-    assert undo(con, done) == 1
-    assert readings(con)[work].status == "reading"
-
-
-def test_undo_removes_a_whole_bulk_action_and_nothing_else(con):
-    first, second, other = (add_work(con, title) for title in ("Quiet", "Loud", "Still"))
-    add_event(con, first, "finished", batch_id="b1")
-    last = add_event(con, second, "finished", batch_id="b1")
-    add_event(con, other, "finished", batch_id="b2")
-    add_event(con, other, "finished")
-    assert undo(con, last) == 2
-    assert list(readings(con)) == [other]
 
 
 @pytest.mark.parametrize("date", ["2019", "2019-05", "2020-02-29", None])

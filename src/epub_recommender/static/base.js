@@ -136,6 +136,14 @@ document.addEventListener("click", async (event) => {
   delete button.dataset.busy;
 });
 
+// The button of a list of ticks says how many there are
+document.addEventListener("change", (event) => {
+  const form = event.target.closest("form[data-count]"), button = form?.querySelector("button[data-many]");
+  if (!button) return;
+  const count = form.querySelectorAll(`input[name="${form.dataset.count}"]:checked`).length;
+  button.textContent = count === 1 ? button.dataset.one : button.dataset.many.replace("{}", count);
+});
+
 // What a form holds. A box with a value of its own is one of a list, any other box is yes or no
 function contents(form) {
   const data = Object.fromEntries(new FormData(form));

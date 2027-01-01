@@ -6,7 +6,7 @@ from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template
 
-from . import cards, corrections, folders, history, lookup, picks, profiles
+from . import cards, corrections, folders, history, lookup, mark_pages, picks, profiles
 from .errors import AppError
 from .page_tools import library, saved, sent_data, title_of, tools
 from .wishes import NOT_SAID
@@ -53,6 +53,8 @@ def change_status(work: int):
         message = {"reading": f"Started “{title}”.", "unread": f"“{title}” is marked as not read.",
                    "didnt_finish": f"Life is too short for “{title}”. It won't be suggested again."}[now.status]
     done = {"message": message, "undo": _undo(number), "mark": True}
+    if sent["status"] == "reading":
+        done["more"] = mark_pages.offer(con, work)
     if sent["status"] in ("reading", "tbr") and not sent["here"]:  # a card stays where it is, and only its buttons change
         pick = {"id": work, "started": number if sent["status"] == "reading" else 0, "tbr": sent["status"] == "tbr"}
         done["swap"] = {f"actions-{work}": render_template("actions.html", book=pick, number=picked_in())}
@@ -127,7 +129,7 @@ def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, pr
                                               here=False)
     return jsonify(message=f"Marked “{title_of(work)}” as read. {problem}".strip(), mark=True,
                    undo=undo_answer(answer) if answer else _undo(change),
-                   more=more + (render_template("next.html", offer=offer) if offer else ""))
+                   more=more + mark_pages.offer(con, work) + (render_template("next.html", offer=offer) if offer else ""))
 
 
 def _undo(change: int) -> dict[str, Any]:

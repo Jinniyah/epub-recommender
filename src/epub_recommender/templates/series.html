@@ -10,6 +10,7 @@
   {% if facts.other_names %}<p class="quiet">Also called {{ facts.other_names|join(", ") }}.</p>{% endif %}
   {% if facts.part_of %}<p class="quiet">Part of {{ facts.part_of }}.</p>{% endif %}
   {% if facts.contains %}<p class="quiet">Contains {{ facts.contains|join(", ") }}.</p>{% endif %}
+  <div><button type="button" class="button" id="mark-read" data-open="/mark-read?series={{ number }}">Mark as read…</button></div>
 </div>
 {% if books|selectattr("owned")|list %}
 <ul class="shelf">
