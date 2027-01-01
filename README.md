@@ -72,7 +72,7 @@ or a library spread across folders, Libib, and shelves.
 - **Daily picks:** three books on the start page, without asking
 - **Corrections:** fix a book's details and ratings, and yours win. The app can then rename the files to match, after showing you every new name, and save a CSV that brings your corrections to Libib
 
-Later: rereads, series shelf and recaps, taste model.
+Later: rereads, a page with all your series, taste model.
 Details: [design](docs/design.md).
 
 ## Architecture
