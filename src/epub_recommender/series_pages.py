@@ -3,15 +3,15 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from flask import Blueprint, render_template, request
 
-from . import finding, history, missing, picks
+from . import finding, history, missing, picks, tastes
 from .common.normalize import title_key
 from .lookup import Facts
 from .names import natural
-from .page_tools import library
+from .page_tools import library, tools
 
 pages = Blueprint("all_series", __name__)
 ROWS = 30  # for each "Show more"
@@ -23,7 +23,7 @@ def all_series():
     con, sought = library(), request.args.get("q", "").strip()[:200]
     wanted = title_key(sought).split()
     tabs: dict[str, list[Facts]] = {tab: [] for tab in TABS}
-    for item in every(con):
+    for item in every(con, tastes.loved_works(con, tools().settings.preferences)):
         if all(word in item["known"] for word in wanted):
             tabs[item["tab"]].append(item)
     tab = request.args.get("tab", "")
@@ -40,9 +40,12 @@ def all_series():
                            sought=sought, series=lines, total=len(found), more=rest[0]["id"] if rest else None, page=page)
 
 
-def every(con: sqlite3.Connection) -> list[Facts]:
-    """Each series with a book that is owned or was read, with what its line needs. Everything is asked once, not once a series."""
-    readings, following, unread = history.readings(con), picks.next_in_series(con), history.Reading()
+def every(con: sqlite3.Connection, loved: Collection[int] = ()) -> list[Facts]:
+    """Each series with a book that is owned or was read, with what its line needs. Everything is asked once, not once a series.
+
+    `loved` is as in `picks.next_in_series`.
+    """
+    readings, following, unread = history.readings(con), picks.next_in_series(con, loved), history.Reading()
     books, people, others = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in con.execute("""SELECT work.id, title, series_id, series.name AS series, series_number,
                                      EXISTS (SELECT 1 FROM copy WHERE work_id = work.id AND status = 'present') AS owned
@@ -60,7 +63,7 @@ def every(con: sqlite3.Connection) -> list[Facts]:
                            " LEFT JOIN series p ON p.id = s.parent_id"):
         mine = books[row["id"]]
         if any(book["owned"] or book["now"] != "unread" for book in mine):
-            # A universe can start with a book of a smaller series in it
+            # The start of a universe can be a book of another series in it
             start = [by_id[following[row["id"]][0]]] if row["id"] in following else []
             names = [row["name"], row["above"] or "", *people[row["id"]], *others[row["id"]]]
             found.append(dict(row) | {"books": mine, "authors": " and ".join(people[row["id"]]), "next": following.get(row["id"]),

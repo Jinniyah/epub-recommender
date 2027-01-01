@@ -43,7 +43,7 @@ def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | N
     first = history.tbr(con)
     listed = {work: 1 - place / (2 * len(first)) for place, work in enumerate(first)}  # the last one still gets half
     ranked = ranking.rank(books, wanted, adjustments, standing.loved, recent, listed)
-    loved = {work for works in tastes.find_loved(con, settings.preferences).values() for work in works}
+    loved = tastes.loved_works(con, settings.preferences)
     gone = answers.gone(con, search)
     found = [pick for pick in picks.in_reading_order(con, ranked, wanted, loved) if pick.work_id not in gone]
     problems, version = list(standing.problems), ranking.VERSION

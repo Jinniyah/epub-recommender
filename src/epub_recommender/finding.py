@@ -4,12 +4,12 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 
-from . import cards, history, lookup, missing, picks
+from . import cards, history, lookup, missing, picks, tastes
 from .details import cover_path
 from .errors import AppError
 from .names import natural
@@ -63,7 +63,8 @@ def series(number: int):
     facts = lookup.series(con, saved(number, "series"))
     books = rows(con, facts["books"], tools().covers)
     places = _with_gaps(books, missing.find(con, number))
-    parts = _parts(con, number)
+    following = picks.next_in_series(con, tastes.loved_works(con, tools().settings.preferences))
+    parts = _parts(con, number, following)
     return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places),
                            authors=_people(con, number),
                            progress=progress(books), last_read=last_read(books), parts=parts,
@@ -73,8 +74,7 @@ def series(number: int):
                            contains=con.execute("SELECT id, name FROM series WHERE parent_id = ? ORDER BY name", (number,)).fetchall(),
                            begun=any(book["begun"] for book in books),
                            start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
-                           **next_step(books, picks.next_in_series(con).get(number), [book for part in parts for book in part["books"]],
-                                       facts["any_order"]))
+                           **next_step(books, following.get(number), _start(con, following.get(number)), facts["any_order"]))
 
 
 @pages.post("/series/<int:number>/any-order")
@@ -115,20 +115,25 @@ def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[
                     "formats": ", ".join(dict.fromkeys(map(cards.format_of, copies[book["id"]])))} for book in books]
 
 
-def _parts(con: sqlite3.Connection, number: int) -> list[Facts]:
+def _parts(con: sqlite3.Connection, number: int, following: Mapping[int, tuple[int, str]]) -> list[Facts]:
     """The smaller series in this one, each with its books."""
     found = lookup.with_parts(con, number)[1:]
     if not found:
         return []
     books = {book["id"]: book for book in rows(con, [book for part in found for book in part["books"]], tools().covers)}
-    gaps, following = {series.id: series for series in missing.find(con)}, picks.next_in_series(con)
+    gaps = {series.id: series for series in missing.find(con)}
     parts = []
     for part in found:
         mine = [books[book["id"]] for book in part["books"]]
         parts.append(part | {"books": mine, "places": _with_gaps(mine, [gaps[part["id"]]] if part["id"] in gaps else []),
                              "progress": progress(mine), "last_read": last_read(mine)}
-                     | next_step(mine, following.get(part["id"]), list(books.values()), part["any_order"]))
+                     | next_step(mine, following.get(part["id"]), _start(con, following.get(part["id"])), part["any_order"]))
     return parts
+
+
+def _start(con: sqlite3.Connection, following: tuple[int, str] | None) -> list[Facts]:
+    """For `next_step`: a series can start with a book of another one in the same universe."""
+    return lookup.books(con, [following[0]]) if following else []
 
 
 def _with_gaps(books: Sequence[Facts], found: Sequence[missing.Series]) -> list[Facts]:
@@ -191,7 +196,7 @@ def last_read(books: Sequence[Facts]) -> str:
 
 def next_step(books: Sequence[Facts], following: tuple[int, str] | None, others: Sequence[Facts] = (),
               any_order: bool = False) -> Facts:
-    """The book to read now and why. `can_start` is that book, if a button can start it. `others` are the books of smaller series."""
+    """The book to read now and why. `can_start` is that book, if a button can start it. `others` has it if it's in another series."""
     def named(book: Facts) -> str:
         return (f"book {book['place']}, " if book["series_number"] is not None else "") + book["title"]
     if reading := next((book for book in books if book["now"] == "reading"), None):

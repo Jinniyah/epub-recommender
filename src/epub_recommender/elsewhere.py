@@ -31,7 +31,8 @@ KEPT = {
                   AND id NOT IN (SELECT series_id FROM wish_list WHERE series_id > 0)""",
     "series_person": ONLY_HERE,
     "work": "id = ?1",
-    **dict.fromkeys(("work_author", "read_elsewhere", "reading_event", "profile", "correction", "list_item", "feedback"), "work_id = ?1"),
+    **dict.fromkeys(("work_author", "read_elsewhere", "reading_event", "profile", "correction", "list_item", "feedback",
+                     "work_description", "number_suggestion"), "work_id = ?1"),
     "different_book": "?1 IN (one_id, other_id)",
 }
 PARTS = {"person": "person_alias", "series": "series_alias", "feedback": "feedback_reason"}
@@ -77,11 +78,13 @@ def add(con: sqlite3.Connection, typed: Mapping[str, str], today: date, owned: i
             work = catalog.add_work(con, title, "manual", people)
             if typed["series_id"].isdecimal() and int(typed["series_id"][:18]) in names.find_series(con, series_name):
                 con.execute("UPDATE work SET series_id = ? WHERE id = ?", (int(typed["series_id"][:18]), work))
+    change = _record(con, work, typed, today)  # refused if it ends before it began, and then nothing else may change
+    with con:
+        was = _rows(con, "SELECT * FROM read_elsewhere WHERE work_id = ?1", work)
         con.execute("INSERT OR REPLACE INTO read_elsewhere (work_id, came_from, series, series_number) VALUES (?, ?, ?, ?)",
                     (work, came_from, series_name or None, number))
-    change = _record(con, work, typed, today)
-    with con:
-        con.execute("UPDATE event_log SET detail = json_set(detail, '$.new', ?) WHERE id = ?", (new, change))
+        con.execute("UPDATE event_log SET detail = json_set(detail, '$.new', ?, '$.was', json(?)) WHERE id = ?",
+                    (new, json.dumps(was), change))
     series.place_works(con)
     return Added(work, change)
 
@@ -94,13 +97,18 @@ def _record(con: sqlite3.Connection, work: int, typed: Mapping[str, str], today:
 
 def take_back(con: sqlite3.Connection, change: int) -> None:
     """Undo for `add`. Refused if the book was changed since."""
-    row = con.execute("SELECT work_id, detail ->> 'new' AS new FROM event_log WHERE id = ?", (change,)).fetchone()
+    row = con.execute("SELECT work_id, detail ->> 'new' AS new, detail ->> 'was' AS was FROM event_log WHERE id = ?", (change,)).fetchone()
     history.take_back(con, change)
     with con:
         if row["new"]:
             con.execute("DELETE FROM read_elsewhere WHERE work_id = ?", (row["work_id"],))
         if row["new"] == "book" and not _in_library(con, row["work_id"]):
             _delete(con, row["work_id"])
+        for values in json.loads(row["was"] or "[]"):
+            con.execute("DELETE FROM read_elsewhere WHERE work_id = ?", (row["work_id"],))
+            edits.insert(con, "read_elsewhere", values)
+    if row["was"] and row["new"] != "book":
+        edits.work_out(con, row["work_id"])  # the series it had before
 
 
 def about(con: sqlite3.Connection, work: int) -> dict[str, Any] | None:

@@ -58,10 +58,16 @@ def adjustments(con: sqlite3.Connection, search: int, today: date, known: Mappin
 
 
 def from_reasons(con: sqlite3.Connection, today: date, search: int = 0) -> Iterator[Line]:
-    """Without the reasons of this `search`."""
+    """Without the reasons of this `search`.
+
+    Why the reader gave up on a book counts only as long as that is in its history, so "Not read" takes the reason along.
+    """
     rows = con.execute("""SELECT r.id, work_id, trait, wants, level, search_id, date(created_at) AS day
                           FROM feedback_reason r JOIN feedback f ON f.id = feedback_id
-                          WHERE undone_at IS NULL AND carry_forward AND removed_at IS NULL ORDER BY r.id""")
+                          WHERE undone_at IS NULL AND carry_forward AND removed_at IS NULL
+                            AND (outcome <> 'never' OR EXISTS (SELECT 1 FROM reading_event e
+                                                               WHERE e.work_id = f.work_id AND e.kind = 'didnt_finish'))
+                          ORDER BY r.id""")
     newest = {(row["work_id"], row["trait"], row["wants"]): row for row in rows}
     groups = defaultdict(list)
     for row in newest.values():

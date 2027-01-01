@@ -32,7 +32,7 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences,
         copies[copy["work_id"]].append(copy)
     works = {row["id"]: row for row in con.execute("SELECT id, series_id, work_type FROM work")}
     readings = history.readings(con)
-    loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
+    loved = tastes.loved_works(con, preferences)
     started = {works[work]["series_id"] for work in loved}
     started |= {works[work]["series_id"] for work, reading in readings.items() if reading.status != "unread" and not reading.unwanted}
     known = current_profiles(con) if known is None else known

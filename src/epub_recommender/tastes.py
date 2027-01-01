@@ -74,6 +74,11 @@ def read(con: sqlite3.Connection, preferences: Preferences, known: Mapping[int, 
     return Tastes(adjustments, loved, problems)
 
 
+def loved_works(con: sqlite3.Connection, preferences: Preferences) -> set[int]:
+    """All the loved books of the settings. They count as read, also if they were never marked."""
+    return {work for works in find_loved(con, preferences).values() for work in works}
+
+
 def find_loved(con: sqlite3.Connection, preferences: Preferences) -> dict[str, list[int]]:
     """The works of each loved book, by the title given. Written like a file name, or just the title."""
     keys = con.execute("SELECT id, title_key FROM work ORDER BY id").fetchall()
