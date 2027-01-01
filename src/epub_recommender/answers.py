@@ -156,15 +156,15 @@ def adjustments(con: sqlite3.Connection, search: int) -> list[Adjustment]:
         SELECT trait, wants, CASE wants WHEN 'less' THEN min(level) ELSE max(level) END AS level
         FROM feedback_reason JOIN feedback ON feedback.id = feedback_id
         WHERE search_id = ? AND undone_at IS NULL GROUP BY trait, wants ORDER BY min(feedback_reason.id)""", (search,))
-    return [_adjustment(Reason(*row)) for row in rows]
+    return [adjustment(Reason(*row), STRENGTH, standing=False) for row in rows]
 
 
-def _adjustment(reason: Reason) -> Adjustment:
+def adjustment(reason: Reason, strength: float, standing: bool) -> Adjustment:
     traits, level = (reason.trait,), reason.level or 0
     if reason.trait.startswith("length:"):
         lengths = profiles.LENGTHS
         traits = tuple(f"length:{length}" for length in lengths[lengths.index(reason.trait.split(":")[1]):])
-    return Adjustment(reason.label, traits, reason.wants, STRENGTH, level + (reason.wants == "more"), standing=False)
+    return Adjustment(reason.label, traits, reason.wants, strength, level + (reason.wants == "more"), standing, only_lowers=True)
 
 
 def authors(con: sqlite3.Connection) -> dict[int, list[str]]:

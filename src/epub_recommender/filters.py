@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from typing import NamedTuple
 
 from . import history, profiles, tastes
@@ -24,7 +25,8 @@ class Choice(NamedTuple):
     left_out: Counter[str]  # owned books that may not, counted by the first reason found
 
 
-def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) -> Choice:
+def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences,
+           known: Mapping[int, Profile] | None = None) -> Choice:
     copies = defaultdict(list)
     for copy in con.execute("SELECT work_id, medium, version_kind FROM copy WHERE status = 'present' AND work_id IS NOT NULL"):
         copies[copy["work_id"]].append(copy)
@@ -33,7 +35,7 @@ def choose(con: sqlite3.Connection, wishes: Wishes, preferences: Preferences) ->
     loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}  # so they were read
     started = {works[work]["series_id"] for work in loved}
     started |= {works[work]["series_id"] for work, reading in readings.items() if reading.status != "unread" and not reading.unwanted}
-    known = current_profiles(con)
+    known = current_profiles(con) if known is None else known
 
     def reason_against(work: int) -> str | None:
         series = works[work]["series_id"]

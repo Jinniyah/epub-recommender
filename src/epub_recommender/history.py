@@ -37,6 +37,11 @@ class Event:
     source: str = "manual"
 
 
+def about(day: str) -> date:
+    """A day to count with, in the middle of the month or year if that's all we know."""
+    return date.fromisoformat(day + {4: "-07-01", 7: "-15"}.get(len(day), ""))
+
+
 def summarize(events: Sequence[Event]) -> Reading:
     """The status of one work. A book that was ever finished stays read, even if a reread was abandoned."""
     ends = [event for event in events if event.kind != "started"]

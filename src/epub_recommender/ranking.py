@@ -12,14 +12,18 @@ from .profiles import Profile
 from .tastes import Adjustment, amount
 from .wishes import IMPORTANCE, UNWANTED, Wishes
 
-VERSION = "4"  # logged with every pick that is shown. Change it whenever a number below changes
+VERSION = "5"  # logged with every pick that is shown. Change it whenever a number below changes
 
 SCALE_WISH = dict(zip(IMPORTANCE, (3.0, 2.0, 1.0), strict=True))
 GENRE = 3.0  # half for a second genre
 OTHER_WISH = 1.5  # one tone, style, kind of humor, setting, ending, length or subject
 UNWANTED_WISH = 3.0
 AVOID = 7.0  # content the reader asked not to meet: more than the 6 between meeting and missing a main wish
-MOST_STANDING = 2.0  # that likes and turn-offs together can add or take, so the request leads
+MOST_STANDING = 2.0  # that likes, turn-offs and everything learned together can add or take, so the request leads
+SAID, MOST_SAID = 0.5, 1.5  # a reason from an earlier search, for each book that agrees, and the most it can be
+RATED, MOST_RATED = 0.25, 1.0  # the same for a trait of books that were rated. That's a guess, so it counts less
+HALF_AFTER = 180  # days, after which a reason or a rating counts half
+LEAST = 0.05  # anything learned that counts less has faded away, so it isn't named as a reason either
 LOVED = 1.0
 MOMENTUM = 2.0  # for the next book of a series the reader is in right now. Only when they want to continue one
 TBR = 1.5  # for the first book on the TBR list, if it fits everything that was asked for. The less it fits, the less it gets
@@ -54,7 +58,7 @@ def rank(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adj
 
 def disliked(books: Mapping[int, Profile], wishes: Wishes, adjustments: Iterable[Adjustment]) -> set[int]:
     """The books with something the reader would rather not have, unless the request asks for that very thing."""
-    turn_offs = [item for item in _that_count(wishes, adjustments) if item.wants == "less" or not item.standing]
+    turn_offs = [item for item in _that_count(wishes, adjustments) if item.wants == "less" or item.only_lowers]
     return {work for work, profile in books.items() if _total(_adjusted(profile, turn_offs)) < 0}
 
 
@@ -97,11 +101,10 @@ def _adjusted(profile: Profile, adjustments: Iterable[Adjustment]) -> Points:
     points = []
     for item in adjustments:
         has = max(amount(profile, trait, item.level) for trait in item.traits)
-        if not item.standing:  # said about a pick of this search: it only ever moves books down
-            points.append((-item.strength * (has if item.wants == "less" else 1 - has), item.label))
+        if item.wants == "less":
+            points.append((-item.strength * has, item.label))
         else:
-            points.append((item.strength * has, f"you like {item.label}") if item.wants == "more"
-                          else (-item.strength * has, f"you'd rather not have {item.label}"))
+            points.append((-item.strength * (1 - has) if item.only_lowers else item.strength * has, item.label))
     return points
 
 
@@ -154,6 +157,7 @@ def _asked(wishes: Wishes) -> set[str]:
     asked = {wish["scale"] for wish in wishes["scales"]}
     asked |= {f"genre:{genre}" for genre in wishes["genres"] + wishes["not_genres"]}
     asked |= {f"content_warnings:{warning}" for warning in wishes["avoid"]}
+    asked |= {f"length:{length}" for length in wishes["lengths"]} | {f"audience:{audience}" for audience in wishes["audiences"]}
     return asked | {f"{name}:{value}" for wanted, name in FIELDS.items() for value in wishes[wanted] + wishes[UNWANTED[wanted]]}
 
 

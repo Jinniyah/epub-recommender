@@ -67,7 +67,7 @@ def test_a_second_genre_counts_half_and_scales_count_from_their_level(profile):
 def test_likes_and_turn_offs_become_adjustments_and_unknown_words_are_reported(con):
     found = tastes.read(con, Preferences(likes=("lyrical",), turn_offs=("politics", "talking teapots")))
     assert [(item.label, item.traits, item.wants) for item in found.adjustments] == [
-        ("lyrical", ("style:lyrical",), "more"), ("politics", ("politics",), "less")]
+        ("you like lyrical", ("style:lyrical",), "more"), ("you'd rather not have politics", ("politics",), "less")]
     assert len(found.problems) == 1 and "talking teapots" in found.problems[0]
 
 
