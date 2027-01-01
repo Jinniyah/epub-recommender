@@ -81,7 +81,7 @@ def test_every_page_has_something_to_show_and_says_its_a_demo(visit):
         assert "reading 2 books" in home and home.count("<strong>") and "no unread book of this kind" not in home
         for path, expected in {"/": "The Saltglass Heir", "/tbr": "Mossgate Library", "/wish-list": "Book 3 of The Cinnabar Run", "/missing": "The Cinnabar Run",
                                "/lookup?q=saltglass": "The Saltglass Siege", "/books/1": "Your copies", "/books/1/edit": "Reset", "/changes": "Your changes",
-                               "/series/1": "Teahouse", "/authors/1": "Finchmere"}.items():
+                               "/learned": "Too much swearing", "/series/1": "Teahouse", "/authors/1": "Finchmere"}.items():
             page = visitor.get(path)
             assert expected in page and "This is a demo with made-up books" in page
         with urllib.request.urlopen(visitor.address + "/covers/1", timeout=20) as cover:

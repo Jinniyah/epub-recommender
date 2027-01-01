@@ -29,7 +29,8 @@
     <label><input type="radio" name="outcome" value="{{ value }}"{% if value == outcome %} checked{% endif %}><span><strong>{{ name }}</strong> {{ meaning }}</span></label>
     {% endfor %}
   </fieldset>
-  {% if reasons %}<label class="check"><input type="checkbox" name="remember" checked>Remember these reasons for future searches</label>{% endif %}
+  {% if reasons %}<label class="check"><input type="checkbox" name="remember" checked>Remember these reasons for future searches</label>
+  <p><a href="/learned">See what the app has learned</a></p>{% endif %}
   <p class="note" id="panel-error" role="alert" hidden></p>
   <button class="button main">Update my picks</button>
 </form>

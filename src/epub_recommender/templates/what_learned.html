@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}What the app has learned{% endblock %}
+{% macro books(line) %}
+<ul>
+  {% for book in line.books %}
+  <li class="row"><span><a href="/books/{{ book.work }}">{{ titles[book.work] }}</a>, {{ book.day }}{% if book.stars %}, {{ "%g"|format(book.stars) }} stars{% endif %}</span>
+    {% if book.reason and line.books|length > 1 %}<button type="button" class="button" id="forget-{{ book.reason }}" aria-label="Forget “{{ line.name }}” about {{ titles[book.work] }}"
+      data-post="/learned/forget" data-send='{"reasons": [{{ book.reason }}]}'>Forget</button>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% macro row(line) %}
+<div class="row between waiting">
+  <div class="stack">
+    <p><strong>{{ line.name[0]|upper }}{{ line.name[1:] }}</strong> ({{ line.strength }})</p>
+    {% if line.books|length > 3 %}<details><summary>From {{ line.books|length }} books</summary>{{ books(line) }}</details>{% else %}{{ books(line) }}{% endif %}
+    {% if line.against %}<p class="quiet">{{ "One book says" if line.against == 1 else line.against ~ " books say" }} the opposite, so this counts less.</p>{% endif %}
+  </div>
+  {% if line.books[0].reason %}<button type="button" class="button" id="forget-all-{{ line.books[0].reason }}" aria-label="Forget “{{ line.name }}”{% if line.books|length > 1 %} about all {{ line.books|length }} books{% endif %}"
+    data-post="/learned/forget" data-send='{"reasons": {{ line.books|map(attribute="reason")|list|tojson }}}'>{{ "Forget all" if line.books|length > 1 else "Forget" }}</button>{% endif %}
+</div>
+{% endmacro %}
+{% block main %}
+<div class="stack">
+  <h1>What the app has learned</h1>
+  <p>This moves books up or down a little in every search. It never removes one, and what you ask for always comes first. Newer answers count more than old ones.</p>
+  {% if not said and not rated %}<p>Nothing yet. The app learns when you choose “Why doesn't it fit?” on a pick, or when you rate at least two books that have something in common.</p>{% endif %}
+</div>
+{% if said %}
+<section class="box stack">
+  <h2>What you said</h2>
+  <p>From your answers to “Why doesn't it fit?”. Forget takes one out of later searches. The search you said it in stays as it was.</p>
+  {% for line in said %}{{ row(line) }}{% endfor %}
+</section>
+{% endif %}
+{% if rated %}
+<section class="box stack">
+  <h2>What the app worked out from your ratings</h2>
+  <p>These are guesses, from at least two books. To change one, open a book and change your rating.</p>
+  {% for line in rated %}{{ row(line) }}{% endfor %}
+</section>
+{% endif %}
+<section class="box stack">
+  <h2>From your settings</h2>
+  {% for name, values in (("Likes", preferences.likes), ("Turn-offs", preferences.turn_offs), ("Loved books", preferences.loved_books)) %}
+  <p><strong>{{ name }}:</strong> {{ values|join(", ") or "none" }}</p>
+  {% endfor %}
+  <p class="quiet">{% if config.DEMO %}Made up for this demo.{% else %}To change these, edit {{ file }} and start the app again.{% endif %}</p>
+</section>
+{% endblock %}

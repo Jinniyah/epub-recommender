@@ -2,11 +2,13 @@
 import json
 from datetime import date, timedelta
 from itertools import count
+from pathlib import Path
 
 import pytest
 from builders import add_copy, add_row, add_work
 
-from epub_recommender import answers, history, learned, profiles, ranking, wishes
+from epub_recommender import answers, config, db, history, learned, profiles, ranking, wishes
+from epub_recommender.cli import main
 from epub_recommender.common.llm import Answer, Usage
 from epub_recommender.common.normalize import author_key
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences
@@ -294,3 +296,66 @@ def test_undo_brings_back_the_picks_of_later_searches(con, library, add, say, ra
     assert find() != before
     answers.undo(con, answer)
     assert find() == before
+
+
+# ---- Seeing and correcting it (SET-5)
+
+def removed(con):
+    return [number for (number,) in con.execute("SELECT id FROM feedback_reason WHERE removed_at IS NOT NULL ORDER BY id")]
+
+
+def test_a_forgotten_reason_takes_the_older_answers_about_that_book_with_it(con, add, say, known):
+    book, other = add("Harbor", scores={"violence": 2}), add("Quillet", scores={"violence": 2})
+    say(book, "less:violence", days=30), say(book, "less:violence")
+    say(other, "less:violence"), say(book, "less:violence", carry_forward=False)
+    [line] = learned.from_reasons(con, TODAY)
+    assert {source.work for source in line.books} == {book, other}
+    gone = learned.forget(con, [next(source.reason for source in line.books if source.work == book)])
+    assert removed(con) == sorted(gone) == [1, 2] and known() == {"violence": -SAID}
+    learned.remember(con, gone)
+    assert not removed(con) and known() == {"violence": -2 * SAID}
+
+
+def test_forgetting_leaves_the_search_it_was_said_in_as_it_was(con, add, say, start, find):
+    search, book = start(), add("Harbor", scores={"violence": 2})
+    add("Quillet", scores={"violence": 2})
+    say(book, "less:violence", search=search)
+    before, later = find(search), find()
+    [line] = learned.from_reasons(con, TODAY)
+    learned.forget(con, [line.books[0].reason])
+    assert find(search) == before and find() != later
+
+
+def test_what_was_said_again_after_forgetting_counts(con, add, say, known):
+    book = add("Harbor", scores={"violence": 2})
+    say(book, "less:violence")
+    learned.forget(con, [1])
+    say(book, "less:violence")
+    assert known() == {"violence": -SAID}
+
+
+def test_a_line_says_how_strong_it_is_and_how_many_disagree(con, add, say):
+    words = []
+    for number in range(3):
+        say(add(f"Harbor {number}", scores={"violence": 2}), "less:violence")
+        words += [line.strength for line in learned.from_reasons(con, TODAY)]
+    assert words == ["mild", "medium", "strong"]
+    say(add("Quillet", scores={"violence": 1}), "more:violence")
+    [line] = learned.from_reasons(con, TODAY)
+    assert (line.name, line.strength, line.against, len(line.books)) == ("too violent", "medium", 1, 3)
+
+
+def test_the_command_shows_the_same_and_changes_nothing(con, library, add, say, rate, monkeypatch, capsys):
+    say(add("Harbor", "Roe, Ben", scores={"violence": 2}), "less:violence")
+    for title in ("Quillet", "Zarrow"):
+        rate(add(title, "Poe, Cy", tone=["eerie"]), 5)
+    con.commit()
+    settings = Config(Library("x"), (), Libib(), Preferences(likes=("lyrical",)), Llm(), App())
+    monkeypatch.setattr(config, "load", lambda: settings)
+    monkeypatch.setattr(db, "DATABASE_PATH", Path(con.execute("PRAGMA database_list").fetchone()["file"]))
+    before = list(con.iterdump())
+    assert main(["learned"]) == 0
+    shown = capsys.readouterr().out
+    for text in ("too violent (mild)", "Harbor, 2998-02-03", "you liked books with an eerie tone", "Zarrow, 2998-02-03, 5 stars", "Likes: lyrical"):
+        assert text in shown
+    assert list(con.iterdump()) == before

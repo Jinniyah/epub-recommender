@@ -24,7 +24,7 @@ The "why this" line is built from the actual scoring signals. The query parser's
 - **Worked out for every search, never stored:** so an undone answer, a changed rating or a corrected score is right by itself. Books for and against the same trait are set off against each other, and everything counts half after every 180 days. Everything from ratings together counts at most half of the limit for standing tastes, so guesses never drown out what the reader said. Learned values share that limit with the tastes. The numbers are beside the others in `ranking.py`.
 - **The request wins:** a carried-forward reason is ignored when the reader asks for that very thing.
 - **Reasons balance the LLM rerank:** when the rerank is on, a book that has something the reader would rather not have never moves up from its scored place.
-- **Visible and correctable:** the reader can see what was learned and remove any of it.
+- **Visible and correctable:** the reader can see what was learned, from which books, and remove any of it. Forgetting a reason counts for later searches only, and takes older answers with the same reason about the same book with it.
 
 Each reason is stored with its book and the request it was given for, because reasons that aren't saved can't be recovered later.
 
