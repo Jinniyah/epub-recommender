@@ -66,7 +66,7 @@ or a library spread across folders, Libib, and shelves.
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager
 - **Your own lists:** books to read next (TBR), which come up more often, and a wish list
 - **Daily picks:** three books on the start page, without asking
-- **Corrections:** fix a book's details and ratings, and yours win over the files and the AI
+- **Corrections:** fix a book's details and ratings, and yours win
 
 Later: rereads, series shelf and recaps, reading-history screens, taste model, books read elsewhere.
 Details: [design](docs/design.md).
