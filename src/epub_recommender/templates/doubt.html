@@ -18,8 +18,9 @@
   </fieldset>
   <label for="words"><strong>Or say it your way</strong></label>
   <textarea class="field" id="words" name="words" rows="3" maxlength="{{ longest }}" aria-describedby="words-hint"></textarea>
-  <p class="quiet" id="words-hint">What you type goes to {{ service }} with this book's title, its scores and the reasons above, but not the author's name.
-    It is only used to match your words to those reasons. Reasons you tap stay on this PC.</p>
+  <p class="quiet" id="words-hint">{% if config.DEMO %}This demo has no AI, so your words are saved but not used. The reasons above work.
+    {% else %}What you type goes to {{ service }} with this book's title, its scores and the reasons above, but not the author's name.
+    It is only used to match your words to those reasons. Reasons you tap stay on this PC.{% endif %}</p>
   {% endif %}
   <fieldset class="outcomes">
     <legend>What should happen to this book?</legend>

@@ -14,7 +14,7 @@
       <label><input type="radio" name="mode" value="continue">The next in a series I started</label>
     </fieldset>
     <button class="button bright">Find books</button>
-    <p id="hint">Enter searches, and Shift+Enter adds a line. What you type is sent to the AI service.</p>
+    <p id="hint">Enter searches, and Shift+Enter adds a line. {{ "This demo has no AI, so start from one of these examples." if config.DEMO else "What you type is sent to the AI service." }}</p>
     <div class="row" role="group" aria-label="Examples to start from">
       {% for idea in ideas %}<button type="button" class="chip" data-idea>{{ idea }}</button>{% endfor %}
     </div>

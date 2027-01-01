@@ -38,11 +38,17 @@ def start(path: Path = LOG_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(path, maxBytes=1_000_000, backupCount=3, encoding="utf-8", delay=True)
     handler.setFormatter(_RedactingFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    stop()
     root = logging.getLogger()
-    for old in [h for h in root.handlers if isinstance(h.formatter, _RedactingFormatter)]:
-        root.removeHandler(old)
-        old.close()
     root.addHandler(handler)
     root.setLevel(logging.INFO)
     for name in CHATTY:
         logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def stop() -> None:
+    """Close the log file."""
+    root = logging.getLogger()
+    for old in [handler for handler in root.handlers if isinstance(handler.formatter, _RedactingFormatter)]:
+        root.removeHandler(old)
+        old.close()

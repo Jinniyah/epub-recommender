@@ -35,8 +35,9 @@
   <section class="box stack">
     <h2>What it's like</h2>
     <dl class="facts">{% for name, text in words.items() %}<dt>{{ name }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
-    <p class="quiet">Written by AI on {{ made }}, from the title, the author, and the series, length and description if they were known.
-      It was {{ sure }} about this book.</p>
+    <p class="quiet">{% if config.DEMO %}Made up for this demo, like the book. For your own books, an AI writes this.
+      {% else %}Written by AI on {{ made }}, from the title, the author, and the series, length and description if they were known.
+      It was {{ sure }} about this book.{% endif %}</p>
   </section>
   {% endif %}
   <div class="stack">
@@ -62,7 +63,7 @@
     </section>
   </div>
 </div>
-{% if ask_again %}
+{% if ask_again and not config.DEMO %}
 <form class="box row" data-post="/books/{{ book.id }}/describe" data-wait="Asking the AI about this book…">
   <p>You changed the description after the AI described this book. It can look at the book again with your text. That costs less than a cent.</p>
   <button class="button" id="describe">Describe it again</button>

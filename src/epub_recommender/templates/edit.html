@@ -55,7 +55,7 @@
     {% if scores %}
     <section class="stack" id="ratings">
       <h2>Ratings</h2>
-      <p>The AI guessed these. Change any that are wrong, and yours are used from then on.</p>
+      <p>{{ "These are made up." if config.DEMO else "The AI guessed these." }} Change any that are wrong, and yours are used from then on.</p>
       <div class="scores">
         {% for scale, score in scores.items() %}
         <div class="score detail-field {{ scale }}" data-default="{{ details[scale].default }}">
