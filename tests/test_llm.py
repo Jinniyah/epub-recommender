@@ -166,3 +166,15 @@ def test_a_lost_connection_may_still_be_billed(monkeypatch):
 def test_ai_turned_off_makes_no_request():
     with pytest.raises(LLMError, match="turned off"):
         ask(llm.connect("none", "", ""), "Rate it.", "Quiet", SCHEMA)
+
+
+@pytest.mark.parametrize(("make", "address"), [(OpenAIProvider, "https://api.openai.com/v1/"), (GeminiProvider, "https://generativelanguage.googleapis.com/")])
+def test_no_environment_setting_can_send_the_key_to_another_address(monkeypatch, service, make, address):
+    for name in ("OPENAI_BASE_URL", "GOOGLE_GEMINI_BASE_URL", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, service.url)
+    monkeypatch.setattr(llm, "TRIES", 1)
+    client = make("synthetic-key", "test-model").client
+    assert str(client.base_url if make is OpenAIProvider else client._api_client._http_options.base_url) == address
+    with pytest.raises(LLMError):  # there is no such service, and the proxy isn't asked
+        ask(make("synthetic-key", "test-model", "http://service.invalid"), "Rate it.", "Quiet", SCHEMA)
+    assert service.requests == []

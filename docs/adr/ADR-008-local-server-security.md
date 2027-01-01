@@ -11,7 +11,8 @@
 - **Debug mode is never on**, with no switch for it.
 - Untrusted HTML is sanitized with `nh3`; templates autoescape; strict **Content-Security-Policy**: scripts, styles, images and fonts only from the app itself, and no styles written inside a page.
 - Book files: zip-bomb caps, read in memory, `defusedxml`, Pillow pixel limit.
-- "Show in folder" takes book IDs only, inside configured sources, and starts Explorer without a shell. The app never opens a book file, because the reader reads on another device.
+- The AI service's address is set in the code, and environment variables and proxy settings don't change it.
+- "Show in folder" takes book IDs only, inside configured sources, and asks Windows itself to select the file, without a command line. One check decides what is inside those folders, for everything that touches a file (`common/paths.py`). The app never opens a book file, because the reader reads on another device.
 - LLM output is untrusted: allowlisted filters, parameterized SQL, no LLM tools.
 - CSV exports escape leading `= + - @`.
 - API key in `keyring`, never logged; prompts and book text not logged by default.

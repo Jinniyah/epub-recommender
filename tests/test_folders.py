@@ -39,7 +39,7 @@ def test_the_real_file_is_shown_whatever_its_name(root, show, name):
     assert show(f"Books/{name}") == [(root / "Books" / name).resolve()]
 
 
-@pytest.mark.parametrize("path", ["Private/Harbor.epub", "Books/../Private/Harbor.epub", "../Harbor.epub", "Books", "C:/Windows/notepad.exe"])
+@pytest.mark.parametrize("path", ["Private/Harbor.epub", "Books/../Private/Harbor.epub", "../Harbor.epub", "Books", "C:/Windows/notepad.exe", "Books/Harbor.epub:hidden"])
 def test_nothing_outside_the_source_folders_is_shown(root, show, path):
     for folder in (root / "Private", root.parent):
         (folder / "Harbor.epub").write_bytes(b"x")

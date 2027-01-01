@@ -15,7 +15,8 @@ from .common import llm
 from .config import Config, Llm
 from .details import COVERS
 from .errors import AppError
-from .pages import AskAI, add_pages
+from .page_tools import AskAI
+from .pages import add_pages
 from .web import HOST, create_app
 
 

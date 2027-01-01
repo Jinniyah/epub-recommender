@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 
 from .common import show_file
+from .common.paths import resolve_inside
 from .config import Config
 from .errors import AppError
 
@@ -24,10 +25,10 @@ def show(con: sqlite3.Connection, copy: int, settings: Config) -> None:
     root = Path(settings.library.root)
     if not root.is_dir():
         raise AppError(f"The library folder {root} can't be found. Connect the drive, then try again.")
-    file = (root / row["path"]).resolve()  # follows links and "..", so the check below is about the real place
-    if not any(file.is_relative_to(folder) and file != folder
-               for folder in ((root / source.path).resolve() for source in settings.sources)):
-        raise AppError("That file isn't in one of your library folders.")
+    try:
+        file = resolve_inside(root / row["path"], [root / source.path for source in settings.sources])
+    except ValueError:
+        raise AppError("That file isn't in one of your library folders.") from None
     if not file.exists():
         raise AppError("That file isn't in its folder any more. The next scan of your library will find out where it went.")
     try:

@@ -14,6 +14,9 @@ import jsonschema
 
 TIMEOUT = 60  # seconds for each try
 TRIES = 3  # when the service is busy or the connection drops; the libraries wait longer each time
+# Fixed here, because both libraries would follow an environment variable, and then another program could decide where the key goes.
+OPENAI = "https://api.openai.com/v1"
+GEMINI = "https://generativelanguage.googleapis.com/"
 ANSWERS = 2  # how often `ask` asks for an answer that fits
 MOST_CALLS = TRIES * ANSWERS  # that one question can lead to
 
@@ -58,11 +61,12 @@ class Provider(Protocol):
 
 
 class OpenAIProvider:
-    def __init__(self, api_key: str, model: str, base_url: str | None = None, **options: Any) -> None:
-        from openai import OpenAI  # here, because it's slow to import and often not needed
+    def __init__(self, api_key: str, model: str, base_url: str = OPENAI, **options: Any) -> None:
+        from openai import DefaultHttpxClient, OpenAI  # here, because it's slow to import and often not needed
         self.model = model
         self.options = options  # such as a limit on the answer; models differ in what they accept
-        self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=TIMEOUT, max_retries=TRIES - 1)
+        self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=TIMEOUT, max_retries=TRIES - 1,
+                             http_client=DefaultHttpxClient(timeout=TIMEOUT, trust_env=False))  # no proxy from the environment either
 
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> Reply:
         try:
@@ -79,12 +83,12 @@ class OpenAIProvider:
 
 
 class GeminiProvider:
-    def __init__(self, api_key: str, model: str, base_url: str | None = None) -> None:
+    def __init__(self, api_key: str, model: str, base_url: str = GEMINI) -> None:
         from google import genai
         from google.genai import types
         self.model = model
         self.client = genai.Client(api_key=api_key, vertexai=False, http_options=types.HttpOptions(
-            base_url=base_url, timeout=TIMEOUT * 1000, retry_options=types.HttpRetryOptions(attempts=TRIES)))
+            base_url=base_url, client_args={"trust_env": False}, timeout=TIMEOUT * 1000, retry_options=types.HttpRetryOptions(attempts=TRIES)))
 
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> Reply:
         try:
