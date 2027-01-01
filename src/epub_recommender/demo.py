@@ -108,8 +108,12 @@ def _add_copy(con: sqlite3.Connection, book: Mapping[str, Any], medium: str) -> 
 
 def _add_history(con: sqlite3.Connection, works: Mapping[str, int], today: date) -> None:
     for title, (stars, days) in READ.items():
-        history.change(con, works[title], "read", today - timedelta(days))
-        history.rate(con, history.last_finish(con, works[title])["id"], stars)
+        history.change(con, works[title], "read", today - timedelta(days or 0))
+        event = history.last_finish(con, works[title])["id"]
+        if stars:
+            history.rate(con, event, stars)
+        if days is None:
+            history.set_date(con, event, "", today)
     for choice, books in (("didnt_finish", NOT_FINISHED), ("reading", READING)):
         for title, days in books.items():
             history.change(con, works[title], choice, today - timedelta(days))

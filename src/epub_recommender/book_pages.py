@@ -103,25 +103,25 @@ def rate(event: int):
     if sent["rating"] not in OPINIONS:
         raise AppError("Choose one of the answers.")
     change = history.rate(library(), saved(event, "reading_event"), sent["rating"], sent["since"])
-    return finished(book_of(event), change, sent["here"], sent["answer"])
+    return finished(book_of(event), change, sent["here"], sent["answer"], corrected="How you liked")
 
 
 @pages.post("/readings/<int:event>/date")
 def set_date(event: int):
     sent = sent_data(date="", here=False, since=0, answer=0)
     change = history.set_date(library(), saved(event, "reading_event"), sent["date"], date.today(), sent["since"])
-    return finished(book_of(event), change, sent["here"], sent["answer"])
+    return finished(book_of(event), change, sent["here"], sent["answer"], corrected="The date of")
 
 
 def book_of(event: int) -> int:
     return library().execute("SELECT work_id FROM reading_event WHERE id = ?", (event,)).fetchone()[0]
 
 
-def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, problem: str = ""):
+def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, problem: str = "", corrected: str = ""):
     """What the message bar shows after Read it: how it was, when, and the next book after a loved one.
 
     The book page has the first two itself (`here`). `answer` is what was said in a search that made it read, so Undo takes
-    back that answer too.
+    back that answer too. `corrected` is what was changed about a book that was marked before.
     """
     con = library()
     row, following = history.last_finish(con, work), picks.next_owned(con, work)
@@ -130,7 +130,8 @@ def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, pr
     more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(),
                                            since=change, answer=answer,
                                               here=False)
-    return jsonify(message=f"Marked “{title_of(work)}” as read. {problem}".strip(), mark=True,
+    said = f"{corrected} “{title_of(work)}” is saved." if corrected and here else f"Marked “{title_of(work)}” as read. {problem}".strip()
+    return jsonify(message=said, mark=True,
                    undo=undo_answer(answer) if answer else _undo(change),
                    more=more + mark_pages.offer(con, work) + (render_template("next.html", offer=offer) if offer else ""))
 

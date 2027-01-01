@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
@@ -136,16 +137,28 @@ def last_finish(con: sqlite3.Connection, work: int) -> sqlite3.Row | None:
                        (work,)).fetchone()
 
 
+def ended(con: sqlite3.Connection, kind: Literal["finished", "didnt_finish"]) -> dict[int, list[sqlite3.Row]]:
+    """Every time each book was read, or was given up on: the event, its date and rating, the newest one last."""
+    found = defaultdict(list)
+    for row in con.execute("SELECT id, work_id, date, rating FROM reading_event WHERE kind = ? ORDER BY id", (kind,)):
+        found[row["work_id"]].append(row)
+    return found
+
+
 def rate(con: sqlite3.Connection, event: int, rating: float, since: int = 0) -> int:
     """Returns the change, to undo it. If it follows right on the change `since`, undoing takes back both."""
     return _edit(con, event, "rating", rating, since)
 
 
 def set_date(con: sqlite3.Connection, event: int, day: str, today: date, since: int = 0) -> int:
-    """When a book was finished, as '2001-02-03'. Empty: the reader doesn't remember. Returns the change, as `rate` does."""
+    """When a book was finished, as '2001-02-03', '2001-02' or '2001'. Empty: the reader doesn't remember.
+
+    Returns the change, as `rate` does.
+    """
     known = _day(day, today)
     if known:
-        begun = con.execute("""SELECT max(date) FROM reading_event s WHERE kind = 'started' AND id < ?1 AND date > ?2
+        begun = con.execute("""SELECT max(date) FROM reading_event s WHERE kind = 'started' AND id < ?1
+                                 AND substr(date, 1, length(?2)) > ?2
                                  AND work_id = (SELECT work_id FROM reading_event WHERE id = ?1)
                                  AND NOT EXISTS (SELECT 1 FROM reading_event WHERE work_id = s.work_id AND kind <> 'started'
                                                                                AND id > s.id AND id < ?1)""", (event, known)).fetchone()[0]
@@ -155,16 +168,19 @@ def set_date(con: sqlite3.Connection, event: int, day: str, today: date, since: 
 
 
 def _day(day: str, today: date) -> str | None:
-    """A date as typed on a page, or None if it's empty."""
+    """A date as typed on a page, as exact as the reader knows it, or None if it's empty."""
+    day = day.strip()
     if not day:
         return None
     try:
-        known = date.fromisoformat(day)
+        if not re.fullmatch(r"[0-9]{4}(-[0-9]{2}){0,2}", day):
+            raise ValueError
+        about(day)
     except ValueError:
-        raise AppError("That isn't a date.") from None
-    if known > today:
+        raise AppError(f"That isn't a date. Type a day, such as {today}, a month, such as {today:%Y-%m}, or only the year.") from None
+    if day > today.isoformat()[:len(day)]:
         raise AppError("That date hasn't come yet.")
-    return known.isoformat()
+    return day
 
 
 def _edit(con: sqlite3.Connection, event: int, column: str, value: object, since: int) -> int:

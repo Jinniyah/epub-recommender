@@ -1,8 +1,10 @@
 {# How it was and when. `here` is true on the book page and false in the message bar; `since` is the change before this one,
-   and `answer` what was said in a search, if that made it read. #}
-{% set key = "here-" if here else "" %}
-<div class="row" role="group" aria-label="How was it?">
-  <span>How was it?</span>
+   and `answer` what was said in a search, if that made it read. `listed` is true in a list of many books, where a date
+   can also be a month or a year. #}
+{% set listed, since, answer = listed|default(false), since|default(0), answer|default(0) %}
+{% set key = "read-%d-"|format(event.id) if listed else "here-" if here else "" %}
+<div class="row" role="group" aria-label="How was {{ book.title if listed else "it" }}?">
+  {% if not listed %}<span>How was it?</span>{% endif %}
   {% for stars, opinion in opinions.items() %}
   <button type="button" class="chip" id="{{ key }}opinion-{{ stars }}" aria-pressed="{{ "true" if event.rating == stars else "false" }}"
           data-post="/readings/{{ event.id }}/rating" data-send='{{ {"rating": stars, "here": here, "since": since, "answer": answer}|tojson }}'>{{ opinion }}</button>
@@ -10,9 +12,11 @@
   {% if event.rating and event.rating not in opinions %}<span class="quiet">You gave it {{ "%g"|format(event.rating) }} of 5 stars.</span>{% endif %}
 </div>
 <form class="row" data-post="/readings/{{ event.id }}/date" data-with='{{ {"here": here, "since": since, "answer": answer}|tojson }}'>
-  <label class="row">Finished on <input class="field date" type="date" name="date" value="{{ event.date or "" }}" max="{{ today }}"></label>
+  {% if listed %}<label class="row">Finished <input class="field date typed" id="{{ key }}date" name="date" value="{{ event.date or "" }}" maxlength="10" placeholder="Unknown" autocomplete="off" aria-label="{{ book.title }}, finished on"></label>
+  {% else %}<label class="row">Finished on <input class="field date" type="date" name="date" value="{{ event.date or "" }}" max="{{ today }}"></label>{% endif %}
   <button class="button" id="{{ key }}save-date">Save date</button>
-  {% if event.date %}
+  {% if listed %}{# an empty field says it #}
+  {% elif event.date %}
   {% if event.date|length < 10 %}<span class="quiet">So far, the app knows {{ event.date }}.</span>{% endif %}
   <button type="button" class="button link" id="{{ key }}forget-date" data-post="/readings/{{ event.id }}/date"
           data-send='{{ {"date": "", "here": here, "since": since, "answer": answer}|tojson }}'>I don't remember</button>

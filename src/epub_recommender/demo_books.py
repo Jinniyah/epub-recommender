@@ -266,8 +266,8 @@ BOOKS = [
 
 # By title: what was read, with stars and how many days ago
 READ = {"Nine Minutes to Vesperine": (5, 20), "Death by Marmalade Spoon": (5, 45), "Hexes, Taxes and Form Nineteen": (3, 70),
-        "Two Weddings and a Weathervane": (3, 120)}
-NOT_FINISHED = {"The Forger of Pell Quay": 90}
+        "Two Weddings and a Weathervane": (3, 120), "Every Piano in Lindenfeld": (None, None)}  # long ago
+NOT_FINISHED = {"The Forger of Pell Quay": 90, "Nobody Rows to Skarrow Island": 200}
 READING = {"The Saltglass Heir": 12, "Below the Kelp Line": 4}
 TBR = ("Mossgate Library Is Closed for Dragons", "The Locked Carriage at Grieveley Halt", "What the Lighthouse Satellite Saw")
 WISHES = (("The Clockmender's Weather", "Orsolya Finchmere"), ("A Short History of Long Bridges", "Anselm Thackerbeck"))

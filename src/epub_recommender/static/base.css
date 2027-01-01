@@ -58,7 +58,7 @@ img { max-width: 100%; }
 .top-row { display: flex; flex-wrap: wrap; gap: var(--space-s) var(--space-l); align-items: center; }
 .top-row, main { max-width: var(--page); margin: 0 auto; padding: .75rem var(--space-xl); }
 .top-row > :last-child { margin-left: auto; }
-.name { font: 600 1.3125rem/1.2 var(--display); }
+.top nav { gap: var(--space-s); }
 .spines { height: 12px; background: repeating-linear-gradient(90deg, #d9777a 0 26px, #f0d27a 0 44px, #6aa3cf 0 78px,
   #6fae8b 0 100px, #e9a672 0 128px, #9a86cc 0 148px, #78bdb8 0 178px, #e39ab8 0 194px); }
 main { display: flex; flex-direction: column; gap: var(--space-l); padding-block: var(--space-xl) 8rem; /* room for the message bar */ }
@@ -200,6 +200,12 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .gaps li { padding: var(--space-s) 0; border-top: 1px solid var(--line); }
 .order form label { flex-wrap: nowrap; flex: none; }
 .order form .field { width: 12rem; }
+.order form .field.typed { width: 8rem; }
+.order.long .how { flex: 1 1 22rem; gap: var(--space-s); }
+.choices { align-items: flex-end; }
+.choices label { flex: 0 1 auto; font-weight: 600; }
+.choices label:has([type="search"]) { flex: 1 1 14rem; }
+.choices .tick { align-content: center; min-height: var(--touch); font-weight: 400; }
 .moves { flex-wrap: nowrap; }
 .button[aria-disabled] { opacity: .35; cursor: default; }
 
@@ -217,7 +223,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .lines { white-space: pre-line; }
 
 /* ---- Finding a book, and lists of books */
-.find { flex: 1 1 17rem; flex-wrap: nowrap; }
+.find { flex: 1 1 14rem; flex-wrap: nowrap; }
 .find .button { flex: none; }
 .wide { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -270,8 +276,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .bar-more:empty { display: none; }
 
 /* ---- Narrow windows and reduced motion */
-@media (max-width: 72rem) {
-  .name { display: none; }  /* so the header stays on one line */
+@media (max-width: 67rem) {
+  .find { flex-basis: 20rem; }  /* a second line, together with Exit */
 }
 @media (max-width: 40rem) {
   :root { --space-xl: 1rem; }
