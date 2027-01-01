@@ -6,11 +6,12 @@ import secrets
 import socket
 import threading
 import webbrowser
+from contextlib import closing
 from pathlib import Path
 
 import waitress
 
-from . import api_keys, spending, wish_list
+from . import api_keys, db, spending, wish_list
 from .common import llm
 from .config import Config, Llm
 from .details import COVERS
@@ -42,7 +43,9 @@ def serve(settings: Config, database: Path, open_browser: bool = True, demo_ai: 
         print(f"The recommender is running at {url}\nUse Exit on the page, or Ctrl+C here, to stop it.", flush=True)
         if open_browser:
             webbrowser.open(url)
-        server.run()  # returns on Ctrl+C
+        with closing(db.connect(database)) as held:  # so a restore sees that the app is running, also between two pages
+            held.execute("SELECT count(*) FROM sqlite_master").fetchone()
+            server.run()  # returns on Ctrl+C
         server.close()
 
 

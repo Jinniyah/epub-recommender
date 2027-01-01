@@ -9,6 +9,7 @@ import sys
 from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import asdict
+from datetime import datetime
 from getpass import getpass
 from importlib.metadata import version
 
@@ -20,6 +21,7 @@ from . import (
     descriptions,
     details,
     enrich,
+    export,
     ingest,
     logs,
     lookup,
@@ -27,7 +29,9 @@ from . import (
     naming_check,
     people,
     profiles,
+    renames,
     reports,
+    restore,
     series,
     series_numbers,
     server,
@@ -83,6 +87,10 @@ def build_parser() -> argparse.ArgumentParser:
     which.add_argument("--title", action="append", metavar="TITLE",
                        help="only the book with exactly this title. Can be used more than once")
     describe.set_defaults(run=make_profiles)
+    back = commands.add_parser("restore", help="go back to an earlier backup of your reading history, lists and corrections")
+    back.set_defaults(run=restore_backup)
+    own = commands.add_parser("export", help="save your reading history, lists, corrections and answers as CSV files")
+    own.set_defaults(run=export_data)
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
     key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
@@ -270,6 +278,53 @@ def _report(what: str, file: str, columns: Sequence[str], rows: list[dict[str, s
     path = db.DATABASE_PATH.with_name(file)
     reports.write(path, columns, rows)
     print(f"{len(rows)} {what}." + (f" They are listed in {path}" if rows else ""))
+
+
+def restore_backup(args: argparse.Namespace) -> None:
+    """Without the usual backup first: that could push out the one the reader wants."""
+    found = restore.backups(db.DATABASE_PATH)
+    if not found:
+        raise AppError("There are no backups yet. The app makes one every day that you open it.")
+    for number, backup in enumerate(found, 1):
+        print(f"{number:>3}. {backup.made:%Y-%m-%d %H:%M}  {backup.inside}  ({backup.path.name})")
+    chosen = _answer("\nWhich one do you want back? Type its number, or only press Enter to stop: ")
+    if not chosen:
+        print("Nothing was changed.")
+        return
+    if not chosen.isdecimal() or not 1 <= int(chosen) <= len(found):
+        raise AppError(f"Type a number from 1 to {len(found)}. Nothing was changed.")
+    backup = found[int(chosen) - 1]
+    print(f"\nYour history, lists and corrections go back to {backup.made:%Y-%m-%d %H:%M}. What you changed in the app since then is no longer "
+          "there, but it is kept in a backup of its own. Your book files don't change.")
+    if _answer("Type yes to go on: ").casefold() != "yes":
+        print("Nothing was changed.")
+        return
+    done = restore.restore(db.DATABASE_PATH, backup.path)
+    print("Done. Now run: run.bat scan")
+    if done.before and not done.damaged:
+        print(f"To go back to how it was, run this again and choose {done.before.name}.")
+    if done.damaged:
+        print(f"The database that was there is damaged. Its remains are kept as {done.before}. Files that the app renamed after the backup"
+              f" aren't in its list of old names any more, so first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)} if you still need that.")
+    elif done.forgotten:
+        print(f"The list of old names has lost {done.forgotten} that the backup doesn't know about. "
+              f"If you still need them, first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)}.")
+
+
+def _answer(question: str) -> str:
+    try:
+        return input(question).strip()
+    except EOFError:  # nobody is there to answer
+        return ""
+
+
+def export_data(args: argparse.Namespace) -> None:
+    folder = db.DATABASE_PATH.parent / "export" / f"{datetime.now():%Y%m%d-%H%M%S}"
+    with closing(_open_to_read()) as con:
+        counts = export.save(con, folder)
+    for name, rows in counts.items():
+        print(f"{rows:>6,} rows in {name}")
+    print(f"They are in {folder}\nNothing was sent anywhere. These files are personal, so think before you share them.")
 
 
 def set_key(args: argparse.Namespace) -> None:
