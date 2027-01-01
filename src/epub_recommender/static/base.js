@@ -302,6 +302,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu(document.querySelector("details.menu[open]"));
 });
 document.addEventListener("change", (event) => {
+  const one = event.target.closest("input[data-switch]"); // on or off at once, without a button
+  if (one) act(one.dataset.switch, { on: one.checked }).then((done) => { if (!done) one.checked = !one.checked; });
   const group = event.target.closest("fieldset[data-post]");
   if (group) act(group.dataset.post, { choices: { [event.target.name]: event.target.value } });
 });

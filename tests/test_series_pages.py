@@ -48,6 +48,7 @@ def names(app, address="/series"):
     ({"_1": "read", "unknown": "own"}, "missing", "No next book. The app doesn't know the order."),
     ({"_1": "own", "_2": "read"}, "missing", "No unread book that you own has a number that says it comes next."),
     ({"_1": "read", "_2": "no"}, "done", "No book that you own is left to read."),
+    ({"_1": "no", "_2": "no"}, "done", "You gave up on 2 of the 2 you own."),
     ({"_1": "gone"}, "done", "You've read 1 that isn't in your library."),
     ({"_1": "own", "_2": "own"}, "new", "Start with book 1, Lantern 1."),
     ({"_1": "no", "_2": "own"}, "new", "Start with book 2, Lantern 2."),
@@ -138,7 +139,8 @@ def test_a_universe_without_books_of_its_own_shows_only_its_parts(app, con, shel
         con.execute("UPDATE series SET parent_id = ? WHERE id IN (?, ?)", (above, one, two))
     page = words(app, f"/series/{above}")
     assert "You've read 1 of the 4 you own." in page and "No next book" not in page and "don't own any" not in page
-    assert f'id="wish-{two}-2"' in app.get(f"/series/{above}").text  # the missing book of a part has its own button
+    page = app.get(f"/series/{above}").text  # the missing book of a part has its own buttons
+    assert f'id="wish-{two}-2"' in page and f'id="elsewhere-{two}-2"' in page
 
 
 def test_a_large_library_asks_the_database_no_more_than_a_small_one(trial, tmp_path):
@@ -179,3 +181,10 @@ def test_a_universe_can_start_with_a_book_of_one_of_its_parts(app, con, shelf):
         con.execute("UPDATE series SET entry_work_id = (SELECT id FROM work WHERE title = 'Quillet 2') WHERE id = ?", (above,))
     for address in (f"/series/{above}", "/series"):
         assert "Start with Quillet 2, from Quillet." in words(app, address)
+
+
+def test_a_series_known_only_from_a_lost_book_that_was_given_up_on_says_so(app, shelf, con):
+    number = shelf("Lantern", _1="no")
+    with con:
+        con.execute("UPDATE copy SET status = 'missing'")
+    assert "You gave up on every book you tried." in words(app, f"/series/{number}")

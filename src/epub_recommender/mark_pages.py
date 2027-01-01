@@ -7,7 +7,7 @@ from datetime import date
 
 from flask import Blueprint, abort, jsonify, render_template, request
 
-from . import history, lookup
+from . import history, lookup, picks
 from .errors import AppError
 from .names import natural
 from .page_tools import library, saved, sent_data, title_of
@@ -57,9 +57,10 @@ def take_back(number: int):
 
 
 def earlier(con: sqlite3.Connection, work: int) -> list[lookup.Facts]:
-    """The owned books with a lower number in the same series that have no history. One without a number is never earlier."""
+    """The owned books with a lower number in the same series that have no history. One without a number is never earlier, and none
+    is if the order doesn't matter."""
     [book] = lookup.books(con, [work])
-    if book["series_id"] is None or book["series_number"] is None:
+    if book["series_id"] is None or book["series_number"] is None or work in picks.any_order(con):
         return []
     return [other for other in lookup.in_series(con, book["series_id"]) if other["owned"] and other["status"] == "unread"
             and other["series_number"] is not None and other["series_number"] < book["series_number"]]

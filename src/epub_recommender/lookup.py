@@ -110,13 +110,15 @@ def author(con: sqlite3.Connection, person: int) -> Facts:
 
 
 def series(con: sqlite3.Connection, number: int) -> Facts:
-    row = con.execute("""SELECT s.name, p.name AS part_of, w.title AS start FROM series s LEFT JOIN series p ON p.id = s.parent_id
+    row = con.execute("""SELECT s.name, s.any_order, p.name AS part_of, w.title AS start
+                         FROM series s LEFT JOIN series p ON p.id = s.parent_id
                          LEFT JOIN work w ON w.id = s.entry_work_id WHERE s.id = ?""", (number,)).fetchone()
     aliases = con.execute("SELECT name FROM series_alias WHERE series_id = ? ORDER BY name", (number,))
     parts = con.execute("SELECT name FROM series WHERE parent_id = ? ORDER BY name", (number,))
     return {"id": number, "name": row["name"], "other_names": [alias for (alias,) in aliases if alias != row["name"]],
             "part_of": row["part_of"], "contains": [name for (name,) in parts],
-            "start": row["start"] or _first(con, number), "owned_of_series": owned_of_series(con, number), "books": in_series(con, number)}
+            "any_order": bool(row["any_order"]), "start": row["start"] or _first(con, number),
+            "owned_of_series": owned_of_series(con, number), "books": in_series(con, number)}
 
 
 def in_series(con: sqlite3.Connection, number: int) -> list[Facts]:
@@ -125,11 +127,13 @@ def in_series(con: sqlite3.Connection, number: int) -> list[Facts]:
 
 def with_parts(con: sqlite3.Connection, number: int) -> list[Facts]:
     """The books of this series, and then of every series that is a part of it."""
-    found = con.execute("""WITH RECURSIVE part(id, name, depth) AS (
-                               SELECT id, name, 0 FROM series WHERE id = ?
-                               UNION SELECT s.id, s.name, depth + 1 FROM series s JOIN part ON s.parent_id = part.id WHERE depth < 9)
-                           SELECT id, name FROM part GROUP BY id ORDER BY min(depth), name""", (number,)).fetchall()
-    return [{"id": series_id, "name": name, "books": in_series(con, series_id)} for series_id, name in found]
+    found = con.execute("""WITH RECURSIVE part(id, name, any_order, depth) AS (
+                               SELECT id, name, any_order, 0 FROM series WHERE id = ?
+                               UNION SELECT s.id, s.name, s.any_order, depth + 1
+                               FROM series s JOIN part ON s.parent_id = part.id WHERE depth < 9)
+                           SELECT id, name, any_order FROM part GROUP BY id ORDER BY min(depth), name""", (number,)).fetchall()
+    return [{"id": series_id, "name": name, "any_order": bool(any_order), "books": in_series(con, series_id)}
+            for series_id, name, any_order in found]
 
 
 def _first(con: sqlite3.Connection, series_id: int) -> str | None:
@@ -290,7 +294,7 @@ def series_lines(facts: Facts) -> list[str]:
         lines.append(f"Part of: {facts['part_of']}")
     if facts["contains"]:
         lines.append(f"Contains: {'; '.join(facts['contains'])}")
-    lines.append(f"Start with: {facts['start'] or 'not known yet'}")
+    lines.append("Can be read in any order" if facts["any_order"] else f"Start with: {facts['start'] or 'not known yet'}")
     if unplaced := sum(item["series_number"] is None for item in facts["books"]):
         lines.append(f"Place unknown ({UNKNOWN}): {unplaced}")
     return [*lines, facts["owned_of_series"], "", *_list(facts["books"], numbered=True)]

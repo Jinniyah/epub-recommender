@@ -161,3 +161,13 @@ def test_saying_why_after_giving_up_works_from_the_message_bar(page):
     page.wait("document.getElementById('message').textContent.startsWith('Saved why')")
     page.click("#undo")
     page.wait("document.getElementById('message').textContent === 'Undone.'")
+
+
+def test_a_switch_works_at_once_and_undo_puts_it_back(page):
+    page.open("/series/1")
+    page.click("#any-order")
+    page.wait("document.getElementById('message').textContent.startsWith('The app can suggest any')")
+    assert page.js("document.getElementById('any-order').checked") and page.js("document.activeElement.id") == "any-order"
+    page.click("#undo")
+    page.wait("document.getElementById('message').textContent.startsWith('The app goes by')")
+    assert not page.js("document.getElementById('any-order').checked")

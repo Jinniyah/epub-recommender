@@ -33,7 +33,7 @@ def all_series():
     page = finding.page_number()
     shown, rest = found[:ROWS * page], found[ROWS * page:]
     gaps = {series.id: series.gaps for series in missing.find(con)} if tab == "missing" else {}
-    lines = [item | finding.next_step(item["books"], item["next"], item["start"])
+    lines = [item | finding.next_step(item["books"], item["next"], item["start"], item["any_order"])
              | {"progress": finding.progress(item["books"]), "last_read": finding.last_read(item["books"]),
                 "gap": _first_gap(item["books"], gaps.get(item["id"], []))} for item in shown]
     return render_template("all_series.html", tab=tab, tabs=TABS, counts={name: len(items) for name, items in tabs.items()},
@@ -56,7 +56,8 @@ def every(con: sqlite3.Connection) -> list[Facts]:
     for series, name in con.execute("SELECT series_id, name FROM series_alias"):
         others[series].append(name)
     found, by_id = [], {book["id"]: book for mine in books.values() for book in mine}
-    for row in con.execute("SELECT s.id, s.name, p.id AS above_id, p.name AS above FROM series s LEFT JOIN series p ON p.id = s.parent_id"):
+    for row in con.execute("SELECT s.id, s.name, s.any_order, p.id AS above_id, p.name AS above FROM series s"
+                           " LEFT JOIN series p ON p.id = s.parent_id"):
         mine = books[row["id"]]
         if any(book["owned"] or book["now"] != "unread" for book in mine):
             # A universe can start with a book of a smaller series in it
