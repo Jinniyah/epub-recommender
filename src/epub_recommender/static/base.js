@@ -60,9 +60,10 @@ document.getElementById("close-bar").addEventListener("click", () => { bar.hidde
 
 // Loads this page again without leaving it, so the message bar and the keyboard's place stay.
 async function refresh() {
-  const place = document.activeElement?.id;
+  const place = document.activeElement?.id, open = [...document.querySelectorAll("main details[id][open]")].map((one) => one.id);
   const page = new DOMParser().parseFromString(await (await reach(location.href)).text(), "text/html");
   document.querySelector("main").replaceWith(page.querySelector("main"));
+  for (const id of open) document.getElementById(id)?.setAttribute("open", "");
   if (place) document.getElementById(place)?.focus({ preventScroll: true });
 }
 

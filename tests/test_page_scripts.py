@@ -171,3 +171,12 @@ def test_a_switch_works_at_once_and_undo_puts_it_back(page):
     page.click("#undo")
     page.wait("document.getElementById('message').textContent.startsWith('The app goes by')")
     assert not page.js("document.getElementById('any-order').checked")
+
+
+def test_a_description_that_was_opened_stays_open_after_a_change(page):
+    page.open("/books/3")  # the last book of a series that wasn't started
+    page.click(".hidden-text summary")
+    page.wait("document.querySelector('.hidden-text').open")
+    page.click("#do-tbr")
+    page.wait("document.getElementById('message').textContent.includes('TBR')")
+    assert page.js("document.querySelector('.hidden-text').open")

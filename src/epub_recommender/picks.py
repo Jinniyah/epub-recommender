@@ -10,8 +10,9 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from typing import NamedTuple
 
-from . import history
+from . import history, missing
 from .filters import MEDIUM, SHORT_STORIES
+from .lookup import places
 from .ranking import Pick
 from .wishes import NOT_SAID, Wishes
 
@@ -97,6 +98,26 @@ def next_in_series(con: sqlite3.Connection, also_read: Collection[int] = ()) -> 
         elif following := _next(members[series], read, owned, begun, start):
             found[series] = (following, _gap(members[series], read, owned, following))
     return found
+
+
+def gives_away(con: sqlite3.Connection, work: int) -> bool:
+    """Whether the description of this book can tell what happens in earlier ones that the reader isn't done with (SER-5).
+
+    Never for the book to read now, unless one before it is missing.
+    """
+    books, read, _owned, _begun = _books(con)
+    this = next(book for book in books if book.id == work)
+    if this.series is None or work in read or work in any_order(con) or (this.number is not None and this.number <= FIRST):
+        return False
+    if next_in_series(con).get(this.series) == (work, ""):
+        return False
+    others = [book for book in books if book.series == this.series and book.id != work]
+    if this.number is None:  # any other book can come before it
+        return any(book.id not in read for book in others)
+    before = {book.number for book in others if book.number is not None and book.number < this.number}
+    if this.number <= missing.LAST:
+        before |= set(range(FIRST, math.ceil(this.number)))
+    return not before <= places((book.number, book.last_number) for book in others if book.id in read)
 
 
 def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int], set[int]]:

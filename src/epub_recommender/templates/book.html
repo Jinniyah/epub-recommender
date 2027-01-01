@@ -13,7 +13,7 @@
       <h1>{{ book.title }}</h1>
       {% if book.authors %}<p>{% for author in book.authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
       {% if book.series %}<p><a href="/series/{{ book.series_id }}">{{ book.series }}</a>. {{ book.owned }}</p>{% endif %}
-      {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
+      {% if hidden %}{% include "hidden.html" %}{% elif book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
       {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
       {% if line %}<p class="note">{{ line }}</p>{% endif %}
       {% if now == "tbr" %}<p class="note">It's on <a href="/tbr">your TBR list</a>.</p>{% endif %}
@@ -79,7 +79,7 @@
 </form>
 {% endif %}
 {% if changed %}<p>You corrected some details of this book. <a href="/changes">See your changes</a></p>{% endif %}
-{% if book.described %}
+{% if book.described and not hidden %}
 <section class="box stack"><h2>Description</h2><p class="lines">{{ book.described.text }}</p><p class="quiet">From {{ book.described.source }}.</p></section>
 {% endif %}
 {% endblock %}
