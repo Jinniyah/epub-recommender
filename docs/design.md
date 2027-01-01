@@ -11,7 +11,7 @@ An avid reader owns ~5,600 book files (EPUBs, cleaned copies, AI-generated and p
 - From "I want something with dry humor" to a book in hand in under a minute.
 - Never recommend book #4 of an unstarted series, or a book already read.
 - Surface forgotten books, especially obscure bundle and indie titles.
-- Keep personal data local; send the cloud LLM only book metadata.
+- Keep personal data local; send the cloud LLM only book details and the reader's own words of a request or a reason.
 - Easy-to-maintain code: simple beats clever.
 - Installable from GitHub by one other person, with their own instance.
 
@@ -25,7 +25,7 @@ Recommending books you don't own · shopping (the wish list only records books) 
 
 An independent design review found the first plan sound but too large. About a third of v1 was building library-grade infrastructure for data that wouldn't exist until later. v1 was cut under one rule: **build the data model for future features now; defer the features.** Columns for later features exist from the first migration, and the features ship after v1. The taste model, series shelf, setup screens, and a second collection all come later.
 
-Risky assumptions were tested first by throwaway **spikes** (scripts not kept in this repo): data quality and auto-match rate, authority-source coverage, and the profile prompt. The result was go, with adjustments ([ADR-011](adr/ADR-011-spike-results.md)); graded golden queries are still to come.
+Risky assumptions were tested first by throwaway **spikes** (scripts not kept in this repo): data quality and auto-match rate, authority-source coverage, the profile prompt, and the first recommendations, graded by the reader. The result was go, with adjustments ([ADR-011](adr/ADR-011-spike-results.md)). The app will be graded again after it has been in use for a while.
 
 ## Architecture
 
@@ -58,7 +58,9 @@ Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LL
 | **Person**, **Series** | Preferred name + aliases. Series add an optional parent, positions, and entry-point overrides. |
 | **ReadingEvent** | Started / finished / didn't finish, with a partial or unknown date, rating, reason, and source. Status is derived. |
 | **Profile** | Per Work, with model, prompt version, date, and confidence. |
-| **EventLog** | Impressions and feedback from day one, for evaluation and a later taste model. |
+| **Search**, **Feedback** | Each request with its picks, and why a pick didn't fit. What the app learned is worked out from these and the ratings, never stored (ADR-007). |
+| **ListItem**, **WishList** | The TBR list and the books in progress, in the reader's order, and the books to buy. |
+| **EventLog** | Shown picks and changes, for Undo, evaluation, and a later taste model. |
 | **CostLog**, **MatchDecision** | LLM spend per call; manual merge/split decisions that survive re-scans. |
 
 Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual wins. What the reader corrects in the app is kept apart, in **Correction**, and put on top at every scan and after every edit (ADR-003).

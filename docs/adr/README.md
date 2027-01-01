@@ -14,4 +14,4 @@ One line each. Each ADR records the context, the decision, its consequences, and
 | [008](ADR-008-local-server-security.md) | Local server security: Host, Origin + launch-token header, CSP, sanitizing, no debug |
 | [009](ADR-009-local-sqlite-and-personal-instances.md) | SQLite WAL, plain SQL migrations, startup backups; one instance per person, shareable profiles |
 | [010](ADR-010-shared-code-boundary.md) | Shared code in-repo under `common/`, boundary test-enforced, extracted when a second tool adopts it |
-| [011](ADR-011-spike-results.md) | Spike results: go; exact-key matching + CSV review, thin authority lookup, strict profiles with prompt v1 |
+| [011](ADR-011-spike-results.md) | Spike results: go; exact-key matching + CSV review, thin authority lookup, strict profiles, scoring before AI rerank |
