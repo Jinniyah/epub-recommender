@@ -1,4 +1,5 @@
-<form class="stack doubt" data-post="/searches/{{ number }}/books/{{ work }}/answer" data-wait="Updating your picks…">
+{# `number` is the search that the book was picked in. Without it, the reader already gave up on the book. #}
+<form class="stack doubt" data-post="{% if number %}/searches/{{ number }}/books/{{ work }}/answer{% else %}/books/{{ work }}/why{% endif %}" data-wait="Updating your picks…">
   <div class="row panel-top">
     <div>
       <h2 id="panel-title" tabindex="-1" autofocus>Why doesn't it fit?</h2>
@@ -22,15 +23,17 @@
     {% else %}What you type goes to {{ service }} with this book's title, its scores and the reasons above, but not the author's name.
     It is only used to match your words to those reasons. Reasons you tap stay on this PC.{% endif %}</p>
   {% endif %}
-  <fieldset class="outcomes">
+  {% if number %}<fieldset class="outcomes">
     <legend>What should happen to this book?</legend>
     {% for value, name, meaning in (("not_today", "Not today", "leaves this search only"), ("read", "Read it", "marks it as read"),
                                     ("never", "Life is too short", "keeps it out of every search")) %}
     <label><input type="radio" name="outcome" value="{{ value }}"{% if value == outcome %} checked{% endif %}><span><strong>{{ name }}</strong> {{ meaning }}</span></label>
     {% endfor %}
   </fieldset>
-  {% if reasons %}<label class="check"><input type="checkbox" name="remember" checked>Remember these reasons for future searches</label>
+  {% endif %}
+  {% if reasons %}{% if number %}<label class="check"><input type="checkbox" name="remember" checked>Remember these reasons for future searches</label>
+  {% else %}<p>Your next searches take these reasons into account.</p>{% endif %}
   <p><a href="/learned">See what the app has learned</a></p>{% endif %}
   <p class="note" id="panel-error" role="alert" hidden></p>
-  <button class="button main">Update my picks</button>
+  <button class="button main">{{ "Update my picks" if number else "Save why" }}</button>
 </form>

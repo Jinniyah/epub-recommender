@@ -11,7 +11,7 @@ from collections.abc import Collection, Mapping
 from datetime import date
 from typing import Literal, NamedTuple
 
-from . import profiles, spending
+from . import history, profiles, spending
 from .common.json_schema import list_of, one_of, record, without_repeats
 from .common.llm import LLMError
 from .config import Llm
@@ -93,10 +93,11 @@ def offered(con: sqlite3.Connection, work: int) -> dict[str, Reason]:
     return {f"{reason.wants}:{reason.trait}": reason for reason in found}
 
 
-def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: Collection[str] = (), words: str = "",
+def give(con: sqlite3.Connection, search: int | None, work: int, settings: Llm, codes: Collection[str] = (), words: str = "",
          outcome: str = "not_today", carry_forward: bool = True, ask: Ask | None = None, today: date | None = None) -> Given:
     """Save why a pick doesn't fit. The next results of this search take it into account.
 
+    Without a `search`, it's why the reader gave up on a book. Only later searches count that.
     `ask` matches the reader's own words to the same reasons. If that fails, the words and the tapped reasons are still saved.
     """
     words, known = words.strip(), offered(con, work)
@@ -104,7 +105,12 @@ def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: 
         raise AppError("That isn't an answer this book can have. Refresh the page and try again.")
     if len(words) > LONGEST_WORDS:
         raise AppError(f"That's too long. Use at most {LONGEST_WORDS} characters.")
-    if work in gone(con, search):
+    if search is None:
+        if history.readings(con).get(work, history.Reading()).status != "didnt_finish":
+            raise AppError(f"That book isn't marked as “{history.CHOICES['didnt_finish']}” any more.")
+        if not codes and not words:
+            raise AppError("Tap a reason or type one first, or press Close.")
+    elif work in gone(con, search):
         raise AppError("You already said something about that book in this search. Undo that first.")
     given, problem = dict.fromkeys(codes, "tapped"), ""
     if words:
@@ -121,10 +127,15 @@ def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: 
                              (search, work, outcome, words or None, carry_forward)).lastrowid
         con.executemany("INSERT INTO feedback_reason (feedback_id, trait, wants, level, given) VALUES (?, ?, ?, ?, ?)",
                         [(answer, known[code].trait, known[code].wants, known[code].level, how) for code, how in given.items()])
-        if kind := OUTCOMES[outcome]:
+        if search is not None and (kind := OUTCOMES[outcome]):  # else the book has its status already
             con.execute("INSERT INTO reading_event (work_id, kind, date, source, batch_id) VALUES (?, ?, ?, 'manual', ?)",
                         (work, kind, (today or date.today()).isoformat(), _batch(answer)))
     return Given(answer, problem)
+
+
+def has_reasons(con: sqlite3.Connection, answer: int) -> bool:
+    """Whether the app can use this answer. Words that it couldn't match to a reason teach nothing."""
+    return con.execute("SELECT 1 FROM feedback_reason WHERE feedback_id = ?", (answer,)).fetchone() is not None
 
 
 def undo(con: sqlite3.Connection, answer: int) -> None:

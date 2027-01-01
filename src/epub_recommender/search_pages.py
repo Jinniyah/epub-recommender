@@ -76,19 +76,13 @@ def change_search_back(number: int):
 @pages.get("/searches/<int:number>/books/<int:work>/doubt")
 def doubt(number: int, work: int):
     """The panel that asks why a pick doesn't fit."""
-    con, outcome = library(), request.args.get("outcome", "not_today")
-    reasons = {code: _with_natural_name(reason.label) for code, reason in answers.offered(con, saved(work, "work")).items()}
-    return render_template("doubt.html", number=saved(number), work=work, title=title_of(work), reasons=reasons, outcome=outcome,
-                           service=SERVICES[tools().settings.llm.provider], longest=answers.LONGEST_WORDS)
+    return _ask_why(saved(work, "work"), number=saved(number), outcome=request.args.get("outcome", "not_today"))
 
 
 @pages.post("/searches/<int:number>/books/<int:work>/answer")
 def answer(number: int, work: int):
-    con, sent = library(), sent_data(codes=[], words="", outcome="not_today", remember=True)
-    if not all(isinstance(code, str) for code in sent["codes"]):
-        raise AppError("The app didn't understand that. Refresh the page and try again.")
-    given = answers.give(con, saved(number), saved(work, "work"), tools().settings.llm, sent["codes"], sent["words"], sent["outcome"],
-                         sent["remember"], lambda question: tools().ask_ai(answers.PROMPT, question, answers.SCHEMA))
+    sent = sent_data(codes=[], words="", outcome="not_today", remember=True)
+    given = _give(saved(number), saved(work, "work"), sent["codes"], sent["words"], sent["outcome"], sent["remember"])
     if sent["outcome"] == "read":
         return finished(work, answer=given.id, problem=given.problem)
     message = (f"Not today: \u201c{title_of(work)}\u201d is gone from this search." if sent["outcome"] == "not_today"
@@ -96,10 +90,37 @@ def answer(number: int, work: int):
     return jsonify(message=f"{message} {given.problem}".strip(), undo=undo_answer(given.id), mark=True)
 
 
+@pages.get("/books/<int:work>/why")
+def why(work: int):
+    """The same panel after "Life is too short" outside a search."""
+    return _ask_why(saved(work, "work"))
+
+
+@pages.post("/books/<int:work>/why")
+def say_why(work: int):
+    con, sent = library(), sent_data(codes=[], words="")
+    given = _give(None, saved(work, "work"), sent["codes"], sent["words"], "never")
+    counts = f"Saved why “{title_of(work)}” didn't fit. Your next searches take it into account."
+    return jsonify(message=f"{counts if answers.has_reasons(con, given.id) else ''} {given.problem}".strip(), undo=undo_answer(given.id))
+
+
 @pages.post("/answers/<int:number>/undo")
 def take_back_answer(number: int):
     answers.undo(library(), saved(number, "feedback"))
     return jsonify(message="Undone.")
+
+
+def _ask_why(work: int, **search: Any) -> str:
+    reasons = {code: _with_natural_name(reason.label) for code, reason in answers.offered(library(), work).items()}
+    return render_template("doubt.html", work=work, title=title_of(work), reasons=reasons, **search,
+                           service=SERVICES[tools().settings.llm.provider], longest=answers.LONGEST_WORDS)
+
+
+def _give(search: int | None, work: int, codes: list[Any], words: str, outcome: str, remember: bool = True) -> answers.Given:
+    if not all(isinstance(code, str) for code in codes):
+        raise AppError("The app didn't understand that. Refresh the page and try again.")
+    return answers.give(library(), search, work, tools().settings.llm, codes, words, outcome, remember,
+                        lambda question: tools().ask_ai(answers.PROMPT, question, answers.SCHEMA))
 
 
 def _with_natural_name(label: str) -> str:

@@ -60,7 +60,7 @@ or a library spread across folders, Libib, and shelves.
 - **Mood search** with negatives, shown back to you as editable chips
 - **Modes:** something new, or the next book in a series you started
 - **Read it:** mark a pick as already read and get a new one in its place
-- **"Why doesn't it fit?":** give a reason, and the next picks take it into account. Later searches do too, a little, unless you untick that
+- **"Why doesn't it fit?":** give a reason, and the next picks take it into account. Later searches do too, a little, unless you untick that. After “Life is too short” on any other page, “Say why” asks the same
 - **Ratings:** what at least two books you rated have in common moves other books up or down a little
 - **What the app has learned:** a page that shows it, with the books it came from, so you can take any of it back
 - **Series logic:** the right book to start with, the next one to read, and the ones you're missing

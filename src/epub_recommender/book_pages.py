@@ -6,7 +6,7 @@ from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template
 
-from . import cards, corrections, elsewhere, folders, history, lookup, mark_pages, picks, profiles
+from . import answers, cards, corrections, elsewhere, folders, history, lookup, mark_pages, picks, profiles
 from .errors import AppError
 from .page_tools import library, saved, sent_data, title_of, tools
 from .wishes import NOT_SAID
@@ -56,6 +56,8 @@ def change_status(work: int):
     done = {"message": message, "undo": _undo(number), "mark": True}
     if sent["status"] == "reading":
         done["more"] = mark_pages.offer(con, work)
+    elif now.status == "didnt_finish" and not picked_in() and answers.offered(con, work):  # in a search, its panel asks that
+        done["more"] = render_template("say_why.html", work=work)
     if sent["status"] in ("reading", "tbr") and not sent["here"]:  # a card stays where it is, and only its buttons change
         pick = {"id": work, "started": number if sent["status"] == "reading" else 0, "tbr": sent["status"] == "tbr"}
         done["swap"] = {f"actions-{work}": render_template("actions.html", book=pick, number=picked_in())}
