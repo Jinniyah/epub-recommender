@@ -17,8 +17,9 @@ Runs locally on Windows as a Python app with a web page interface. A cloud LLM
 writes each book's profile once and turns your request into filters, so it gets the
 book details and the words you type. Your reading history never leaves your PC.
 
-**Status:** in development. Most of v1 is built. Renaming
-files and a list of changes for Libib come next. See the [roadmap](docs/roadmap.md).
+**Status:** in development. Most of v1 is built. Still to come:
+learning from your reasons and ratings, marking a whole series as read, and
+restoring a backup. See the [roadmap](docs/roadmap.md).
 
 | | |
 |---|---|
