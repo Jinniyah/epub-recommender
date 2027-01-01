@@ -35,7 +35,10 @@ class Book:
 
 
 def pending(con: sqlite3.Connection) -> list[Book]:
-    """Owned books without a profile from the current question and with the description found or typed since. Mixed, so the first few are a fair sample."""
+    """Owned books without a profile from the current question and with the description found or typed since.
+
+    Mixed, so the first few are a fair sample.
+    """
     rows = con.execute(f"""
         SELECT w.id, w.title, w.series_number, s.name AS series,
                {AUTHORS} AS author,
@@ -103,21 +106,24 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
         progress: Callable[[int, int], None], after: str = f" {SAVED}") -> int:
     """Make the profiles, a few at a time. Returns how many books got no usable answer.
 
-    `after` is what an error message ends with. A question is only asked if the most it could cost fits in what is left of the monthly limit.
+    `after` is what an error message ends with. A question is only asked if the most it could
+    cost fits in what is left of the monthly limit.
     """
     model, failed, done = spending.model_for(settings), 0, 0
     with ThreadPoolExecutor(AT_ONCE) as pool:
         while done < len(books):
-            left = spending.left(con, settings)
+            left, most = spending.left(con, settings), 0.0
             batch = []
             for book in books[done:done + AT_ONCE]:
-                left -= model.cost(model.most(*_sent(book)))
-                if left < 0:
+                cost = model.cost(model.most(*_sent(book)))
+                if most + cost > left:
                     break
+                most += cost
                 batch.append(book)
             if not batch:
                 raise AppError(f"{spending.limit_reached(settings)}{after}")
-            errors = _ask_all(con, pool, batch, ask, settings)
+            with spending.set_aside(con, settings, most, after):
+                errors = _ask_all(con, pool, batch, ask, settings)
             if len(errors) == len(batch):
                 raise AppError(f"{errors[0]}{after}")
             failed += len(errors)

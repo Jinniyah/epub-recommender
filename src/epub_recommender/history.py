@@ -14,7 +14,8 @@ from .errors import AppError
 
 Status = Literal["unread", "reading", "read", "didnt_finish"]
 LOVED = 5  # stars
-CHOICES = {"unread": "Not read", "tbr": "TBR", "reading": "In progress", "read": "Read", "loved": "Read, loved it", "didnt_finish": "Life is too short"}
+CHOICES = {"unread": "Not read", "tbr": "TBR", "reading": "In progress", "read": "Read", "loved": "Read, loved it",
+           "didnt_finish": "Life is too short"}
 EVENTS = {"reading": "started", "read": "finished", "loved": "finished", "didnt_finish": "didnt_finish"}  # what a choice records
 COLUMNS = ("id", "work_id", "kind", "date", "rating", "reason", "source", "batch_id", "created_at")  # of reading_event
 
@@ -262,7 +263,8 @@ def _log(con: sqlite3.Connection, kind: str, work: int, before: list[dict[str, A
     `place` is where it was on the TBR list, 0 if it wasn't.
     """
     detail = json.dumps({"before": before, "after": _events(con, work), "place": place, "listed": work in tbr(con)})
-    number = con.execute("INSERT INTO event_log (kind, search_id, work_id, detail) VALUES (?, ?, ?, ?)", (kind, search, work, detail)).lastrowid
+    number = con.execute("INSERT INTO event_log (kind, search_id, work_id, detail) VALUES (?, ?, ?, ?)",
+                         (kind, search, work, detail)).lastrowid
     assert number is not None
     return number
 

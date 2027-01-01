@@ -105,7 +105,8 @@ def test_standing_tastes_order_books_that_fit_the_request_equally(book, ranked):
 def test_the_same_reason_twice_is_told_once(book, ranked):
     turn_off = Adjustment("no politics", ("politics",), "less")
     said = Adjustment("too political", ("politics",), "less", intro="you've said before:")
-    assert ranked({HARBOR: book({"politics": 3})}, turn_off, turn_off, said, said)[0].but == ["no politics", "you've said before: too political"]
+    assert ranked({HARBOR: book({"politics": 3})}, turn_off, turn_off, said, said)[0].but == [
+        "no politics", "you've said before: too political"]
 
 
 def test_the_request_goes_before_a_standing_turn_off(book, ranked):

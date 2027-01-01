@@ -28,7 +28,8 @@ class Result:
 
 def run(con: sqlite3.Connection, settings: Config, covers: Path, lists: Path,
         progress: Callable[[int, int], None]) -> Result:
-    """`lists` is the folder with the lists the reader can edit. A bad Libib export is only a problem to report: it doesn't undo the scan."""
+    """`lists` is the folder with the lists the reader can edit. A bad Libib export is only a problem to report:
+    it doesn't undo the scan."""
     # Answers first, so a problem with a list stops before anything has been scanned
     matches.apply_edits(con, lists / matches.FILE)
     series_numbers.apply_edits(con, lists / series_numbers.FILE)

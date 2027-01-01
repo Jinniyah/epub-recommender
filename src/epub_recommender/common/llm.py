@@ -88,7 +88,8 @@ class GeminiProvider:
         from google.genai import types
         self.model = model
         self.client = genai.Client(api_key=api_key, vertexai=False, http_options=types.HttpOptions(
-            base_url=base_url, client_args={"trust_env": False}, timeout=TIMEOUT * 1000, retry_options=types.HttpRetryOptions(attempts=TRIES)))
+            base_url=base_url, client_args={"trust_env": False}, timeout=TIMEOUT * 1000,
+            retry_options=types.HttpRetryOptions(attempts=TRIES)))
 
     def complete(self, system: str, user: str, schema: Mapping[str, Any]) -> Reply:
         try:
@@ -144,11 +145,14 @@ def ask(provider: Provider, system: str, user: str, schema: Mapping[str, Any]) -
 def _unavailable(service: str, error: Exception, status: int | None) -> LLMError:
     """What happened and what to do, without the text of the error: that can repeat the question."""
     if status in (401, 403):
-        return LLMError(f"{service} didn't accept your API key. It may have been deleted or replaced. Save a new one: run.bat set-key {service.split()[-1].lower()}")
+        return LLMError(f"{service} didn't accept your API key. It may have been deleted or replaced. Save a new one: "
+                        f"run.bat set-key {service.split()[-1].lower()}")
     if status == 404:
         return LLMError(f"{service} doesn't have this model any more. It may have been retired. Choose another one in the settings.")
-    if status == 429 and getattr(error, "type", None) == "insufficient_quota":  # OpenAI: credit or a spending limit there, not too many questions
-        return LLMError(f"Your {service} credit has run out, or a spending limit on its website is reached. Add credit or raise the limit there, then try again.")
+    # OpenAI: credit or a spending limit there, not too many questions
+    if status == 429 and getattr(error, "type", None) == "insufficient_quota":
+        return LLMError(f"Your {service} credit has run out, or a spending limit on its website is reached. Add credit or "
+                        "raise the limit there, then try again.")
     if status == 429:
         return LLMError(f"{service} gets too many questions from you right now. Wait a few minutes, then try again.")
     if status is None:

@@ -19,7 +19,8 @@ def add(con):
         with con:
             place = names.add_series(con, series) if series else None
             work = add_work(con, title, series_id=place, series_number=number)
-            corrections.replace(con, work, {field: {"value": value, "was": "before", "base": "before", "base_source": None, "changed_at": "2998-01-01T00:00:00Z"}
+            corrections.replace(con, work, {field: {"value": value, "was": "before", "base": "before", "base_source": None,
+                                                    "changed_at": "2998-01-01T00:00:00Z"}
                                             for field, value in changes.items()})
             for place, row in enumerate(rows):
                 add_row(con, "libib_row", libib_id=f"{work}-{place}", work_id=work, data=json.dumps(row))
@@ -92,6 +93,7 @@ def test_one_book_can_be_saved_first_and_every_edition_goes_along(con, add, tmp_
     add({"title": "Zarrow"}, ROW, title="Zarrow")
     file = tmp_path / "data" / libib_changes.FILE
     assert libib_changes.save(con, file, only_first=True) == ["Quillet"]
-    assert [(row["title"], row["ean_isbn13"], row["upc_isbn10"]) for row in read_csv(file)] == [("Quillet", "9780000000002", ""), ("Quillet", "", "0000000000")]
+    assert [(row["title"], row["ean_isbn13"], row["upc_isbn10"])
+            for row in read_csv(file)] == [("Quillet", "9780000000002", ""), ("Quillet", "", "0000000000")]
     assert libib_changes.save(con, file) == ["Quillet", "Zarrow"]
     assert len(read_csv(file)) == 3 and set(read_csv(file)[0]) == set(libib_changes.COLUMNS)

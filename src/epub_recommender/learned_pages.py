@@ -18,7 +18,8 @@ pages = Blueprint("learned", __name__)
 @pages.get("/learned")
 def overview():
     con, today = library(), date.today()
-    parts = (learned.strongest(learned.from_reasons(con, today)), learned.strongest(learned.from_ratings(con, today, current_profiles(con))))
+    parts = (learned.strongest(learned.from_reasons(con, today)),
+             learned.strongest(learned.from_ratings(con, today, current_profiles(con))))
     titles = {book.work: title_of(book.work) for part in parts for line in part for book in line.books}
     return render_template("what_learned.html", said=parts[0], rated=parts[1], titles=titles, preferences=tools().settings.preferences,
                            file=f"{CONFIG_PATH.parent.name}\\{CONFIG_PATH.name}")
@@ -27,7 +28,8 @@ def overview():
 @pages.post("/learned/forget")
 def forget():
     gone = learned.forget(library(), _reasons())
-    return jsonify(message="Forgotten. It doesn't count for later searches any more.", undo={"url": "/learned/remember", "data": {"reasons": gone}})
+    return jsonify(message="Forgotten. It doesn't count for later searches any more.",
+                   undo={"url": "/learned/remember", "data": {"reasons": gone}})
 
 
 @pages.post("/learned/remember")

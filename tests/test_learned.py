@@ -221,7 +221,8 @@ def test_a_changed_author_name_still_counts(con, add, say, find):
 
 
 @pytest.mark.parametrize(("code", "book", "asked"), [
-    ("less:violence", {"scores": {"violence": 2}}, {"scales": [{"scale": "violence", "lowest": 2, "highest": 3, "importance": "main wish"}]}),
+    ("less:violence", {"scores": {"violence": 2}},
+     {"scales": [{"scale": "violence", "lowest": 2, "highest": 3, "importance": "main wish"}]}),
     ("less:genre:horror", {"genre_primary": "horror"}, {"genres": ["horror"]}),
     ("less:length:long", {"length": "long"}, {"lengths": ["long"]}),
     ("less:audience:young adult", {"audience": "young adult"}, {"audiences": ["young adult"]})])
@@ -356,6 +357,7 @@ def test_the_command_shows_the_same_and_changes_nothing(con, library, add, say, 
     before = list(con.iterdump())
     assert main(["learned"]) == 0
     shown = capsys.readouterr().out
-    for text in ("too violent (mild)", "Harbor, 2998-02-03", "you liked books with an eerie tone", "Zarrow, 2998-02-03, 5 stars", "Likes: lyrical"):
+    for text in ("too violent (mild)", "Harbor, 2998-02-03", "you liked books with an eerie tone", "Zarrow, 2998-02-03, 5 stars",
+                 "Likes: lyrical"):
         assert text in shown
     assert list(con.iterdump()) == before

@@ -30,7 +30,8 @@ class Series(NamedTuple):
 def find(con: sqlite3.Connection, series: int | None = None) -> list[Series]:
     """Every series with a gap, by name, or only this one. A place that isn't known, or like 2.5, is never a gap."""
     owned, titles = defaultdict(list), {}
-    for row in con.execute("""SELECT w.series_id, w.series_number, w.title, max(c.series_last_number) AS last_number, c.id IS NOT NULL AS owned
+    for row in con.execute("""SELECT w.series_id, w.series_number, w.title, max(c.series_last_number) AS last_number,
+                                    c.id IS NOT NULL AS owned
                               FROM work w LEFT JOIN copy c ON c.work_id = w.id AND c.status = 'present'
                               WHERE w.series_number IS NOT NULL AND (?1 IS NULL OR w.series_id = ?1) GROUP BY w.id""", (series,)):
         if row["owned"]:

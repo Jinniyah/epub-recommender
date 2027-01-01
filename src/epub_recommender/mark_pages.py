@@ -20,7 +20,8 @@ LEFT = {"read": "read already", "reading": "in progress", "didnt_finish": "marke
 def ask():
     """The panel with the books that would change, all ticked. Nothing is saved yet."""
     con = library()
-    kind, number = next(((kind, request.args.get(kind, type=int)) for kind in ("series", "author", "before") if kind in request.args), ("", None))
+    kind, number = next(((kind, request.args.get(kind, type=int)) for kind in ("series", "author", "before")
+                         if kind in request.args), ("", None))
     if number is None:
         abort(404)
     if kind == "author":

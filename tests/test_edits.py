@@ -25,7 +25,8 @@ def add(con, scan):
     """Add a file and scan. Returns the ID of its book."""
     def add(title="Harbor", author="Doe, Ann", name="Lantern", number=None, **values):
         count = con.execute("SELECT count(*) FROM copy").fetchone()[0]
-        copy = add_copy(con, **{"path": f"{count}.epub", "title": title, "title_source": "filename", "author": author, "author_source": "filename",
+        copy = add_copy(con, **{"path": f"{count}.epub", "title": title, "title_source": "filename", "author": author,
+                                "author_source": "filename",
                                 "series": name, "series_number": number, "series_source": "filename" if name else None} | values)
         scan()
         return con.execute("SELECT work_id FROM copy WHERE id = ?", (copy,)).fetchone()[0]
@@ -47,8 +48,10 @@ def form(con):
     def form(work, **typed):
         details = edits.details(con, work)
         shown = {"title": details["title"].value, "authors": edits.in_words(details["authors"].value), "series": details["series"].value,
-                 "number": "" if details["number"].value is None else f"{details['number'].value:g}", "description": details["description"].value, "start": ""}
-        return dict.fromkeys(edits.SCORES, "0") | shown | {scale: str(details[scale].value) for scale in edits.SCORES if scale in details} | typed
+                 "number": "" if details["number"].value is None else f"{details['number'].value:g}",
+                 "description": details["description"].value, "start": ""}
+        return (dict.fromkeys(edits.SCORES, "0") | shown
+                | {scale: str(details[scale].value) for scale in edits.SCORES if scale in details} | typed)
     return form
 
 
@@ -70,7 +73,8 @@ def book(con):
 def everything(con):
     """The whole library, without the log and the order of the rows."""
     def everything():
-        tables = ("work", "copy", "work_author", "reading_event", "correction", "different_book", "list_item", "work_description", "number_suggestion")
+        tables = ("work", "copy", "work_author", "reading_event", "correction", "different_book", "list_item",
+                  "work_description", "number_suggestion")
         return {table: sorted(map(repr, map(tuple, con.execute(f"SELECT * FROM {table}")))) for table in tables}
     return everything
 
@@ -203,7 +207,8 @@ def test_a_book_without_files_can_be_edited_too(con, add, edit, book, scan):
 
 @pytest.mark.parametrize("typed, message", [
     ({"title": "  "}, "needs a title"), ({"title": "a" * 301}, "too long"), ({"authors": ""}, "Type the author"),
-    ({"number": "first"}, "like 3 or 2.5"), ({"number": "-1"}, "like 3 or 2.5"), ({"violence": "4"}, "from 0 to 3"), ({"start": "99"}, "from the list")])
+    ({"number": "first"}, "like 3 or 2.5"), ({"number": "-1"}, "like 3 or 2.5"), ({"violence": "4"}, "from 0 to 3"),
+    ({"start": "99"}, "from the list")])
 def test_what_makes_no_sense_isnt_saved(con, add, edit, describe, typed, message):
     work = add()
     describe(work)

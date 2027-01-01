@@ -69,7 +69,8 @@ def loosen(con: sqlite3.Connection, search: int, settings: Config) -> Looser | N
     """When nothing fits: the first single limit that brings books when it's let go. Everything else only moves a book up or down."""
     _request, wanted = wishes.load(con, search)
     highest = settings.preferences.highest_rating if wanted["highest_rating"] == NOT_SAID else wanted["highest_rating"]
-    ways = [(f"if you allow {rating}", f"Allow {rating}", {"choices": {"highest_rating": rating}}) for rating in RATINGS[RATINGS.index(highest) + 1:]]
+    ways = [(f"if you allow {rating}", f"Allow {rating}", {"choices": {"highest_rating": rating}})
+            for rating in RATINGS[RATINGS.index(highest) + 1:]]
     ways += [(how, button, {"choices": {name: NOT_SAID}}) for name, how, button in LIMITS if wanted[name] != NOT_SAID]
     ways += [(f"without “{chip.label}”", f"Take off “{chip.label}”", {"take_off": chip.code}) for chip in chips.shown(wanted)
              if chip.code.startswith(("short_stories:", "audiences:"))]

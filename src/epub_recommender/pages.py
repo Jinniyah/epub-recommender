@@ -25,7 +25,8 @@ from .details import COVERS
 from .names import natural
 from .page_tools import AskAI, Tools, close_library, library
 
-LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books", "/changes": "your changes", "/learned": "what the app has learned"}  # pages without a name of their own
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books",
+         "/changes": "your changes", "/learned": "what the app has learned"}  # pages without a name of their own
 
 
 def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, covers: Path = COVERS, wish_csv: Path = wish_list.CSV) -> None:
@@ -48,4 +49,5 @@ def back() -> dict[str, str] | None:
     name = library().execute(names[page[1]], (int(page[2]),)).fetchone() if page else (LISTS[came.path],)
     if name is None:
         return None
-    return {"url": came.path + (f"?{came.query}" if came.query else ""), "name": natural(name[0]) if page and page[1] == "authors" else name[0]}
+    return {"url": came.path + (f"?{came.query}" if came.query else ""),
+            "name": natural(name[0]) if page and page[1] == "authors" else name[0]}

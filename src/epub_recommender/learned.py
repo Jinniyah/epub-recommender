@@ -28,7 +28,8 @@ SCALES = {  # what a book with a lot of it has
     "pacing": "a fast pace", "characterization": "rich characters", "humor_level": "lots of humor", "politics": "politics",
     "reading_weight": "a demanding read", "profanity": "swearing", "violence": "violence", "sexual_content": "explicit scenes",
     "romance": "romance", "emotional_intensity": "strong emotions"}
-LISTS = {"tone": "{} {} tone", "style": "{} {} style", "humor_style": "{} humor", "length": "{} {} length", "audience": "{} readers", "genre": "the genre {}"}
+LISTS = {"tone": "{} {} tone", "style": "{} {} style", "humor_style": "{} humor", "length": "{} {} length",
+         "audience": "{} readers", "genre": "the genre {}"}
 
 
 class Source(NamedTuple):
@@ -75,7 +76,8 @@ def from_reasons(con: sqlite3.Connection, today: date, search: int = 0) -> Itera
             agree = [row for row in group if row["wants"] == wants]
             reason = _widest([Reason(_renamed(con, row["trait"]), wants, row["level"]) for row in agree])
             adjustment = answers.adjustment(reason, strength, standing=True)._replace(label=_said(reason), intro="you've said before:")
-            yield Line(_said(reason), adjustment, _newest([Source(row["work_id"], row["day"], row["id"]) for row in agree]), len(group) - len(agree))
+            yield Line(_said(reason), adjustment, _newest([Source(row["work_id"], row["day"], row["id"]) for row in agree]),
+                       len(group) - len(agree))
 
 
 def from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Profile]) -> list[Line]:
@@ -121,12 +123,14 @@ def forget(con: sqlite3.Connection, reasons: Collection[int]) -> list[int]:
     for reason in reasons:
         found += [number for (number,) in con.execute("""
             SELECT r.id FROM feedback_reason r JOIN feedback f ON f.id = r.feedback_id
-            JOIN feedback_reason one ON one.trait = r.trait AND one.wants = r.wants JOIN feedback g ON g.id = one.feedback_id AND g.work_id = f.work_id
+            JOIN feedback_reason one ON one.trait = r.trait AND one.wants = r.wants
+            JOIN feedback g ON g.id = one.feedback_id AND g.work_id = f.work_id
             WHERE one.id = ? AND r.removed_at IS NULL AND f.undone_at IS NULL AND f.carry_forward""", (reason,))]
     if not found:
         raise AppError("That was already forgotten.")
     with con:
-        con.executemany("UPDATE feedback_reason SET removed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", [(number,) for number in found])
+        con.executemany("UPDATE feedback_reason SET removed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+                        [(number,) for number in found])
     return found
 
 
@@ -143,13 +147,15 @@ def told(con: sqlite3.Connection, today: date, known: Mapping[int, Profile], pre
     """Everything that counts besides the request, for the command line."""
     titles = dict(con.execute("SELECT id, title FROM work").fetchall())
     texts = []
-    for heading, lines in (("What you said:", from_reasons(con, today)), ("What the app worked out from your ratings:", from_ratings(con, today, known))):
+    for heading, lines in (("What you said:", from_reasons(con, today)),
+                           ("What the app worked out from your ratings:", from_ratings(con, today, known))):
         texts.append(heading)
         before = len(texts)
         for line in strongest(lines):
             texts.append(f"  {line.name} ({line.strength})")
             texts += [f"      {titles[book.work]}, {book.day}" + (f", {book.stars:g} stars" if book.stars else "") for book in line.books]
-            texts += [f"      {line.against} of your books {'says' if line.against == 1 else 'say'} the opposite, so this counts less"] * bool(line.against)
+            texts += [(f"      {line.against} of your books {'says' if line.against == 1 else 'say'} the opposite,"
+                       " so this counts less")] * bool(line.against)
         texts += ["  Nothing yet."] * (len(texts) == before)
     texts.append(f"From your settings, in {file}:")
     for name, values in (("Likes", preferences.likes), ("Turn-offs", preferences.turn_offs), ("Loved books", preferences.loved_books)):

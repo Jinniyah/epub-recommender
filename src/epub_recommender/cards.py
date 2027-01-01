@@ -37,13 +37,15 @@ def top(con: sqlite3.Connection, number: int, best: sqlite3.Row | None, covers: 
     authors = con.execute("""SELECT p.id, p.name FROM work_author a JOIN person p ON p.id = a.person_id
                              WHERE a.work_id = ? ORDER BY a.position""", (number,)).fetchall()
     described = con.execute("""SELECT 'you' AS source, value ->> '$' AS text FROM correction WHERE work_id = ?1 AND field = 'description'
-                               UNION ALL SELECT source, text FROM work_description WHERE work_id = ?1 AND text IS NOT NULL""", (number,)).fetchone()
+                               UNION ALL SELECT source, text FROM work_description WHERE work_id = ?1 AND text IS NOT NULL""",
+                            (number,)).fetchone()
     profile = lookup.current_profiles(con, number).get(number)
     first = [best["id"]] if best else []
     return {
         "id": number, "title": work["title"], "authors": [{"id": person, "name": natural(name)} for person, name in authors],
         "cover": next((copy for copy in [*first, *(copy["id"] for copy in copies)] if cover_path(covers, copy).is_file()), 0),
-        "series": _place(work), "series_id": work["series_id"], "owned": lookup.owned_of_series(con, work["series_id"]) if work["series_id"] else "",
+        "series": _place(work), "series_id": work["series_id"],
+        "owned": lookup.owned_of_series(con, work["series_id"]) if work["series_id"] else "",
         "formats": list(dict.fromkeys(format_of(copy) for copy in copies)), "size": _size(con, number, best, profile) if best else "",
         "described": described if described and described["text"] else None, "profile": about(profile) if profile else None,
     }

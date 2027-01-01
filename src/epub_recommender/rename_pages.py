@@ -41,7 +41,8 @@ def rename(work: int):
     listed = renames.save_list(con, names_list())
     if not sent["here"]:
         return jsonify(go=f"/renames/{done.number}")
-    message = f"Renamed for “{title_of(work)}”: {renames.in_words(done.renamed)}." if done.renamed else f"Nothing was renamed for “{title_of(work)}”."
+    message = (f"Renamed for “{title_of(work)}”: {renames.in_words(done.renamed)}." if done.renamed
+               else f"Nothing was renamed for “{title_of(work)}”.")
     skipped = "".join(f" Skipped: the {what}, because {problem}." for what, problem in done.skipped)
     return jsonify(message=message + skipped + ("" if listed else NOT_LISTED), undo=_undo(done.number) if done.renamed else None)
 
@@ -54,8 +55,10 @@ def result(number: int):
     if work is None:
         raise AppError("That book isn't in the app any more.")
     left = [file for book in waiting(con, work) for file in book.files]
-    return render_template("renamed.html", number=number, work=work, title=title_of(work), renamed=renames.in_words(done.renamed), total=len(done.renamed),
-                           skipped=done.skipped, left={str(file.copy): file.new for file in left}, finished=not done.skipped or request.args.get("done") == "1",
+    return render_template("renamed.html", number=number, work=work, title=title_of(work),
+                           renamed=renames.in_words(done.renamed), total=len(done.renamed),
+                           skipped=done.skipped, left={str(file.copy): file.new for file in left},
+                           finished=not done.skipped or request.args.get("done") == "1",
                            csv=names_list(), listed=renames.save_list(con, names_list()) if done.renamed else True)
 
 
@@ -67,13 +70,15 @@ def take_back(number: int):
     if not problems:
         [work] = con.execute("SELECT work_id FROM event_log WHERE id = ?", (number,)).fetchone()
         return jsonify({"message": "The old file names are back." + end} | ({"go": f"/books/{work}/files"} if go and work else {}))
-    return jsonify(message=f"{'One file keeps its' if len(problems) == 1 else f'{len(problems)} files keep their'} new name, because {problems[0]}.{end}")
+    return jsonify(message=f"{'One file keeps its' if len(problems) == 1 else f'{len(problems)} files keep their'} new name,"
+                           f" because {problems[0]}.{end}")
 
 
 @pages.post("/books/<int:work>/keep-names")
 def keep(work: int):
     kept = renames.keep(library(), saved(work, "work"))
-    return jsonify(message=f"The files of “{title_of(work)}” keep their names.", undo={"url": "/kept-names/undo", "data": {"copies": kept}})
+    return jsonify(message=f"The files of “{title_of(work)}” keep their names.",
+                   undo={"url": "/kept-names/undo", "data": {"copies": kept}})
 
 
 @pages.post("/kept-names/undo")

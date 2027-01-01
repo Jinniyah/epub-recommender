@@ -49,7 +49,8 @@ def author(number: int):
     every = [item for group in facts["series"] for item in group["books"]]
     shown = {item["id"]: item for item in rows(con, every[:left], tools().covers)}
     groups = [group | {"books": [shown[item["id"]] for item in group["books"] if item["id"] in shown]} for group in facts["series"]]
-    return render_template("author.html", number=number, name=natural(facts["name"]), others=[natural(name) for name in facts["other_names"]],
+    return render_template("author.html", number=number, name=natural(facts["name"]),
+                           others=[natural(name) for name in facts["other_names"]],
                            groups=[group for group in groups if group["books"]], owned=sum(item["owned"] for item in every),
                            read=sum(item["status"] == "read" for item in every), shown=len(shown), total=len(every),
                            more=every[left]["id"] if len(every) > left else None, page=page_number())
@@ -61,7 +62,8 @@ def series(number: int):
     facts = lookup.series(con, saved(number, "series"))
     books = rows(con, facts["books"], tools().covers)
     places = _with_gaps(books, missing.find(con, number))
-    return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places), authors=_people(con, number),
+    return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places),
+                           authors=_people(con, number),
                            progress=_progress(books), begun=any(book["begun"] for book in books),
                            start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
                            **_next_step(books, picks.next_in_series(con, number)))
@@ -76,14 +78,16 @@ def begin_series(number: int):
     [before] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (saved(number, "series"),)).fetchone()
     with con:
         con.execute("UPDATE series SET entry_work_id = ? WHERE id = ?", (work or None, number))
-    return jsonify(message="The app will suggest that book first." if work else "The app will suggest the first book by number.", undo={"url": f"/series/{number}/begin", "data": {"work": str(before or 0)}})
+    return jsonify(message="The app will suggest that book first." if work else "The app will suggest the first book by number.",
+                   undo={"url": f"/series/{number}/begin", "data": {"work": str(before or 0)}})
 
 
 def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[Facts]:
     """What a list of books shows about each: its place, copies, cover and reading status."""
     readings, listed, copies = history.readings(con), set(history.tbr(con)), defaultdict(list)
     for copy in con.execute("""SELECT id, work_id, medium, version_kind FROM copy WHERE status = 'present'
-                               AND work_id IN (SELECT value FROM json_each(?)) ORDER BY id""", (json.dumps([book["id"] for book in books]),)):
+                               AND work_id IN (SELECT value FROM json_each(?)) ORDER BY id""",
+                            (json.dumps([book["id"] for book in books]),)):
         copies[copy["work_id"]].append(copy)
     unread = history.Reading()
     return [book | {"now": history.choice_of(reading := readings.get(book["id"], unread), book["id"] in listed),

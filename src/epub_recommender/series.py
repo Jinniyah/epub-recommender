@@ -121,7 +121,8 @@ def _corrected(con: sqlite3.Connection, work: int, place: tuple, changes: dict[s
     if "series" in changes:
         people = [person for (person,) in con.execute("SELECT person_id FROM work_author WHERE work_id = ? ORDER BY position", (work,))]
         now = con.execute("SELECT series_id FROM work WHERE id = ?", (work,)).fetchone()[0]
-        series, source, number, number_source = _series_for(con, changes["series"], people, now) if changes["series"] else None, "manual", None, None
+        series, source, number, number_source = (_series_for(con, changes["series"], people, now) if changes["series"] else None,
+                                                 "manual", None, None)
     if "number" in changes and series is not None:
         number, number_source = changes["number"], "manual"
     return series, source, number, number_source
