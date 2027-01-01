@@ -6,6 +6,7 @@ import pytest
 from builders import add_row, make_epub
 
 from epub_recommender import catalog, db, edits, renames, scanner, series
+from epub_recommender import names as series_names
 from epub_recommender.common.csv_files import read_csv
 from epub_recommender.config import App, Config, Libib, Library, Llm, Preferences, Source
 from epub_recommender.errors import AppError
@@ -126,6 +127,26 @@ def test_only_the_corrected_parts_of_a_name_change(con, files, edit, rename, sca
 def test_files_without_a_correction_never_get_a_new_name(con, files):
     files("Books/Doe, Ann  —  Lantern #2 — Quiet Lake.epub", "Books/quillet.epub")
     assert new_names(con) == []
+
+
+def test_a_number_never_goes_to_a_copy_that_names_another_series(con, files, edit):
+    files(f"Books/{QUIET}.epub", "Clean/Doe, Ann — Zarrow #07 — Quiet Lake.epub", "Audio/Doe, Ann — Plumwick #ZZ — Quiet Lake")
+    work = edit(series="Lantern", number="")
+    with con:
+        [lantern] = con.execute("SELECT series_id FROM work").fetchone()
+        series_names.add_series_alias(con, lantern, "Plumwick")
+    edit(number="2")
+    assert con.execute("SELECT s.name FROM work w JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()[0] == "Lantern"
+    assert set(new_names(con)) == {f"{QUIET_2}.epub", "Doe, Ann — Plumwick #02 — Quiet Lake"}
+
+
+@pytest.mark.parametrize("typed", [{"title": "Quillet", "authors": "Ann Doe"}, {"title": "Quillet (Abridged)", "authors": "Ann Doe"}])
+def test_a_version_mark_in_the_old_name_is_never_lost(con, files, edit, rename, scan, typed):
+    files("Books/quillet (Dramatized Adaptation).epub")
+    done = rename(edit(**typed))
+    assert done.skipped == []
+    scan()
+    assert con.execute("SELECT version_kind FROM copy").fetchone()[0] == ("dramatized" if typed["title"] == "Quillet" else "abridged")
 
 
 def test_a_rating_or_description_is_no_reason_to_rename(con, files, edit):
@@ -261,6 +282,60 @@ def test_a_correction_cannot_be_taken_back_whole_after_a_rename(con, files, edit
     renames.undo(con, settings, done.number)
     edits.take_back(con, change)
     assert new_names(con) == []
+
+
+def stop(monkeypatch, name, before):
+    """The app stops right before, or right after, Windows renames the file with this name."""
+    real = os.rename
+
+    def rename(old, new):
+        if old.name == name and not before:
+            real(old, new)
+        if old.name == name:
+            raise KeyboardInterrupt
+        real(old, new)
+    monkeypatch.setattr(renames.os, "rename", rename)
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_a_stop_halfway_can_still_be_undone(con, files, edit, rename, settings, names, get, tmp_path, monkeypatch, before):
+    files(f"Books/{QUIET}.epub", f"Audio/{QUIET}")
+    work = edit(number="2")
+    with monkeypatch.context() as patch:
+        stop(patch, QUIET, before)  # the second file
+        with pytest.raises(KeyboardInterrupt):
+            rename(work)
+    assert "Last renamed" in get("/changes").text
+    assert len(read_csv(tmp_path / "data" / renames.FILE)) == (1 if before else 2)
+    [last] = renames.latest(con, 10)
+    assert (last["work"], last["files"]) == (work, 1 if before else 2)
+    assert renames.undo(con, settings, last["id"]) == []
+    assert names() == {f"Books/{QUIET}.epub", f"Audio/{QUIET}/01.mp3"}
+    assert renames.latest(con, 10) == []
+
+
+@pytest.mark.parametrize("typed", [{"number": "2"}, {"title": "Quillet"}])
+def test_a_scan_after_a_stop_breaks_nothing(con, root, files, edit, rename, scan, settings, get, names, monkeypatch, typed):
+    """Two files that look the same to a scan, so it can't see that one of them was renamed."""
+    files(f"Books/{QUIET}.epub", "Books/Poe, Cy — Zarrow.epub")
+    twin = root / "Books" / f"{QUIET}.epub"
+    (root / "Books" / "Poe, Cy — Zarrow.epub").write_bytes(twin.read_bytes())
+    os.utime(root / "Books" / "Poe, Cy — Zarrow.epub", ns=(twin.stat().st_mtime_ns,) * 2)
+    scan()
+    work = edit("Quiet Lake", **typed)
+    with monkeypatch.context() as patch:
+        stop(patch, f"{QUIET}.epub", before=False)
+        with pytest.raises(KeyboardInterrupt):
+            rename(work)
+    with con:  # as if another gone file had the same stamp, which makes a scan add the new name as a new copy
+        con.execute("UPDATE copy SET file_stamp = 'other' WHERE work_id = ?", (work,))
+    assert scan().added == 1
+    assert get("/changes").status_code == 200
+    assert con.execute("SELECT count(*) FROM copy").fetchone()[0] == 2
+    assert con.execute("SELECT work_id, status FROM copy WHERE path LIKE '%Lantern%'").fetchall()[0][:] == (work, "present")
+    [last] = renames.latest(con, 10)
+    assert renames.undo(con, settings, last["id"]) == []
+    assert f"Books/{QUIET}.epub" in names()
 
 
 @pytest.mark.parametrize("renamed", [True, False])

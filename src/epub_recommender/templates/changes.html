@@ -55,6 +55,15 @@
   {% if more_names %}<p>Showing {{ books|length }} of {{ waiting }}.</p><a class="button" data-more href="?pages={{ page }}&amp;names={{ names + 1 }}#names-{{ more_names }}">Show more</a>{% endif %}
 </section>
 {% endif %}
+{% if renamed %}
+<section class="box stack">
+  <h2>Last renamed</h2>
+  {% for book in renamed %}
+  <div class="row between"><p><a href="/books/{{ book.work }}">{{ book.title }}</a>, {{ book.files }} {{ "file" if book.files == 1 else "files" }}</p>
+    <button type="button" class="button" id="undo-names-{{ book.id }}" aria-label="Give the files of {{ book.title }} their old names back" data-post="/renames/{{ book.id }}/undo" data-send="{}">Undo</button></div>
+  {% endfor %}
+</section>
+{% endif %}
 {% if csv.is_file() %}
 <section class="box stack">
   <h2>Clearing old names from another copy</h2>

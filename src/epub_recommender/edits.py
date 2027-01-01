@@ -149,7 +149,8 @@ def take_back(con: sqlite3.Connection, number: int) -> None:
     work, detail = row["work_id"], json.loads(row["detail"])
     before, after = detail["corrections"]
     start, merged = detail["start"], detail["merged"]
-    if con.execute("SELECT 1 FROM event_log WHERE kind = 'renamed' AND work_id = ? AND id > ? AND json_array_length(detail, '$.rows') > 0", (work, number)).fetchone():
+    if con.execute("""SELECT 1 FROM renamed_file r JOIN event_log e ON e.id = r.event_id WHERE e.work_id = ? AND e.id > ? AND r.done
+                      AND NOT EXISTS (SELECT 1 FROM renamed_file back WHERE back.undoes_id = r.id AND back.done)""", (work, number)).fetchone():
         raise AppError("The files were renamed after that. Undo the details one by one on the page “Your changes”.")
     if _values(corrections.of(con, work)) != _values(after) or start and _start_of(con, start[0]) != start[2]:
         raise AppError("That can't be undone any more, because the book was changed again.")
