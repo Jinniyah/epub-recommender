@@ -69,10 +69,11 @@ def take_back_edit(number: int):
 @pages.get("/changes")
 def changes():
     con, most = library(), ROWS * max(1, request.args.get("pages", 1, int))
-    renames.settle(con, tools().settings)
+    if renames.settle(con, tools().settings):
+        renames.save_list(con, names_list())
     found, books, names = edits.changes(con), waiting(con), max(1, request.args.get("names", 1, int))
     return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS, books=books[:BOOKS * names], waiting=len(books),
-                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(),
+                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(), renamed=renames.latest(con, BOOKS),
                            more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
 
 
