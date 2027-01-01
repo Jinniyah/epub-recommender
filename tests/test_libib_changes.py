@@ -57,6 +57,9 @@ def test_other_notes_are_never_lost(con, add, notes, expected):
     ({"title": "Quillet"}, [], "isn't in Libib"),
     ({"title": "Quillet"}, [ROW | {"ean_isbn13": ""}], "no ISBN or barcode"),
     ({"authors": ["Doe, Ann"], "number": 2}, [ROW], "already has it"),
+    ({"title": "-30-"}, [ROW], "run as a formula"),
+    ({"title": "=1+1"}, [ROW], "run as a formula"),
+    ({"title": "Quillet"}, [ROW | {"notes": "- a gift"}], "run as a formula"),
 ])
 def test_a_book_that_is_left_out_says_why(con, add, tmp_path, changes, rows, why):
     work = add(changes, *rows)
@@ -71,6 +74,12 @@ def test_a_book_that_was_removed_from_libib_is_not_added_again(con, add):
     work = add({"title": "Quillet"}, ROW)
     add_row(con, "libib_row", libib_id="later", data="{}", imported_at="2999-01-01T00:00:00Z")
     assert "isn't in Libib" in libib_changes.entries(con)[work].why_not
+
+
+def test_no_text_in_the_file_gets_an_apostrophe(con, add, tmp_path):
+    add({"title": "Quillet"}, ROW, ROW | {"notes": "@home"}, title="Quillet")
+    libib_changes.save(con, tmp_path / "libib.csv")
+    assert "'" not in (tmp_path / "libib.csv").read_text(encoding="utf-8-sig") and len(read_csv(tmp_path / "libib.csv")) == 1
 
 
 def test_ratings_and_descriptions_do_not_go_to_libib(con, add):

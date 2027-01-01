@@ -42,7 +42,7 @@
 {% if waiting %}
 <section class="box stack">
   <h2>File names waiting for your OK</h2>
-  <p>{{ "{:,}".format(waiting) }} {{ "book has a file name" if waiting == 1 else "books have file names" }} that don't match what you corrected or accepted. Each OK renames the files of one book on your disk. You can undo it.</p>
+  <p>{{ "{:,}".format(waiting) }} {{ "book has a file name that doesn't" if waiting == 1 else "books have file names that don't" }} match what you corrected or accepted. Each OK renames the files of one book on your disk. You can undo it.</p>
   {% for book in books %}
   <div class="row between waiting">
     <div class="stack"><p><a id="names-{{ book.work }}" href="/books/{{ book.work }}">{{ book.title }}</a>, {{ book.files|length }} {{ "file" if book.files|length == 1 else "files" }}</p>{{ file_names(book.files) }}</div>

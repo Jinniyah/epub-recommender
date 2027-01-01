@@ -454,7 +454,7 @@ def test_keeping_the_old_names_takes_a_book_off_the_list_until_its_details_chang
     kept = post(f"/books/{work}/keep-names").json
     assert "waiting for your OK" not in get("/changes").text
     edit(number="3")
-    assert "waiting for your OK" in get("/changes").text
+    assert "1 book has a file name that doesn&#39;t match" in get("/changes").text
     edit(number="2")
     assert "waiting for your OK" not in get("/changes").text
     post(kept["undo"]["url"], **kept["undo"]["data"])

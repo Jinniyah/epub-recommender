@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from . import corrections, libib, reports
+from .common.csv_files import FORMULA
 from .errors import AppError
 from .names import natural
 
@@ -49,7 +50,11 @@ def _rows(con: sqlite3.Connection, work: int, facts: Mapping[str, Any]) -> tuple
     place = con.execute("SELECT s.name, w.series_number FROM work w LEFT JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()
     new = [(row, _corrected(row, facts, *place)) for row in known]
     different = [after for before, after in new if any(before.get(name, "") != after[name] for name in COLUMNS)]
-    return different, "" if different else "Libib already has it"
+    if not different:
+        return [], "Libib already has it"
+    # write_csv puts an apostrophe before such a text to make it safe in a spreadsheet, and Libib would take that over
+    safe = [row for row in different if not any(FORMULA.match(value) for value in row.values())]
+    return safe, "" if safe else "its title, author, series or notes start with a character that a spreadsheet could run as a formula"
 
 
 def _corrected(row: Mapping[str, str], facts: Mapping[str, Any], series: str | None, number: float | None) -> dict[str, str]:
