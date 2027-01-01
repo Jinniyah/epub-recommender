@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "status.html" import status %}
 {% import "order.html" as order %}
+{% from "waiting.html" import reading as reading_text %}
 {% block main %}
+{% if start %}{% include "start.html" %}{% else %}
 <section class="hero">
-  <form class="ask" data-post="/searches" data-wait="Looking through your books…">
+  <form class="ask" data-post="/searches" data-wait="{{ reading_text }}" data-stop>
     <h1><label for="ask">What are you in the mood for?</label></h1>
     <textarea class="field" id="ask" name="request" rows="2" maxlength="500" required aria-describedby="hint"
               placeholder="Say it in your own words, with anything you don't want"></textarea>
@@ -21,6 +23,7 @@
   </form>
   <img src="{{ url_for('static', filename='dragon.svg') }}" alt="">
 </section>
+{% endif %}
 {% if arrived %}<p class="note">{{ "A book" if arrived == 1 else arrived ~ " books" }} on <a href="/wish-list">your wish list</a> {{ "seems" if arrived == 1 else "seem" }} to be in your library now.</p>{% endif %}
 <section class="box now">
   <h2>You're reading {% if not reading %}nothing right now{% elif reading|length == 1 %}1 book{% else %}{{ reading|length }} books{% endif %}</h2>

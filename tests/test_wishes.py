@@ -87,7 +87,7 @@ def test_nothing_is_asked_when_the_monthly_limit_is_reached(con, pretend):
 ])
 def test_a_failed_question_is_paid_for_but_not_remembered(con, pretend, error, tokens_out):
     pretend.error = error
-    with pytest.raises(AppError, match="couldn't be understood"):
+    with pytest.raises(AppError, match="couldn't be read.*still work"):
         wishes.start(con, "a cozy fantasy", pretend, AI)
     assert costs(con)[0]["tokens_out"] == tokens_out
     assert con.execute("SELECT count(*) FROM search").fetchone()[0] == 0

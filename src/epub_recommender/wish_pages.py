@@ -25,7 +25,8 @@ def item(number: int) -> tuple[int, dict[str, Any]]:
 @pages.get("/wish-list")
 def wishes_page():
     con = library()
-    return render_template("wish_list.html", books=wish_list.items(con), arrived=wish_list.arrived(con), longest=wish_list.LONGEST)
+    return render_template("wish_list.html", books=wish_list.items(con), arrived=wish_list.arrived(con), longest=wish_list.LONGEST,
+                           typed=request.args.get("title", "")[:wish_list.LONGEST])
 
 
 @pages.post("/wish-list")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
@@ -25,7 +26,7 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Cache-Control": "no-store",
 }
-MESSAGES = {404: "There's no page here. Go back to the start page."}
+MESSAGES = {404: "There's no page here. Go back to Home."}
 
 
 def create_app(port: int, token: str, on_exit: Callable[[], None], covers: Path = COVERS) -> Flask:
@@ -67,6 +68,13 @@ def create_app(port: int, token: str, on_exit: Callable[[], None], covers: Path 
     @app.errorhandler(HTTPException)
     def refused(error: HTTPException):
         return explain(MESSAGES.get(error.code, "That didn't work. Refresh the page and try again."), error.code)
+
+    @app.errorhandler(sqlite3.OperationalError)
+    def in_use(error: sqlite3.OperationalError):
+        if not error.sqlite_errorname.startswith(("SQLITE_BUSY", "SQLITE_LOCKED")):
+            return unexpected(error)
+        what = "That wasn't saved" if request.method == "POST" else "This page can't be shown now"
+        return explain(f"{what}, because another program is using the app's data file. Close it, or wait until a scan is done, then try again.", 503)
 
     @app.errorhandler(Exception)
     def unexpected(_error: Exception):

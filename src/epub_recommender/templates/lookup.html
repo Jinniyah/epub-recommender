@@ -7,6 +7,7 @@
 {% elif not total %}
 <h1>Nothing found for “{{ sought }}”</h1>
 <p>Try fewer words, or only a part of the title or name. Every word you type has to match a whole word.</p>
+<p><a class="button" href="/wish-list?title={{ sought|urlencode }}#wish-title">Add it to your wish list</a></p>
 {% else %}
 <h1>{{ total }} matches for “{{ sought }}”</h1>
 {% for kind, heading, hits, url in (("author", "Authors", authors, "/authors/"), ("series", "Series", series, "/series/")) if hits %}

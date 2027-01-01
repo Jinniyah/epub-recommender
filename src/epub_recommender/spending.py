@@ -54,8 +54,8 @@ def left(con: sqlite3.Connection, settings: Llm) -> float:
 
 
 def limit_reached(settings: Llm) -> str:
-    return (f"Your monthly limit of ${settings.monthly_budget_usd:.2f} is reached."
-            " The limit is monthly_budget_usd in config.local.toml.")
+    return (f"This month's AI limit of ${settings.monthly_budget_usd:.2f} is used up. It starts again on the 1st,"
+            " or raise monthly_budget_usd in config.local.toml.")
 
 
 def owed(settings: Llm, error: LLMError, *sent: str) -> Usage:
@@ -71,7 +71,7 @@ def ask(con: sqlite3.Connection, purpose: str, settings: Llm, send: Ask, system:
     """
     model, sent = model_for(settings), (system, json.dumps(schema), question)
     if model.cost(model.most(*sent)) > left(con, settings):
-        raise AppError(limit_reached(settings))
+        raise AppError(f"{limit_reached(settings)} Look up and the requests you made before still work.")
     try:
         answer = send(question)
     except LLMError as error:

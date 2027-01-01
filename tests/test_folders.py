@@ -51,7 +51,7 @@ def test_nothing_outside_the_source_folders_is_shown(root, show, path):
 def test_a_missing_file_and_a_missing_drive_are_told_apart(tmp_path, show):
     with pytest.raises(AppError, match="isn't in its folder any more"):
         show("Books/Harbor.epub")
-    with pytest.raises(AppError, match="Connect the drive"):
+    with pytest.raises(AppError, match="drive isn't connected"):
         show("Books/Quillet.epub", tmp_path / "Unplugged")
 
 

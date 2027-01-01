@@ -101,7 +101,7 @@ def give(con: sqlite3.Connection, search: int, work: int, settings: Llm, codes: 
     """
     words, known = words.strip(), offered(con, work)
     if outcome not in OUTCOMES or not set(codes) <= set(known):
-        raise AppError("That isn't an answer this book can have. Reload the page and try again.")
+        raise AppError("That isn't an answer this book can have. Refresh the page and try again.")
     if len(words) > LONGEST_WORDS:
         raise AppError(f"That's too long. Use at most {LONGEST_WORDS} characters.")
     if work in gone(con, search):

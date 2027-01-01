@@ -236,7 +236,7 @@ def test_a_missing_drive_is_named(con, root, files, edit, rename):
     files(f"Books/{QUIET}.epub")
     work = edit(number="2")
     root.rename(root.with_name("gone"))
-    assert "can't be found" in rename(work).skipped[0][1]
+    assert "drive isn't connected" in rename(work).skipped[0][1]
 
 
 # ---- Undo, and an interruption

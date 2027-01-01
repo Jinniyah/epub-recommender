@@ -194,7 +194,7 @@ def _rename(con: sqlite3.Connection, settings: Config, copy: int, name: str, eve
     row = con.execute("SELECT * FROM copy WHERE id = ?", (copy,)).fetchone()
     root = Path(settings.library.root)
     if not root.is_dir():
-        return f"the library folder {root} can't be found"
+        return f"your book drive isn't connected: the app can't find {root}"
     try:
         old = resolve_inside(root / row["path"], [root / source.path for source in settings.sources])
     except ValueError:

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "waiting.html" import reading %}
 {% block title %}Books for you{% endblock %}
 {% macro choice(legend, name) %}
 <fieldset class="choice" data-post="/searches/{{ number }}/change">
@@ -10,7 +11,7 @@
 {% endmacro %}
 {% block main %}
 <h1>Books for you</h1>
-<form class="ask" data-post="/searches" data-wait="Looking through your books…">
+<form class="ask" data-post="/searches" data-wait="{{ reading }}" data-stop>
   <label for="ask">You asked for</label>
   <div class="row">
     <input class="field" id="ask" name="request" value="{{ asked }}" maxlength="500" autocomplete="off">
@@ -55,7 +56,11 @@
   {% for book in books %}{% with slot = none %}{% include "card.html" %}{% endwith %}{% endfor %}
 </div>
 <div class="stack end">
-  {% if not books %}<p>Nothing you own fits all of that.</p>
+  {% if start %}{% include "start.html" %}
+  {% elif not books %}<h2>Nothing you own fits all of that</h2>
+  {% if looser %}<p>{{ "One book fits" if looser.books == 1 else "{:,} books fit".format(looser.books) }} {{ looser.how }}.</p>
+  <button type="button" class="button main" id="looser" data-post="/searches/{{ number }}/change" data-send='{{ looser.send|tojson }}'>{{ looser.button }}</button>
+  {% else %}<p>Try other words, or take off one of the words above.</p>{% endif %}
   {% elif more %}<p>Showing {{ books|length }} of {{ "{:,}".format(total) }} books, the best fit first.</p>
   <a class="button" data-more href="?pages={{ page + 1 }}#book-{{ more[0].work_id }}">Show {{ more|length }} more</a>
   {% elif total == 1 %}<p>This is the only book that fits. Taking off a word above may bring more.</p>

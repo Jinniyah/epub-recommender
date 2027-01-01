@@ -115,13 +115,20 @@ def test_two_bad_answers_are_refused_but_still_counted(provider, service, reply)
     assert "private" not in str(error.value)
 
 
-@pytest.mark.parametrize(("status", "message"), [(401, "refused the API key"), (429, "limit"), (500, "problem")])
+@pytest.mark.parametrize(("status", "message"), [(401, "set-key (openai|gemini)"), (429, "too many questions"), (500, "problem")])
 def test_service_errors_are_plain_and_never_repeat_the_prompt(provider, service, status, message):
     service.replies = [(status, {"error": {"message": "You sent: my private prompt", "code": status}})]
     with pytest.raises(LLMError, match=message) as error:
         ask(provider, "Rate it.", "my private prompt", SCHEMA)
     assert "private" not in str(error.value)
     assert error.value.__suppress_context__  # so a logged traceback leaves the original error out
+
+
+def test_used_up_credit_is_not_called_too_many_questions(monkeypatch, service):
+    monkeypatch.setattr(llm, "TRIES", 1)
+    service.replies = [(429, {"error": {"message": "x", "type": "insufficient_quota", "code": "credit_balance_exhausted"}})]
+    with pytest.raises(LLMError, match="OpenAI credit has run out"):
+        ask(OpenAIProvider("synthetic-key", "test-model", service.url), "Rate it.", "Quiet", SCHEMA)
 
 
 def test_tokens_from_a_bad_answer_are_kept_when_the_next_try_fails(provider, service, reply):
@@ -158,7 +165,7 @@ def test_a_retired_model_is_explained(provider, service):
 
 def test_a_lost_connection_may_still_be_billed(monkeypatch):
     monkeypatch.setattr(llm, "TRIES", 1)
-    with pytest.raises(LLMError) as error:
+    with pytest.raises(LLMError, match="couldn't reach OpenAI") as error:
         ask(OpenAIProvider("synthetic-key", "test-model", "http://127.0.0.1:9"), "Rate it.", "Quiet", SCHEMA)
     assert error.value.may_be_billed
 

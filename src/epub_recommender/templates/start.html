@@ -1,0 +1,12 @@
+{# The very first start: what to do before the app can suggest anything. `start` is from enrich.first_steps #}
+<section class="box stack">
+  {% if not start.books %}
+  <h1>No books yet</h1>
+  <p>The app hasn't looked through your library yet. Press Exit, then run <strong>run.bat scan</strong>. It only reads your files, and changes nothing in them.</p>
+  {% else %}
+  <h1>Your books have no ratings yet</h1>
+  <p>The app found {{ "one book" if start.books == 1 else "{:,} books".format(start.books) }}, and the AI hasn't described {{ "it" if start.books == 1 else "them" }}. It can't suggest a book until it has.
+    {%- if start.cost is not none %} That costs about ${{ "%.2f"|format(start.cost) }} and takes about {{ "a minute" if start.minutes == 1 else start.minutes ~ " minutes" }}.{% endif %}</p>
+  <p>Press Exit, then run <strong>run.bat profiles --send</strong>. Look up and your lists already work.</p>
+  {% endif %}
+</section>
