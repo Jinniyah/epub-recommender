@@ -92,3 +92,21 @@ def test_a_later_book_without_any_text_has_no_button(app, shelf, con):
     with con:
         con.execute("DELETE FROM profile")
     assert BUTTON not in app.get("/books/2").text
+
+
+def test_a_search_for_short_stories_hides_what_the_page_of_the_book_hides(app, add):
+    stories = {"work_type": "collection", "profile_changes": {"work_type": "collection"}}
+    add("Lantern 1", series="Lantern", number=1)
+    later = add("Lantern Tales", series="Lantern", number=3, **stories)
+    alone = add("Quillet Tales", author="Roe, Bo", **stories)
+    path = app.search(short_stories=True)
+
+    def hidden():
+        found = {card.split('"')[0]: BUTTON in card for card in app.get(path).text.split('<article class="card" id="book-')[1:]}
+        for work, behind in found.items():
+            assert behind == (BUTTON in app.get(f"/books/{work}").text)
+        return {int(work) for work, behind in found.items() if behind}, set(map(int, found))
+    assert hidden() == ({later}, {later, alone})
+    for work in (1, add("Lantern 2", series="Lantern", number=2)):
+        app.post(f"/books/{work}/status", status="read")
+    assert hidden() == (set(), {later, alone})

@@ -10,7 +10,7 @@
       {% if book.authors %}<p>{% for author in book.authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
       {% if book.series %}<p><a href="/series/{{ book.series_id }}">{{ book.series }}</a>. {{ book.owned }}</p>{% endif %}
       {% if book.note %}<p class="note">{{ book.note }}</p>{% endif %}
-      {% if book.profile and not book.note %}<p>{{ book.profile.hook }}</p>{% endif %}
+      {% if book.profile and not book.hidden %}<p>{{ book.profile.hook }}</p>{% endif %}
     </div>
   </div>
   {% if book.why or book.but %}
@@ -22,7 +22,7 @@
     {% for format in book.formats %}<span class="tag">{{ format }}</span>{% endfor %}
     <a class="edit-link" href="/books/{{ book.id }}/edit" aria-label="Edit details of {{ book.title }}">Edit details</a></p>
   {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
-  {% if book.note %}{% include "hidden.html" %}  {# the note is about a book before this one #}
+  {% if book.hidden %}{% include "hidden.html" %}
   {% elif book.described %}
   <details><summary>Description from {{ book.described.source }}</summary><p class="lines">{{ book.described.text }}</p></details>
   {% endif %}
