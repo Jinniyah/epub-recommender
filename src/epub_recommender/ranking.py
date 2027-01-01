@@ -92,7 +92,9 @@ def _told(reasons: Iterable[Reason]) -> list[str]:
     found: dict[str, list[str]] = {}
     for reason in reasons:
         intro, label = (reason, "") if isinstance(reason, str) else reason
-        found.setdefault(intro, []).append(label)
+        labels = found.setdefault(intro, [])
+        if label not in labels:
+            labels.append(label)
     return [f"{intro} {_listed(labels[:NAMED])}".strip() for intro, labels in found.items()]
 
 
