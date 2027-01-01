@@ -148,3 +148,16 @@ def test_a_problem_in_the_panel_is_said_there_and_an_owned_book_is_asked_about(p
     page.wait("document.getElementById('panel-title').textContent === 'You own this book'")
     page.press("Escape")
     page.wait("!document.getElementById('panel').open")
+
+
+def test_saying_why_after_giving_up_works_from_the_message_bar(page):
+    page.open("/books/5")
+    page.click("#do-didnt_finish")
+    page.wait("!!document.querySelector('#more [data-open]')")
+    page.click("#more [data-open]")
+    page.wait("document.getElementById('panel').open")
+    page.click("#panel .tap")
+    page.click("#panel .button.main")
+    page.wait("document.getElementById('message').textContent.startsWith('Saved why')")
+    page.click("#undo")
+    page.wait("document.getElementById('message').textContent === 'Undone.'")

@@ -31,10 +31,10 @@ KEPT = {
                   AND id NOT IN (SELECT series_id FROM wish_list WHERE series_id > 0)""",
     "series_person": ONLY_HERE,
     "work": "id = ?1",
-    **dict.fromkeys(("work_author", "read_elsewhere", "reading_event", "profile", "correction", "list_item"), "work_id = ?1"),
+    **dict.fromkeys(("work_author", "read_elsewhere", "reading_event", "profile", "correction", "list_item", "feedback"), "work_id = ?1"),
     "different_book": "?1 IN (one_id, other_id)",
 }
-ALIASES = {"person": "person_alias", "series": "series_alias"}
+PARTS = {"person": "person_alias", "series": "series_alias", "feedback": "feedback_reason"}
 Rows = list[dict[str, Any]]
 
 
@@ -155,11 +155,12 @@ def _delete(con: sqlite3.Connection, work: int) -> dict[str, Any]:
     rows: dict[str, Rows] = {}
     for table, which in KEPT.items():
         rows[table] = _rows(con, f"SELECT * FROM {table} WHERE {which}", work)
-        if other := ALIASES.get(table):
+        if other := PARTS.get(table):
             rows[other] = [found for row in rows[table] for found in _rows(con, f"SELECT * FROM {other} WHERE {table}_id = ?1", row["id"])]
     kept = {"rows": rows, "events": [row["id"] for row in _rows(con, "SELECT id FROM event_log WHERE work_id = ?1", work)],
             "starts": [row["id"] for row in _rows(con, "SELECT id FROM series WHERE entry_work_id = ?1", work)]}
-    con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
+    for table in ("reading_event", "feedback"):  # with these, a book can't be deleted
+        con.execute(f"DELETE FROM {table} WHERE work_id = ?", (work,))
     con.executemany("DELETE FROM series_person WHERE series_id = :series_id AND person_id = :person_id", rows["series_person"])
     con.execute("DELETE FROM work WHERE id = ?", (work,))
     for table in ("series", "person"):
