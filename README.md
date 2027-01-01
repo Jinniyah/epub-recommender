@@ -13,15 +13,37 @@ books tracked in Libib. Each pick shows the cover, a description, and an honest
 one-line reason. Series start at the right book. Already read it? One click
 marks it and pulls in a new pick.
 
-Runs locally on Windows as a Python app with a web page interface. Book
-profiles are generated once by a cloud LLM and cached; your reading history
-never leaves your PC.
+Runs locally on Windows as a Python app with a web page interface. A cloud LLM
+writes each book's profile once and turns your request into filters, so it gets the
+book details and the words you type. Your reading history never leaves your PC.
 
-**Status:** in development. It can scan the library (ebooks, audiobooks, covers, blurbs) and
-import physical books from Libib. Grouping copies into works comes next, then book profiles
-and recommendations. See the [roadmap](docs/roadmap.md).
+**Status:** in development. Most of v1 is built. Renaming
+files and a list of changes for Libib come next. See the [roadmap](docs/roadmap.md).
 
----
+| | |
+|---|---|
+| **Home:** ask, and see what you're reading<br>![Home page: a box that asks "What are you in the mood for?", four example requests, a dragon on a pile of books, and two books in progress](docs/images/home.png) | **Picks:** how the request was understood, and why each book fits<br>![Picks for "a cozy fantasy with a lot of humor, an easy read": the request as chips that can be removed, and two books, each with a "Why this one" line, a movie-style rating and five scores](docs/images/picks.png) |
+| **A book:** its profile, your copies and your reading<br>![Book page: a PG-13 rating with its reason, five scores, a profile in words, an audiobook and an ebook copy, and the reading status "Read, loved it"](docs/images/book.png) | **A series:** what you own, what's missing and what's next<br>![Series page: books 1, 2 and 4 with covers, an empty place for book 3, which is on the wish list, and book 2 suggested as the next one](docs/images/series.png) |
+
+*All books in these pictures are made up. They come from the demo.*
+
+## Try it
+
+You need Windows and Python 3.11 (for a later version, change the number in the first command). Install the app first. Download or clone this repo, then run in its folder:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -e .
+```
+
+Then start the demo:
+
+```powershell
+.\run.bat demo
+```
+
+It opens the app in your browser with a small library of made-up books. It needs no books, settings or API key of your own.
+The demo has no AI, so start from one of the example requests on Home. Press Exit when you're done, and everything it made is deleted.
 
 ## Why
 
@@ -32,25 +54,24 @@ recommend books you *don't* own (StoryGraph, Goodreads) or only find books
 with negatives ("not too political"), start-at-the-right-book series logic,
 or a library spread across folders, Libib, and shelves.
 
-## Planned features (highlights)
+## Features
 
 - **Mood search** with negatives, shown back to you as editable chips
-- **Modes:** something new · continue a series (reread later)
+- **Modes:** something new, or the next book in a series you started
 - **Read it:** mark a pick as already read and get a new one in its place
-- **Series logic:** entry points for series and sub-series
+- **"Why doesn't it fit?":** give a reason, and the next picks take it into account
+- **Series logic:** the right book to start with, the next one to read, and the ones you're missing
 - **Versions and formats:** original, cleaned, dramatized; ebook, audio, physical
 - **Careful cataloging:** messy filenames grouped into works, name and series aliases, controlled genres
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager
 - **Your own lists:** books to read next (TBR), which come up more often, and a wish list
 - **Daily picks:** three books on the start page, without asking
-- **Corrections:** fix a book's details and ratings, and yours win
+- **Corrections:** fix a book's details and ratings, and yours win over the files and the AI
 
-Later: series shelf and recaps, reading-history screens, taste model, books read elsewhere.
+Later: rereads, series shelf and recaps, reading-history screens, taste model, books read elsewhere.
 Details: [design](docs/design.md).
 
 ## Architecture
-
-Ingest and the local web server are built. The other stages are planned.
 
 ```
   F:\ library folders ─┐
@@ -74,17 +95,18 @@ in `src/.../common/` and will be extracted into a package shared with sibling to
 
 ## Development
 
-Windows, Python 3.11 or later. From the repo folder:
+For the tests and the style check, install the development tools too:
 
 ```powershell
-py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m ruff check .
 ```
 
-Copy `config/config.example.toml` to `config/config.local.toml` and edit it, then double-click `run.bat` to open the app
-in your browser. It can't suggest books yet.
+## Use it with your own books
+
+Install the app as in [Try it](#try-it). Copy `config/config.example.toml` to `config/config.local.toml` and edit it, then double-click `run.bat` to open the app
+in your browser. It can suggest books after a scan and once the AI has described them (`run.bat profiles`, below).
 
 To load your books, or after adding some, run `run.bat scan`. It only reads your library and your Libib export (`export_path` in the settings), and lists anything it couldn't use in `data/problems.csv` and names that aren't standard in `data/naming_check.csv`.
 
