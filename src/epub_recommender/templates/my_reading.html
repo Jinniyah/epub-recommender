@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "status.html" import status %}
+{% block title %}My reading{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>My reading</h1>
+  {% if counts.read %}<p>You've read {{ this_year }} {{ "book" if this_year == 1 else "books" }} this year, and {{ counts.read }} in all.
+    {% if undated %}{{ "One of them has" if undated == 1 else undated ~ " of them have" }} no date, so the app can't say in which year you read {{ "it" if undated == 1 else "them" }}.{% endif %}</p>
+  {% else %}<p>You haven't marked a book as read yet. You can do that on a book's page, or for a whole series or author at once.</p>{% endif %}
+  <p>The books you're reading now are on <a href="/">Home</a>, and the ones you want to read soon on <a href="/tbr">your TBR list</a>.</p>
+</div>
+<nav class="row" aria-label="Which books">
+  {% for name, label in tabs.items() %}<a class="chip" href="/my-reading?tab={{ name }}"{% if name == tab %} aria-current="true"{% endif %}>{{ label }} ({{ counts[name] }})</a>{% endfor %}
+</nav>
+{% if counts[tab] %}
+<form class="box row choices" data-go="/my-reading" role="search" aria-label="In this list">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <label>Title or author <input class="field" type="search" name="q" value="{{ sought }}" maxlength="200"></label>
+  <label>When <select class="field" name="when"><option value="">Any time</option>
+    {% for year in years %}<option{% if year == when %} selected{% endif %}>{{ year }}</option>{% endfor %}
+    <option value="{{ none }}"{% if when == none %} selected{% endif %}>No date</option></select></label>
+  <label>Sort by <select class="field" name="sort">{% for name, label in sorts.items() if name != "rating" or tab == "read" %}<option value="{{ name }}"{% if name == sort %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  {% if tab == "read" %}<label class="tick"><input type="checkbox" name="unrated" value="1"{% if unrated %} checked{% endif %}> Not rated yet</label>{% endif %}
+  <button class="button" id="show">Show</button>
+  {% if when or sought or unrated %}<a href="/my-reading?tab={{ tab }}&amp;sort={{ sort }}">Show all</a>{% endif %}
+</form>
+{% if total != counts[tab] %}<p>{{ "No book fits." if not total else "One book fits." if total == 1 else total ~ " books fit." }}</p>{% endif %}
+{% if tab == "read" and total %}<p class="quiet">A date can be a day ({{ today }}), a month ({{ today[:7] }}) or only a year ({{ today[:4] }}).</p>{% endif %}
+{% elif tab == "didnt_finish" %}<p>Nothing here. A book you give up on gets the status “Life is too short”, and is never suggested again.</p>{% endif %}
+<ol class="order long">
+  {% for book in books %}
+  <li>
+    <img class="cover small" src="/covers/{{ book.cover }}" alt="" width="68" height="102">
+    <div class="stack">
+      <h2><a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a></h2>
+      {% if book.authors %}<p>{{ book.authors }}</p>{% endif %}
+      {% if book.series %}<p class="quiet"><a href="/series/{{ book.series_id }}">{{ book.series }}</a>{% if book.series_number is not none %}, book {{ book.place }}{% endif %}</p>{% endif %}
+      {% if book.times > 1 and tab == "read" %}<p class="quiet">Read {{ book.times }} times{% if book.also %}, also finished {{ book.also|join(", ") }}{% endif %}. This is about the last time.</p>{% endif %}
+      {% if tab == "didnt_finish" %}<p class="quiet">{{ book.last or "Date unknown" }}</p>{% endif %}
+    </div>
+    <div class="stack how">
+      {{ status(book.id, book.title, book.now, true, book.owned) }}
+      {% if tab == "read" %}{% with event = book.event, here = true, listed = true %}{% include "read_it.html" %}{% endwith %}{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% if more %}<div class="stack end"><p>Showing {{ books|length }} of {{ total }} books.</p>
+<a class="button" data-more href="?{{ {"tab": tab, "sort": sort, "when": when, "q": sought}|urlencode }}{% if unrated %}&amp;unrated=1{% endif %}&amp;pages={{ page + 1 }}#book-{{ more }}">Show more</a></div>{% endif %}
+{% endblock %}
