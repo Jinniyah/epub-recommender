@@ -239,7 +239,8 @@ def _save(con: sqlite3.Connection, book: _Found, row: sqlite3.Row | None, detail
     elif marked := VERSION.search(book.name):
         version, version_source = marked[1].lower(), "folder" if book.source.layout == "folder_per_book" else "filename"
     values = {"path": book.path, "medium": book.source.type, "format": book.format, "file_stamp": book.stamp,
-              "collection": book.source.collection, "source_label": book.source.label, "version_kind": version, "version_source": version_source, **details}
+              "collection": book.source.collection, "source_label": book.source.label, "version_kind": version,
+              "version_source": version_source, **details}
     if row is None:
         copies.insert(con, values | {"added_on": date.today().isoformat()})
         result.added += 1

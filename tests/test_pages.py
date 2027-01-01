@@ -539,7 +539,8 @@ def test_a_book_without_a_copy_still_has_its_page(app, add):
 @pytest.mark.parametrize("came, link", [
     ("/searches/1?pages=2", '<a href="/searches/1?pages=2" data-back>Back to your picks</a>'),
     ("/books/2", '<a href="/books/2" data-back>Back to Quillet</a>'),
-    ("/series/1", '<a href="/series/1" data-back>Back to Lantern</a>'), ("/authors/1", '<a href="/authors/1" data-back>Back to Ann Doe</a>'),
+    ("/series/1", '<a href="/series/1" data-back>Back to Lantern</a>'),
+    ("/authors/1", '<a href="/authors/1" data-back>Back to Ann Doe</a>'),
     ("/lookup?q=doe", '<a href="/lookup?q=doe" data-back>Back to your search</a>'), ("/books/1", None), ("/", None), ("/searches/9", None),
     ("", None),
 ])
@@ -920,10 +921,12 @@ def editable(add, con):
     def editable(title="Harbor", author="Doe, Ann", **values):
         book = add(title, author, **values)
         with con:
-            con.execute("UPDATE copy SET title = ?1, title_source = 'filename', author = ?2, author_source = 'filename', series = ?3, series_source = ?4,"
+            con.execute("UPDATE copy SET title = ?1, title_source = 'filename', author = ?2, author_source = 'filename',"
+                        " series = ?3, series_source = ?4,"
                         " series_number = ?5 WHERE work_id = ?6",
                         (title, author, values.get("series"), "filename" if values.get("series") else None, values.get("number"), book))
-            con.execute("UPDATE work SET series_source = 'filename', series_number_source = 'filename' WHERE id = ? AND series_id IS NOT NULL", (book,))
+            con.execute("UPDATE work SET series_source = 'filename', series_number_source = 'filename' WHERE id = ?"
+                        " AND series_id IS NOT NULL", (book,))
         return book
     return editable
 
@@ -952,7 +955,8 @@ def test_saved_details_and_scores_show_on_every_page_until_undone(app, editable)
     assert "<i>Quiet" not in app.get(done["go"]).text
     for path in (f"/books/{book}", app.search()):
         page = app.get(path).text
-        assert "&lt;i&gt;Quiet&lt;/i&gt; Lake" in page and "<i>Quiet" not in page and "<strong>3 of 3</strong>" in page and "One.\nTwo." in page
+        assert "&lt;i&gt;Quiet&lt;/i&gt; Lake" in page and "<i>Quiet" not in page
+        assert "<strong>3 of 3</strong>" in page and "One.\nTwo." in page
     assert app.get(f"/books/{book}/edit").text.count(">From you.</span>") == 3
     undo(app, done)
     page = app.get(f"/books/{book}").text
@@ -1036,7 +1040,8 @@ def test_changes_say_what_can_go_to_libib_and_save_it(app, con, editable, tmp_pa
     with con:
         add_row(con, "libib_row", libib_id="1", work_id=book, data=json.dumps({"title": "Harbor", "ean_isbn13": "9780000000002"}))
     page = app.get("/changes").text
-    assert "Can go to Libib" in page and "Stays in the app" in page and "Save a CSV with one book" in page and "Save a CSV with all" not in page
+    assert "Can go to Libib" in page and "Stays in the app" in page and "Save a CSV with one book" in page
+    assert "Save a CSV with all" not in page
     assert "Saved “Quiet Lake” as" in app.post("/changes/libib-csv", first=True).json["message"]
     assert "Quiet Lake" in (tmp_path / "libib_changes.csv").read_text(encoding="utf-8-sig")
 
@@ -1049,7 +1054,8 @@ def test_changes_say_what_can_go_to_libib_and_save_it(app, con, editable, tmp_pa
     (1, {"format": "audio"}, {"medium": "ebook"}, "One book fits in another format.", "Any format"),
     (1, {"version": "cleaned"}, {"medium": "ebook"}, "One book fits if any copy will do.", "Any copy"),
     (1, {"short_stories": True}, {"medium": "ebook"}, "One book fits without “Short stories”.", "Take off “Short stories”"),
-    (1, {"audiences": ["young adult"]}, {"medium": "ebook"}, "One book fits without “For young adult readers”.", "Take off “For young adult readers”"),
+    (1, {"audiences": ["young adult"]}, {"medium": "ebook"}, "One book fits without “For young adult readers”.",
+     "Take off “For young adult readers”"),
 ])
 def test_when_nothing_fits_the_page_names_the_one_limit_to_let_go(app, add, profile, books, wished, copies, text, button):
     violent = profile["scores"] | {"violence": {"why": "Made up.", "value": 2}}
@@ -1308,7 +1314,8 @@ def test_a_number_that_no_row_has_is_refused_at_every_address(app, con, add, wro
     assert tried > 30
 
 
-@pytest.mark.parametrize("address", ["/changes?pages=", "/changes?names=", "/lookup?q=quillet&pages=", "/missing?pages=", "/authors/1?pages=",
+@pytest.mark.parametrize("address", ["/changes?pages=", "/changes?names=", "/lookup?q=quillet&pages=", "/missing?pages=",
+                                     "/authors/1?pages=",
                                      "/series/1?pages=", "/searches/1?pages=", "/covers/"])
 def test_asking_for_very_many_pages_shows_all_there_is(app, add, address):
     add("Harbor", series="Lantern", number=1)

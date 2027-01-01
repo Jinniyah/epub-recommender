@@ -58,16 +58,19 @@ def waiting(con: sqlite3.Connection, work: int | None = None, also_kept: bool = 
     kept = {} if also_kept else dict(con.execute("SELECT copy_id, name FROM kept_name"))
     found: dict[int, Waiting] = {}
     for row in con.execute("""
-            SELECT c.*, w.title AS work_title, w.series_number AS work_number, w.series_number_source AS number_source, s.name AS work_series, s.id AS work_series_id
+            SELECT c.*, w.title AS work_title, w.series_number AS work_number, w.series_number_source AS number_source,
+                   s.name AS work_series, s.id AS work_series_id
             FROM copy c JOIN work w ON w.id = c.work_id LEFT JOIN series s ON s.id = w.series_id
             WHERE c.path IS NOT NULL AND c.status = 'present' AND (?1 IS NULL OR w.id = ?1)
             ORDER BY w.title COLLATE NOCASE, w.id, c.medium DESC, c.id""", (work,)):
-        facts = {field: value for field, value in changed.get(row["work_id"], {}).items() if field in (*corrections.NAMED, *corrections.PLACED)}
+        facts = {field: value for field, value in changed.get(row["work_id"], {}).items()
+                 if field in (*corrections.NAMED, *corrections.PLACED)}
         if "number" not in facts and row["number_source"] == "authority":  # looked up, and the reader said yes
             facts["number"] = row["work_number"]
         old = os.path.basename(row["path"])
         if facts and (new := _new_name(con, row, old, facts)) not in (None, old, kept.get(row["id"])):
-            found.setdefault(row["work_id"], Waiting(row["work_id"], row["work_title"], [])).files.append(File(row["id"], _what(row), old, new))
+            found.setdefault(row["work_id"], Waiting(row["work_id"], row["work_title"], [])).files.append(
+                File(row["id"], _what(row), old, new))
     return list(found.values())
 
 
@@ -96,7 +99,8 @@ def _new_name(con: sqlite3.Connection, copy: sqlite3.Row, old: str, facts: Mappi
         return None
     new = reading_order(name) + write(book)
     again = parse(new)  # the next scan must find the same facts in it
-    same = again and title_key(again.title) == title_key(book.title) and (again.number, again.last_number) == (book.number, book.last_number)
+    same = (again and title_key(again.title) == title_key(book.title)
+            and (again.number, again.last_number) == (book.number, book.last_number))
     return new + extension if same and bool(again.series) == bool(book.series) else None
 
 
@@ -113,7 +117,8 @@ def keep(con: sqlite3.Connection, work: int) -> list[int]:
     """The reader wants the old names. Returns the copies, to undo it."""
     files = [file for book in waiting(con, work) for file in book.files]
     with con:
-        con.executemany("INSERT INTO kept_name VALUES (?1, ?2) ON CONFLICT DO UPDATE SET name = ?2", [(file.copy, file.new) for file in files])
+        con.executemany("INSERT INTO kept_name VALUES (?1, ?2) ON CONFLICT DO UPDATE SET name = ?2",
+                        [(file.copy, file.new) for file in files])
     return [file.copy for file in files]
 
 
@@ -173,8 +178,10 @@ def undo(con: sqlite3.Connection, settings: Config, number: int) -> list[str]:
 
 def latest(con: sqlite3.Connection, most: int) -> list[sqlite3.Row]:
     """The last renames that can be undone: the number, the book, and how many files."""
-    return con.execute(f"""SELECT e.id, e.work_id AS work, w.title, count(*) AS files FROM renamed_file r JOIN event_log e ON e.id = r.event_id
-                           JOIN work w ON w.id = e.work_id WHERE {IN_EFFECT} GROUP BY e.id ORDER BY e.id DESC LIMIT ?""", (most,)).fetchall()
+    return con.execute(f"""SELECT e.id, e.work_id AS work, w.title, count(*) AS files
+                           FROM renamed_file r JOIN event_log e ON e.id = r.event_id
+                           JOIN work w ON w.id = e.work_id WHERE {IN_EFFECT} GROUP BY e.id ORDER BY e.id DESC LIMIT ?""",
+                       (most,)).fetchall()
 
 
 def _event(con: sqlite3.Connection, number: int) -> sqlite3.Row:
@@ -221,7 +228,8 @@ def _rename(con: sqlite3.Connection, settings: Config, copy: int, name: str, eve
             con.execute("DELETE FROM renamed_file WHERE id = ?", (number,))
         if isinstance(error, FileExistsError):
             return "there is already something with the new name in that folder"
-        return "it is open in another program, or Windows doesn't allow a change there" if isinstance(error, PermissionError) else "Windows couldn't rename it"
+        return ("it is open in another program, or Windows doesn't allow a change there" if isinstance(error, PermissionError)
+                else "Windows couldn't rename it")
     _renamed(con, number)
     return ""
 
@@ -243,21 +251,27 @@ def _renamed(con: sqlite3.Connection, number: int) -> None:
     with con:
         if found:  # a scan saw the new name before the app knew about it, and took it for a new book
             _same_file(con, found, copy)
-        copies.update(con, copy, {"path": row["new_path"], "status": "present"} | (from_name(book, "folder" if folder else "filename") if book else {}))
+        copies.update(con, copy, {"path": row["new_path"], "status": "present"}
+                      | (from_name(book, "folder" if folder else "filename") if book else {}))
         con.execute("UPDATE renamed_file SET done = 1 WHERE id = ?", (number,))
 
 
 def _same_file(con: sqlite3.Connection, found: sqlite3.Row, copy: sqlite3.Row) -> None:
     """`found` is the same file as `copy`, so it goes, and everything known about its book moves."""
-    con.execute("UPDATE copy SET derived_from_copy_id = ? WHERE derived_from_copy_id = ? AND id <> ?", (copy["id"], found["id"], copy["id"]))
+    con.execute("UPDATE copy SET derived_from_copy_id = ? WHERE derived_from_copy_id = ? AND id <> ?",
+                (copy["id"], found["id"], copy["id"]))
     con.execute("DELETE FROM copy WHERE id = ?", (found["id"],))
     work = found["work_id"]
-    if work and copy["work_id"] and work != copy["work_id"] and con.execute("SELECT 1 FROM copy WHERE work_id = ?", (work,)).fetchone() is None:
+    if work and copy["work_id"] and work != copy["work_id"] and con.execute(
+            "SELECT 1 FROM copy WHERE work_id = ?", (work,)).fetchone() is None:
         catalog.merge_works(con, work, copy["work_id"])
 
 
 def settle(con: sqlite3.Connection, settings: Config) -> bool:
-    """Finish the list after an interruption, such as a power cut: look on the disk whether those files were renamed. False if there was nothing to do."""
+    """Finish the list after an interruption, such as a power cut: look on the disk whether those files were renamed.
+
+    False if there was nothing to do.
+    """
     root = Path(settings.library.root)
     rows = con.execute("SELECT r.*, c.path, c.work_id FROM renamed_file r JOIN copy c ON c.id = r.copy_id WHERE NOT r.done").fetchall()
     if not rows or not root.is_dir():

@@ -25,7 +25,8 @@ def book(number: int):
     best = picks.best_copy(con, work, wishes_now, tools().settings.app.prefer_cleaned) if owned else None
     reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
     return render_template(
-        "book.html", book=cards.top(con, work, best, tools().covers), now=history.choice_of(reading, work in history.tbr(con)), owned=owned, times=reading.times_read,
+        "book.html", book=cards.top(con, work, best, tools().covers), now=history.choice_of(reading, work in history.tbr(con)),
+        owned=owned, times=reading.times_read,
         line=cards.reading_line(reading, facts["reading_events"]), event=event, opinions=OPINIONS, today=date.today().isoformat(),
         since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
         found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
@@ -124,8 +125,10 @@ def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, pr
     """
     con = library()
     row, following = history.last_finish(con, work), picks.next_owned(con, work)
-    offer = {"id": following[0], "title": title_of(following[0]), "note": following[1], "tbr": following[0] in history.tbr(con)} if row["rating"] == history.LOVED and following else None
-    more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(), since=change, answer=answer,
+    offer = {"id": following[0], "title": title_of(following[0]), "note": following[1],
+             "tbr": following[0] in history.tbr(con)} if row["rating"] == history.LOVED and following else None
+    more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(),
+                                           since=change, answer=answer,
                                               here=False)
     return jsonify(message=f"Marked “{title_of(work)}” as read. {problem}".strip(), mark=True,
                    undo=undo_answer(answer) if answer else _undo(change),

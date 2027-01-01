@@ -31,13 +31,15 @@ def of(con: sqlite3.Connection, work: int) -> dict[str, dict[str, Any]]:
 def replace(con: sqlite3.Connection, work: int, rows: dict[str, dict[str, Any]]) -> None:
     con.execute("DELETE FROM correction WHERE work_id = ?", (work,))
     con.executemany("INSERT INTO correction (work_id, field, value, was, base, base_source, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [(work, field, *(json.dumps(row[name], ensure_ascii=False) for name in ("value", "was", "base")), row["base_source"], row["changed_at"])
+                    [(work, field, *(json.dumps(row[name], ensure_ascii=False) for name in ("value", "was", "base")),
+                      row["base_source"], row["changed_at"])
                      for field, row in rows.items()])
 
 
 def keep_default(con: sqlite3.Connection, work: int, field: str, value: Any, source: str | None) -> None:
     """What this field would be without the correction."""
-    con.execute("UPDATE correction SET base = ?1, base_source = ?2 WHERE work_id = ?3 AND field = ?4 AND (base <> ?1 OR base_source IS NOT ?2)",
+    con.execute("UPDATE correction SET base = ?1, base_source = ?2 WHERE work_id = ?3 AND field = ?4"
+                " AND (base <> ?1 OR base_source IS NOT ?2)",
                 (json.dumps(value, ensure_ascii=False), source, work, field))
 
 

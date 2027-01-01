@@ -73,7 +73,8 @@ def _matching(wanted: str, keys: Mapping[int, Iterable[tuple[str, str]]], names:
         return []
     hits = [number for number, known in keys.items() if any(words <= {*key.split(), *bare.split()} for key, bare in known)]
     return [Hit(number, names[number])
-            for number in sorted(hits, key=lambda number: (all(wanted != key for key, _without in keys[number]), names[number].casefold(), number))]
+            for number in sorted(hits, key=lambda number: (all(wanted != key for key, _without in keys[number]),
+                                                           names[number].casefold(), number))]
 
 
 # ---- Gathering
@@ -213,7 +214,8 @@ def current_profiles(con: sqlite3.Connection, work: int | None = None) -> dict[i
 def described_before_change(con: sqlite3.Connection, work: int) -> bool:
     """Whether the reader changed the description after the AI described this book."""
     return con.execute("""SELECT 1 FROM correction c WHERE work_id = ? AND field = 'description' AND changed_at >
-                          (SELECT max(created_at) FROM profile WHERE work_id = c.work_id AND prompt_version = ?)""", (work, profiles.VERSION)).fetchone() is not None
+                          (SELECT max(created_at) FROM profile WHERE work_id = c.work_id AND prompt_version = ?)""",
+                       (work, profiles.VERSION)).fetchone() is not None
 
 
 def with_pairing(con: sqlite3.Connection, pairing: str) -> list[Facts]:

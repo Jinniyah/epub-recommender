@@ -15,7 +15,8 @@ from typing import NamedTuple
 from . import db, renames, spending
 from .errors import AppError
 
-IN_USE = "The app or a scan is using the database. Press Exit in the app, or wait until the scan is done, then try again. Nothing was changed."
+IN_USE = ("The app or a scan is using the database. Press Exit in the app, or wait until the scan is done, then try again. "
+          "Nothing was changed.")
 
 
 class Damaged(Exception):
@@ -36,7 +37,8 @@ class Restored(NamedTuple):
 
 def backups(database: Path) -> list[Backup]:
     """Every copy in the backup folder, also those with a name of their own, newest first."""
-    found = [Backup(path, datetime.fromtimestamp(path.stat().st_mtime), _inside(path)) for path in (database.parent / "backups").glob("*.db")]
+    found = [Backup(path, datetime.fromtimestamp(path.stat().st_mtime), _inside(path))
+             for path in (database.parent / "backups").glob("*.db")]
     return sorted(found, key=lambda backup: (backup.made, backup.path.name), reverse=True)
 
 

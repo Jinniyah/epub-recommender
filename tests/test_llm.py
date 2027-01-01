@@ -175,7 +175,8 @@ def test_ai_turned_off_makes_no_request():
         ask(llm.connect("none", "", ""), "Rate it.", "Quiet", SCHEMA)
 
 
-@pytest.mark.parametrize(("make", "address"), [(OpenAIProvider, "https://api.openai.com/v1/"), (GeminiProvider, "https://generativelanguage.googleapis.com/")])
+@pytest.mark.parametrize(("make", "address"), [(OpenAIProvider, "https://api.openai.com/v1/"),
+                                               (GeminiProvider, "https://generativelanguage.googleapis.com/")])
 def test_no_environment_setting_can_send_the_key_to_another_address(monkeypatch, service, make, address):
     for name in ("OPENAI_BASE_URL", "GOOGLE_GEMINI_BASE_URL", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
         monkeypatch.setenv(name, service.url)

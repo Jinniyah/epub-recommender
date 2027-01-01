@@ -74,7 +74,8 @@ def create_app(port: int, token: str, on_exit: Callable[[], None], covers: Path 
         if not error.sqlite_errorname.startswith(("SQLITE_BUSY", "SQLITE_LOCKED")):
             return unexpected(error)
         what = "That wasn't saved" if request.method == "POST" else "This page can't be shown now"
-        return explain(f"{what}, because another program is using the app's data file. Close it, or wait until a scan is done, then try again.", 503)
+        return explain(f"{what}, because another program is using the app's data file. Close it, or wait until a scan is "
+                       "done, then try again.", 503)
 
     @app.errorhandler(Exception)
     def unexpected(_error: Exception):

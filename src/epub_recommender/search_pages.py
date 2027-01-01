@@ -19,7 +19,8 @@ SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 
 def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
     con = library()
-    return cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, tools().settings.app.prefer_cleaned), tools().covers) | {"tbr": pick.work_id in listed}
+    return cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, tools().settings.app.prefer_cleaned),
+                      tools().covers) | {"tbr": pick.work_id in listed}
 
 
 @pages.post("/searches")
@@ -27,7 +28,8 @@ def start_search():
     con, sent = library(), sent_data(request="", mode=NOT_SAID, format=NOT_SAID)
     choices = {name: sent[name] for name in ("mode", "format") if sent[name] != NOT_SAID}
     chips.choose({}, choices)  # refused before anything is paid for
-    found = wishes.start(con, sent["request"], lambda question: tools().ask_ai(wishes.PROMPT, question, wishes.SCHEMA), tools().settings.llm,
+    found = wishes.start(con, sent["request"], lambda question: tools().ask_ai(wishes.PROMPT, question, wishes.SCHEMA),
+                         tools().settings.llm,
                          choices.pop("mode", None))
     if choices:
         wishes.change(con, found.id, chips.choose(found.wishes, choices))
@@ -46,7 +48,8 @@ def results(number: int):
     books = [card(pick, wanted, listed) for pick in shown]
     start = None if shown else enrich.first_steps(con, tools().settings.llm)
     looser = None if shown or start else search.loosen(con, number, tools().settings)
-    return render_template("found.html", start=start, looser=looser, number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
+    return render_template("found.html", start=start, looser=looser, number=number, asked=asked, wanted=wanted,
+                           chips=chips.shown(wanted), books=books, said=answers.said(con, number),
                            choices=chips.CHOICES, total=len(found.picks), more=more, page=page, problems=found.problems,
                            audiences=tools().settings.preferences.audiences)
 

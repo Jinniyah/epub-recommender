@@ -40,14 +40,16 @@ def entries(con: sqlite3.Connection) -> dict[int, Entry]:
 def _rows(con: sqlite3.Connection, work: int, facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], str]:
     # A row that the last import didn't have is a book that was removed from Libib. One import takes a few seconds
     rows = [json.loads(data) for (data,) in con.execute("""
-        SELECT data FROM libib_row WHERE work_id = ? AND imported_at >= (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', max(imported_at), '-1 minute') FROM libib_row)
+        SELECT data FROM libib_row WHERE work_id = ?
+        AND imported_at >= (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', max(imported_at), '-1 minute') FROM libib_row)
         ORDER BY libib_id""", (work,))]
     if not rows:
         return [], "it isn't in Libib"
     known = [row for row in rows if row.get("ean_isbn13") or row.get("upc_isbn10")]
     if not known:
         return [], "it has no ISBN or barcode in Libib"
-    place = con.execute("SELECT s.name, w.series_number FROM work w LEFT JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()
+    place = con.execute("SELECT s.name, w.series_number FROM work w LEFT JOIN series s ON s.id = w.series_id WHERE w.id = ?",
+                        (work,)).fetchone()
     new = [(row, _corrected(row, facts, *place)) for row in known]
     different = [after for before, after in new if any(before.get(name, "") != after[name] for name in COLUMNS)]
     if not different:

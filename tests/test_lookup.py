@@ -44,9 +44,11 @@ def test_the_exact_title_comes_before_titles_that_contain_it(shelf):
     assert found(shelf, "book", "Harb") == found(shelf, "book", " ") == []
 
 
-@pytest.mark.parametrize("typed", ["Tarnwickle", "tarnwickles", "Tarnwickle's", "Tarnwickle’s", "tarnwickle second kettle", "the tarnwickle's second kettle", "ottermere kettle"])
+@pytest.mark.parametrize("typed", ["Tarnwickle", "tarnwickles", "Tarnwickle's", "Tarnwickle’s", "tarnwickle second kettle",
+                                   "the tarnwickle's second kettle", "ottermere kettle"])
 def test_a_name_is_found_with_and_without_its_possessive(shelf, typed):
-    add_copy(shelf, work_id=lookup.find_books(shelf, "Quiet Lake")[0].id, path="9.epub", title="The Tarnwickle's Second Kettle of Ottermere’s")
+    add_copy(shelf, work_id=lookup.find_books(shelf, "Quiet Lake")[0].id, path="9.epub",
+             title="The Tarnwickle's Second Kettle of Ottermere’s")
     assert found(shelf, "book", typed) == ["Quiet Lake, by Doe, Ann"]
 
 

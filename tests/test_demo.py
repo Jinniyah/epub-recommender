@@ -28,7 +28,8 @@ class Visitor:
     def post(self, path, **sent):
         headers = {"Origin": self.address, "X-Launch-Token": self.token, "Content-Type": "application/json"}
         try:
-            with urllib.request.urlopen(urllib.request.Request(self.address + path, json.dumps(sent).encode(), headers), timeout=20) as answer:
+            with urllib.request.urlopen(urllib.request.Request(self.address + path, json.dumps(sent).encode(), headers),
+                                        timeout=20) as answer:
                 return json.load(answer)
         except urllib.error.HTTPError as error:
             return json.load(error)
@@ -79,8 +80,10 @@ def test_every_page_has_something_to_show_and_says_its_a_demo(visit):
     def reader(visitor):
         home = visitor.get("/")
         assert "reading 2 books" in home and home.count("<strong>") and "no unread book of this kind" not in home
-        for path, expected in {"/": "The Saltglass Heir", "/tbr": "Mossgate Library", "/wish-list": "Book 3 of The Cinnabar Run", "/missing": "The Cinnabar Run",
-                               "/lookup?q=saltglass": "The Saltglass Siege", "/books/1": "Your copies", "/books/1/edit": "Reset", "/changes": "Your changes",
+        for path, expected in {"/": "The Saltglass Heir", "/tbr": "Mossgate Library", "/wish-list": "Book 3 of The Cinnabar Run",
+                               "/missing": "The Cinnabar Run",
+                               "/lookup?q=saltglass": "The Saltglass Siege", "/books/1": "Your copies", "/books/1/edit": "Reset",
+                               "/changes": "Your changes",
                                "/learned": "Too much swearing", "/series/1": "Teahouse", "/authors/1": "Finchmere"}.items():
             page = visitor.get(path)
             assert expected in page and "This is a demo with made-up books" in page
@@ -96,7 +99,8 @@ def test_every_example_gives_picks_and_other_words_get_an_explanation(visit):
             assert page.count('data-status="tbr"') or page.count("Add to TBR") >= 3
         assert "has no AI" in visitor.post("/searches", request="a quiet book about lamps")["error"]
         work = int(re.search(r'href="/books/(\d+)/edit"', page)[1])
-        said = visitor.post(f"/searches/{len(home_pages.IDEAS) * 2}/books/{work}/answer", words="too many lamps", codes=["less:emotional_intensity"])
+        said = visitor.post(f"/searches/{len(home_pages.IDEAS) * 2}/books/{work}/answer", words="too many lamps",
+                            codes=["less:emotional_intensity"])
         assert "Not today" in said["message"] and "has no AI" in said["message"]
     visit(reader)
 

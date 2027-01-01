@@ -84,7 +84,8 @@ def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjust
         score *= 0.5 + 0.5 * profile["confidence"]
     # Only what was really counted, so the reasons are honest
     reasons = sorted(request + standing + others, key=lambda item: -abs(item[0]))
-    return Pick(work, score, _told(reason for points, reason in reasons if points > 0), _told(reason for points, reason in reasons if points < 0))
+    return Pick(work, score, _told(reason for points, reason in reasons if points > 0),
+                _told(reason for points, reason in reasons if points < 0))
 
 
 def _told(reasons: Iterable[Reason]) -> list[str]:

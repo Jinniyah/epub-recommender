@@ -57,7 +57,8 @@ def read(con: sqlite3.Connection, preferences: Preferences, known: Mapping[int, 
     for wants, phrases, words in (("more", preferences.likes, "you like"), ("less", preferences.turn_offs, "you'd rather not have")):
         for phrase in phrases:
             if re.search(r"\b(?:no|not|never|without|less)\b", phrase.casefold()):
-                problems.append(f"\"{phrase}\" in your preferences isn't used, because words like \"no\" and \"less\" could be read the wrong way round."
+                problems.append(f"\"{phrase}\" in your preferences isn't used, because words like \"no\" and \"less\" could "
+                                "be read the wrong way round."
                                 " Name the thing itself, in likes or in turn_offs.")
             elif traits := traits_in(phrase):
                 adjustments.append(Adjustment(f"{words} {phrase}", traits, wants))

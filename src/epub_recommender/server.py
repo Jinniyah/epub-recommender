@@ -37,7 +37,8 @@ def serve(settings: Config, database: Path, open_browser: bool = True, demo_ai: 
         port = sock.getsockname()[1]
         app = create_app(port, secrets.token_urlsafe(32), on_exit=_stop_soon, covers=database.parent / COVERS.name)
         app.config["DEMO"] = demo_ai is not None
-        add_pages(app, settings, database, demo_ai or _ask_ai(settings.llm), database.parent / COVERS.name, database.parent / wish_list.CSV.name)
+        add_pages(app, settings, database, demo_ai or _ask_ai(settings.llm), database.parent / COVERS.name,
+                  database.parent / wish_list.CSV.name)
         server = waitress.create_server(app, sockets=[sock], threads=4, ident=None)
         url = f"http://{HOST}:{port}/"
         print(f"The recommender is running at {url}\nUse Exit on the page, or Ctrl+C here, to stop it.", flush=True)

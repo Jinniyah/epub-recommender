@@ -28,7 +28,8 @@ def test_a_search_sends_the_title_and_last_name_and_reads_the_records():
 
 
 @pytest.mark.parametrize("other", [{"title": "Plumwick Returns"}, {"title": "Plumwik"}, {"authors": ("Bo Doe",)}, {"authors": ()},
-                                   {"text": None}, {"text": "A novel."}, {"text": "Een lampenmaker vaart naar een lege haven en vindt daar een brief."},
+                                   {"text": None}, {"text": "A novel."},
+                                   {"text": "Een lampenmaker vaart naar een lege haven en vindt daar een brief."},
                                    {"subtitle": "The Graphic Novel", "title": "Plum"}])
 def test_only_the_same_title_by_the_same_author_with_a_real_description_counts(found, other):
     assert best([found(**other)], "Plumwick", {"ann doe"}) is None

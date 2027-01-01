@@ -23,10 +23,12 @@ def edit_book(number: int):
     con = library()
     work = saved(number, "work")
     details = {field: _field(con, work, field, detail) for field, detail in edits.details(con, work).items()}
-    series = con.execute("SELECT s.id, s.name, s.entry_work_id AS start FROM work w JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()
+    series = con.execute("SELECT s.id, s.name, s.entry_work_id AS start FROM work w JOIN series s ON s.id = w.series_id WHERE w.id = ?",
+                         (work,)).fetchone()
     books = [book for book in lookup.series(con, series["id"])["books"] if book["owned"] or book["id"] == series["start"]] if series else []
     profile = lookup.current_profiles(con, work).get(work)
-    return render_template("edit.html", book=cards.top(con, work, _best(con, work), tools().covers), details=details, series=series, books=books,
+    return render_template("edit.html", book=cards.top(con, work, _best(con, work), tools().covers), details=details,
+                           series=series, books=books,
                            scores={scale: {"name": name, "words": [profiles.level_words(scale, level) for level in range(4)]}
                                    for scale, name in cards.SCORES.items() if scale in details},
                            rating=profiles.content_rating(profile) if profile else None, longest=edits.LONGEST)
@@ -73,8 +75,10 @@ def changes():
         renames.save_list(con, names_list())
     for_libib = libib_changes.entries(con)
     found, books, names = edits.changes(con), waiting(con), max(1, request.args.get("names", 1, int))
-    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS, books=books[:BOOKS * names], waiting=len(books),
-                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(), renamed=renames.latest(con, BOOKS), libib=for_libib,
+    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS,
+                           books=books[:BOOKS * names], waiting=len(books),
+                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None,
+                           csv=names_list(), renamed=renames.latest(con, BOOKS), libib=for_libib,
                            libib_fields=libib_changes.FIELDS, libib_books=sum(bool(entry.rows) for entry in for_libib.values()),
                            more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
 
@@ -84,7 +88,8 @@ def save_for_libib():
     path = tools().database.with_name(libib_changes.FILE)
     books = libib_changes.save(library(), path, sent_data(first=False)["first"])
     what = f"“{books[0]}”" if len(books) == 1 else f"{len(books)} books"
-    return jsonify(message=f"Saved {what} as {path.parent.name}\\{path.name}. Import the file in Libib, then look there whether it changed the book or added a second one.", stay=True)
+    return jsonify(message=f"Saved {what} as {path.parent.name}\\{path.name}. Import the file in Libib, then look there "
+                           "whether it changed the book or added a second one.", stay=True)
 
 
 @pages.post("/books/<int:work>/changes/<field>/undo")
@@ -101,7 +106,8 @@ def describe_again(work: int):
     if not books:
         return jsonify(message="The AI has already described this book.")
     ask_ai = tools().ask_ai  # here, because the question is asked in another thread
-    enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm, lambda _done, _total: None, after="")
+    enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm,
+               lambda _done, _total: None, after="")
     return jsonify(message=f"The AI described “{title_of(work)}” again. Ratings you changed yourself stay as they are.")
 
 

@@ -47,7 +47,8 @@ def default(con: sqlite3.Connection, work: int) -> tuple[str, str | None]:
     row = con.execute("""
         SELECT blurb, blurb_source, 1 AS rank, id FROM copy WHERE work_id = ?1 AND blurb <> ''
         UNION ALL SELECT data->>'description', 'libib', 2, libib_id FROM libib_row WHERE work_id = ?1 AND data->>'description' <> ''
-        UNION ALL SELECT text, source, 3, 0 FROM work_description WHERE work_id = ?1 AND text IS NOT NULL ORDER BY rank, id""", (work,)).fetchone()
+        UNION ALL SELECT text, source, 3, 0 FROM work_description WHERE work_id = ?1 AND text IS NOT NULL ORDER BY rank, id""",
+                      (work,)).fetchone()
     return (plain_text(row[0]), row[1]) if row else ("", None)
 
 

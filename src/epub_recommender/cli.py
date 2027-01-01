@@ -297,7 +297,8 @@ def restore_backup(args: argparse.Namespace) -> None:
     if not chosen.isdecimal() or not 1 <= int(chosen) <= len(found):
         raise AppError(f"Type a number from 1 to {len(found)}. Nothing was changed.")
     backup = found[int(chosen) - 1]
-    print(f"\nYour history, lists and corrections go back to {backup.made:%Y-%m-%d %H:%M}. What you changed in the app since then is no longer "
+    print(f"\nYour history, lists and corrections go back to {backup.made:%Y-%m-%d %H:%M}. What you changed in the app since "
+          "then is no longer "
           "there, but it is kept in a backup of its own. Your book files don't change.")
     if _answer("Type yes to go on: ").casefold() != "yes":
         print("Nothing was changed.")
@@ -308,7 +309,8 @@ def restore_backup(args: argparse.Namespace) -> None:
         print(f"To go back to how it was, run this again and choose {done.before.name}.")
     if done.damaged:
         print(f"The database that was there is damaged. Its remains are kept as {done.before}. Files that the app renamed after the backup"
-              f" aren't in its list of old names any more, so first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)} if you still need that.")
+              f" aren't in its list of old names any more, so first make a copy of "
+              f"{db.DATABASE_PATH.with_name(renames.FILE)} if you still need that.")
     elif done.forgotten:
         print(f"The list of old names has lost {done.forgotten} that the backup doesn't know about. "
               f"If you still need them, first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)}.")
@@ -352,6 +354,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except Exception:
         log.exception("Unexpected error")  # without a log file, this goes to the screen
-        print("Something went wrong inside the app." + ("" if args.run is run_demo else f" The details are in {logs.LOG_PATH}"), file=sys.stderr)
+        print("Something went wrong inside the app." + ("" if args.run is run_demo else f" The details are in {logs.LOG_PATH}"),
+              file=sys.stderr)
         return 1
     return 0

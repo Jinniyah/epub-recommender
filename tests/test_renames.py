@@ -396,7 +396,8 @@ def get(app):
 
 def form(con, work, **typed):
     now = edits.details(con, work)
-    return {"title": now["title"].value, "authors": edits.in_words(now["authors"].value), "series": now["series"].value, "number": "", "start": "",
+    return {"title": now["title"].value, "authors": edits.in_words(now["authors"].value), "series": now["series"].value,
+            "number": "", "start": "",
             "description": "", **typed}
 
 
@@ -407,7 +408,8 @@ def test_saving_details_asks_about_the_files_and_nothing_is_renamed_before_the_o
     page = get(f"/books/{work}/files").text
     assert "Rename 2 files to match?" in page and f"{QUIET}.epub" in page and f"{QUIET_2}.epub" in page
     assert names() == {f"Books/{QUIET}.epub", f"Audio/{QUIET}/01.mp3"}
-    assert post(f"/books/{work}/edit", **form(con, work, number="2", description="Made up.")).json["go"] == f"/books/{work}"  # not asked twice
+    assert post(f"/books/{work}/edit", **form(con, work, number="2", description="Made up.")).json[
+        "go"] == f"/books/{work}"  # not asked twice
 
     [book] = renames.waiting(con)
     go = post(f"/books/{work}/rename", names={str(file.copy): file.new for file in book.files}).json["go"]

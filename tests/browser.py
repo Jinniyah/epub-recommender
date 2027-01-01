@@ -13,7 +13,8 @@ from pathlib import Path
 from websockets.sync.client import ClientConnection, connect
 
 EDGE = Path("Microsoft", "Edge", "Application", "msedge.exe")
-QUIET = ("--headless", "--remote-debugging-port=0", "--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+QUIET = ("--headless", "--remote-debugging-port=0", "--no-first-run", "--disable-extensions", "--disable-sync",
+         "--disable-background-networking",
          "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1200,900")
 KEYS = {"Enter": 13, "Escape": 27, "Tab": 9, "ArrowDown": 40}
 PATIENCE = 15  # seconds
@@ -62,7 +63,8 @@ class Browser:
         self._tell("Input.insertText", text=text)
 
     def click(self, css: str) -> None:
-        x, y = self.js(f"""(() => {{ const one = document.querySelector({json.dumps(css)}); one.scrollIntoView({{ block: "center", behavior: "instant" }});
+        x, y = self.js(f"""(() => {{ const one = document.querySelector({json.dumps(css)});
+                           one.scrollIntoView({{ block: "center", behavior: "instant" }});
                            const box = one.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }})()""")
         for kind in ("mousePressed", "mouseReleased"):
             self._tell("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
@@ -74,7 +76,8 @@ class Browser:
 @contextmanager
 def browsing(program: Path, address: str) -> Iterator[Browser]:
     with tempfile.TemporaryDirectory(prefix="book-test-", ignore_cleanup_errors=True) as folder:
-        process = subprocess.Popen([program, *QUIET, f"--user-data-dir={folder}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process = subprocess.Popen([program, *QUIET, f"--user-data-dir={folder}", "about:blank"], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
         try:
             port, end = Path(folder, "DevToolsActivePort"), time.monotonic() + PATIENCE
             while not (port.is_file() and port.read_text().count("\n")):

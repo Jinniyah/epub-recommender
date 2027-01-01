@@ -173,7 +173,8 @@ def scan(tmp_path, change):
     (tmp_path / "library" / "Books").mkdir(parents=True)
 
     def scan():
-        change(lambda con: (scanner.scan(con, Library(str(tmp_path / "library")), BOOKS, now=time.time() + 9999), catalog.update_works(con)))
+        change(lambda con: (scanner.scan(con, Library(str(tmp_path / "library")), BOOKS, now=time.time() + 9999),
+                            catalog.update_works(con)))
     return scan
 
 
@@ -319,5 +320,6 @@ def test_the_export_has_everything_the_reader_said_with_title_and_author(databas
     assert files["tbr.csv"] == [{"place": "1", "title": "Quillet", "author": ""}]
     assert files["wish_list.csv"][0]["title"] == "Plumwick"
     assert {(row["field"], row["yours"]) for row in files["corrections.csv"]} == {("number", "2"), ("authors", "Ann Doe")}
-    assert [(row["title"], row["reason"], row["your_words"], row["remember"], row["forgotten_at"]) for row in files["why_it_didnt_fit.csv"]] == [
+    assert [(row["title"], row["reason"], row["your_words"], row["remember"], row["forgotten_at"])
+            for row in files["why_it_didnt_fit.csv"]] == [
         ("Quillet", "too slow", "-too slow", "yes", "2998-01-01"), ("=Harbor", "", "", "no", "")]

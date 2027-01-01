@@ -25,7 +25,8 @@ Books = Mapping[int, Mapping[str, str]]
 def save(con: sqlite3.Connection, folder: Path) -> dict[str, int]:
     """Writes the files into this new folder. Returns how many rows each one has."""
     names = answers.authors(con)
-    books = {work: {"title": title, "author": edits.in_words(names.get(work, []))} for work, title in con.execute("SELECT id, title FROM work")}
+    books = {work: {"title": title, "author": edits.in_words(names.get(work, []))}
+             for work, title in con.execute("SELECT id, title FROM work")}
     found = (_history(con, books), _tbr(con, books), _corrections(con, books), _reasons(con, books))
     counts = {}
     for (name, columns), rows in zip(COLUMNS.items(), map(list, found), strict=True):
@@ -37,7 +38,8 @@ def save(con: sqlite3.Connection, folder: Path) -> dict[str, int]:
 
 def _history(con: sqlite3.Connection, books: Books) -> Rows:
     for row in con.execute("SELECT * FROM reading_event ORDER BY id"):
-        yield {**books[row["work_id"]], "what": EVENTS[row["kind"]], "date": row["date"], "stars": _plain(row["rating"]), "reason": row["reason"],
+        yield {**books[row["work_id"]], "what": EVENTS[row["kind"]], "date": row["date"], "stars": _plain(row["rating"]),
+               "reason": row["reason"],
                "source": row["source"], "saved_at": row["created_at"]}
 
 
@@ -53,10 +55,12 @@ def _corrections(con: sqlite3.Connection, books: Books) -> Rows:
 
 def _reasons(con: sqlite3.Connection, books: Books) -> Rows:
     """One row for each reason, or for an answer without any. Answers that were undone are left out."""
-    for row in con.execute("""SELECT f.*, s.request, r.trait, r.wants, r.level, r.removed_at FROM feedback f JOIN search s ON s.id = f.search_id
+    for row in con.execute("""SELECT f.*, s.request, r.trait, r.wants, r.level, r.removed_at
+                             FROM feedback f JOIN search s ON s.id = f.search_id
                               LEFT JOIN feedback_reason r ON r.feedback_id = f.id WHERE f.undone_at IS NULL ORDER BY f.id, r.id"""):
         reason = answers.Reason(row["trait"], row["wants"], row["level"]).label if row["trait"] else ""
-        yield {**books[row["work_id"]], "request": row["request"], "answer": OUTCOMES[row["outcome"]], "reason": reason, "your_words": row["typed_reason"],
+        yield {**books[row["work_id"]], "request": row["request"], "answer": OUTCOMES[row["outcome"]], "reason": reason,
+               "your_words": row["typed_reason"],
                "remember": "yes" if row["carry_forward"] else "no", "forgotten_at": row["removed_at"], "said_at": row["created_at"]}
 
 

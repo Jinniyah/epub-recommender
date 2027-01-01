@@ -35,7 +35,10 @@ class Book:
 
 
 def pending(con: sqlite3.Connection) -> list[Book]:
-    """Owned books without a profile from the current question and with the description found or typed since. Mixed, so the first few are a fair sample."""
+    """Owned books without a profile from the current question and with the description found or typed since.
+
+    Mixed, so the first few are a fair sample.
+    """
     rows = con.execute(f"""
         SELECT w.id, w.title, w.series_number, s.name AS series,
                {AUTHORS} AS author,
@@ -103,7 +106,8 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
         progress: Callable[[int, int], None], after: str = f" {SAVED}") -> int:
     """Make the profiles, a few at a time. Returns how many books got no usable answer.
 
-    `after` is what an error message ends with. A question is only asked if the most it could cost fits in what is left of the monthly limit.
+    `after` is what an error message ends with. A question is only asked if the most it could
+    cost fits in what is left of the monthly limit.
     """
     model, failed, done = spending.model_for(settings), 0, 0
     with ThreadPoolExecutor(AT_ONCE) as pool:

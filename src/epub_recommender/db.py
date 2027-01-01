@@ -37,7 +37,8 @@ def connect(path: Path) -> sqlite3.Connection:
 def backup(path: Path, keep: int) -> Path:
     """Copy the database into backups/ beside it, one copy for each day, then remove all but the newest `keep`.
 
-    One a day, so a busy afternoon doesn't push out the older days. The copy is checked first, so a damaged database never pushes out a good backup.
+    One a day, so a busy afternoon doesn't push out the older days. The copy is checked first,
+    so a damaged database never pushes out a good backup.
     """
     folder = path.parent / "backups"
     folder.mkdir(exist_ok=True)

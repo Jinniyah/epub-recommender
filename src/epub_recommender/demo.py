@@ -29,9 +29,12 @@ NO_AI = ("This demo has no AI, so it can't use your own words. The example reque
 FORMATS = {"ebook": "epub", "audiobook": "mp3", "physical": "paperback"}
 WIDTH, HEIGHT = 400, 600
 # The background and the drawing of a cover, by a word in the genre. The first one that fits
-LOOKS = {"cozy fantasy": ("#7a4b6e", "#f3c969"), "space": ("#1d2a5b", "#f0e6c8"), "science": ("#1f4e5f", "#bfe3e0"), "dystopian": ("#4a4a4a", "#e0a458"),
-         "mystery": ("#3d5a45", "#f1dca7"), "thriller": ("#2b2b33", "#d1495b"), "crime": ("#2b2b33", "#d9c5a0"), "horror": ("#1e1e1e", "#8f2d2d"),
-         "nonfiction": ("#1c5d7d", "#e8f1f2"), "romance": ("#a8455f", "#fbe3e4"), "fantasy": ("#3b3a72", "#e7c66b"), "": ("#7c5b3a", "#f5ead6")}
+LOOKS = {"cozy fantasy": ("#7a4b6e", "#f3c969"), "space": ("#1d2a5b", "#f0e6c8"), "science": ("#1f4e5f", "#bfe3e0"),
+         "dystopian": ("#4a4a4a", "#e0a458"),
+         "mystery": ("#3d5a45", "#f1dca7"), "thriller": ("#2b2b33", "#d1495b"), "crime": ("#2b2b33", "#d9c5a0"),
+         "horror": ("#1e1e1e", "#8f2d2d"),
+         "nonfiction": ("#1c5d7d", "#e8f1f2"), "romance": ("#a8455f", "#fbe3e4"), "fantasy": ("#3b3a72", "#e7c66b"),
+         "": ("#7c5b3a", "#f5ead6")}
 
 
 def run(open_browser: bool = True) -> None:

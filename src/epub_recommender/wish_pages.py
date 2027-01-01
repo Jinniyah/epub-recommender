@@ -33,7 +33,8 @@ def wishes_page():
 def add_wish():
     con, typed = library(), sent_data(title="", author="", already_read=False)
     number = wish_list.add(con, typed["title"], typed["author"], typed["already_read"], date.today())
-    return jsonify(message=f"“{item(number)[1]['name']}” is on your wish list.", undo={"url": "/wish-list/take-off", "data": {"books": [number]}})
+    return jsonify(message=f"“{item(number)[1]['name']}” is on your wish list.",
+                   undo={"url": "/wish-list/take-off", "data": {"books": [number]}})
 
 
 @pages.post("/wish-list/<int:number>/place")
@@ -50,7 +51,8 @@ def move_wish(number: int):
 def take_wish_off(number: int):
     place, found = item(number)
     wish_list.take_off(library(), [number])
-    return jsonify(message=f"“{found['name']}” is off your wish list.", undo={"url": f"/wish-list/{number}/back", "data": {"place": place}})
+    return jsonify(message=f"“{found['name']}” is off your wish list.",
+                   undo={"url": f"/wish-list/{number}/back", "data": {"place": place}})
 
 
 @pages.post("/wish-list/<int:number>/back")
@@ -73,7 +75,8 @@ def name_wish(number: int):
     """For a book of which only the place in its series is known."""
     con, title, before = library(), sent_data(title="")["title"], item(number)[1]
     wish_list.name(con, number, title)
-    return jsonify(message=f"Saved as “{item(number)[1]['name']}”.", undo={"url": f"/wish-list/{number}/title", "data": {"title": before["title"] or ""}})
+    return jsonify(message=f"Saved as “{item(number)[1]['name']}”.",
+                   undo={"url": f"/wish-list/{number}/title", "data": {"title": before["title"] or ""}})
 
 
 @pages.get("/missing")
@@ -94,7 +97,8 @@ def wish_for_places(number: int):
     known = {gap.number: gap.title for gap in found[0].gaps if not gap.wish} if found else {}
     if not numbers or any(type(place) is not int or place not in known for place in numbers):
         raise AppError("That list has changed. Refresh the page and try again.")
-    added = wish_list.add_places(con, number, [(place, known[place]) for place in sorted(set(numbers))], missing.author_of(con, number), date.today())
+    added = wish_list.add_places(con, number, [(place, known[place]) for place in sorted(set(numbers))],
+                                 missing.author_of(con, number), date.today())
     what = f"Book {numbers[0]}" if len(added) == 1 else f"{len(added)} books"
     return jsonify(message=f"{what} of {found[0].name} {'is' if len(added) == 1 else 'are'} on your wish list.",
                    undo={"url": "/wish-list/take-off", "data": {"books": added}})
@@ -103,4 +107,5 @@ def wish_for_places(number: int):
 @pages.post("/wish-list/csv")
 def save_wishes():
     total = wish_list.save_csv(library(), tools().wish_csv)
-    return jsonify(message=f"Saved {'one book' if total == 1 else f'{total} books'} as {tools().wish_csv.name}, in the app's {tools().wish_csv.parent.name} folder.", stay=True)
+    return jsonify(message=f"Saved {'one book' if total == 1 else f'{total} books'} as {tools().wish_csv.name},"
+                           f" in the app's {tools().wish_csv.parent.name} folder.", stay=True)

@@ -214,7 +214,8 @@ def two(con):
     return add_work(con, "Quillet"), add_work(con, "Quiet Lake")
 
 
-@pytest.mark.parametrize("gone, stays, kept", [("A lamp.", None, "A lamp."), (None, "A lake.", "A lake."), ("A lamp.", "A lake.", "A lake.")])
+@pytest.mark.parametrize("gone, stays, kept", [("A lamp.", None, "A lamp."), (None, "A lake.", "A lake."),
+                                               ("A lamp.", "A lake.", "A lake.")])
 def test_joining_keeps_a_real_description_over_nothing_found(con, two, gone, stays, kept):
     for work, text in zip(two, (gone, stays), strict=True):
         add_row(con, "work_description", work_id=work, source="Open Library", text=text)

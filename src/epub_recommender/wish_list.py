@@ -47,7 +47,8 @@ def add(con: sqlite3.Connection, title: str, author: str, already_read: bool, to
 def add_places(con: sqlite3.Connection, series: int, books: Sequence[tuple[int, str | None]], author: str, today: date) -> list[int]:
     """Puts books of a series on top of the list, each with its title if that's known. The first one comes first."""
     with con:
-        return [_insert(con, today, title=title, author=author, series_id=series, series_number=number) for number, title in reversed(books)]
+        return [_insert(con, today, title=title, author=author, series_id=series, series_number=number)
+                for number, title in reversed(books)]
 
 
 def name(con: sqlite3.Connection, item: int, title: str) -> None:
@@ -83,12 +84,14 @@ def arrived(con: sqlite3.Connection) -> dict[int, int]:
     people: dict[int, set[str]] = {}
     for work, key in con.execute("SELECT a.work_id, n.key FROM work_author a JOIN person_alias n ON n.person_id = a.person_id"):
         people.setdefault(work, set()).add(key)
-    for work, key in con.execute("SELECT id, title_key FROM work WHERE id IN (SELECT work_id FROM copy WHERE status = 'present') ORDER BY id"):
+    for work, key in con.execute("SELECT id, title_key FROM work WHERE id IN"
+                                 " (SELECT work_id FROM copy WHERE status = 'present') ORDER BY id"):
         by_title.setdefault(key, []).append((work, people.get(work, set())))
     found = {}
     for item in items(con):
         author = author_key(item["author"])
-        works = [work for work, authors in by_title.get(title_key(item["title"]), []) if not author or author in authors] if item["title"] else []
+        works = ([work for work, authors in by_title.get(title_key(item["title"]), []) if not author or author in authors]
+                 if item["title"] else [])
         if not works and item["series_id"]:
             works = [work for (work,) in con.execute("""
                 SELECT w.id FROM work w JOIN copy c ON c.work_id = w.id AND c.status = 'present'
@@ -102,7 +105,8 @@ def arrived(con: sqlite3.Connection) -> dict[int, int]:
 def save_csv(con: sqlite3.Connection, path: Path) -> int:
     """Returns how many books were saved."""
     rows = [{**item, "number": number, "title": item["title"] or "", "series": item["series"] or "",
-             "series_number": f"{item['series_number']:g}" if item["series"] else "", "already_read": "yes" if item["already_read"] else "no"}
+             "series_number": f"{item['series_number']:g}" if item["series"] else "",
+             "already_read": "yes" if item["already_read"] else "no"}
             for number, item in enumerate(items(con), 1)]
     reports.write(path, COLUMNS, [{name: row[name] for name in COLUMNS} for row in rows])
     return len(rows)
