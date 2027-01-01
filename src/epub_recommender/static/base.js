@@ -1,18 +1,27 @@
 "use strict";
 const token = document.querySelector('meta[name="launch-token"]').content;
 
-// Every change goes through here, because the server refuses a POST without the launch token.
-async function post(url, data = {}) {
+// Asks the app for something, and says it in plain words if the app isn't there, or was started again since
+async function reach(url, options) {
   let response;
   try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Launch-Token": token },
-      body: JSON.stringify(data),
-    });
-  } catch {
-    throw new Error("The recommender isn't running. Start it again, then use the new page it opens.");
+    response = await fetch(url, options);
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error(`The app isn't running. Open ${document.body.dataset.start}, then use the new page it opens. What you typed is still here, so copy it first if you need it.`);
   }
+  if (response.status === 403) throw new Error("The app was started again after this page was opened. Copy what you typed if you need it, then refresh the page.");
+  return response;
+}
+
+// Every change goes through here, because the server refuses a POST without the launch token.
+async function post(url, data = {}, signal = undefined) {
+  const response = await reach(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Launch-Token": token },
+    body: JSON.stringify(data),
+    signal,
+  });
   const reply = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(reply.error || "That didn't work. Refresh the page and try again.");
   return reply;
@@ -24,12 +33,13 @@ const undoButton = document.getElementById("undo");
 let undoLast = null;
 const panel = document.getElementById("panel");
 
-function say(text, undo = null, more = "") {
+function say(text, undo = null, more = "", button = "Undo") {
   const place = document.activeElement?.id;
   undoLast = undo;
   document.getElementById("more").innerHTML = more; // from the app itself, where every name is escaped
   if (place) document.getElementById(place)?.focus();
   undoButton.hidden = !undo;
+  undoButton.textContent = button;
   undoButton.disabled = false;
   bar.hidden = false;
   document.getElementById("message").textContent = text;
@@ -51,7 +61,7 @@ document.getElementById("close-bar").addEventListener("click", () => { bar.hidde
 // Loads this page again without leaving it, so the message bar and the keyboard's place stay.
 async function refresh() {
   const place = document.activeElement?.id;
-  const page = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+  const page = new DOMParser().parseFromString(await (await reach(location.href)).text(), "text/html");
   document.querySelector("main").replaceWith(page.querySelector("main"));
   if (place) document.getElementById(place)?.focus({ preventScroll: true });
 }
@@ -67,10 +77,10 @@ function undoing(undo) {
 
 // Sends one change. The answer says where to go, or what to tell the reader, how to undo it and what else to ask.
 // `swap` has new versions of parts of the page, by ID. Without it, the whole page is loaded again.
-async function act(url, data) {
+async function act(url, data, signal) {
   const before = new Set([...document.querySelectorAll(".card")].map((card) => card.id));
   try {
-    const done = await post(url, data);
+    const done = await post(url, data, signal);
     if (done.ask) {
       panel.innerHTML = done.ask; // from the app itself, where every name is escaped
       bar.hidden = true;
@@ -96,7 +106,7 @@ async function act(url, data) {
     say(done.message, undoing(done.undo), done.more);
     return true;
   } catch (error) {
-    complain(error.message);
+    if (error.name !== "AbortError") complain(error.message);
     return false;
   }
 }
@@ -111,8 +121,10 @@ document.addEventListener("submit", async (event) => {
   const button = event.submitter ?? event.target.querySelector("button:not([type=button])");
   if (button.dataset.busy) return;
   button.dataset.busy = "yes"; // a disabled button would lose the keyboard focus
-  if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait);
-  await act(event.target.dataset.post, { ...JSON.parse(event.target.dataset.with ?? "{}"), ...contents(event.target) });
+  const stopping = "stop" in event.target.dataset ? new AbortController() : null;
+  const stop = stopping && (async () => { stopping.abort(); return "Stopped. What you typed is still here."; });
+  if (event.target.dataset.wait && !panel.open) say(event.target.dataset.wait, stop, "", "Stop");
+  await act(event.target.dataset.post, { ...JSON.parse(event.target.dataset.with ?? "{}"), ...contents(event.target) }, stopping?.signal);
   delete button.dataset.busy;
 });
 document.addEventListener("click", async (event) => {
@@ -238,7 +250,7 @@ document.addEventListener("click", async (event) => {
   if (!button) return;
   closeMenu(button.closest("details.menu"));
   try {
-    const response = await fetch(button.dataset.open);
+    const response = await reach(button.dataset.open);
     if (!response.ok) throw new Error("That didn't open. Refresh the page and try again.");
     panel.innerHTML = await response.text(); // from the app itself, where every name is escaped
     panel.showModal();

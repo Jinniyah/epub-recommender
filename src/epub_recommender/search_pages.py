@@ -5,7 +5,7 @@ from typing import Any
 
 from flask import Blueprint, jsonify, render_template, request
 
-from . import answers, cards, chips, history, picks, rerank, search, wishes
+from . import answers, cards, chips, enrich, history, picks, rerank, search, wishes
 from .book_pages import finished, undo_answer
 from .errors import AppError
 from .names import natural
@@ -44,7 +44,9 @@ def results(number: int):
     search.log_shown(con, number, shown, found.version)
     listed = set(history.tbr(con))
     books = [card(pick, wanted, listed) for pick in shown]
-    return render_template("found.html", number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
+    start = None if shown else enrich.first_steps(con, tools().settings.llm)
+    looser = None if shown or start else search.loosen(con, number, tools().settings)
+    return render_template("found.html", start=start, looser=looser, number=number, asked=asked, wanted=wanted, chips=chips.shown(wanted), books=books, said=answers.said(con, number),
                            choices=chips.CHOICES, total=len(found.picks), more=more, page=page, problems=found.problems,
                            audiences=tools().settings.preferences.audiences)
 

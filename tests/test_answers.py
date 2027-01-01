@@ -100,4 +100,4 @@ def test_words_that_match_nothing_only_remove_the_book(con, search, work, saved)
 
 def test_nothing_is_asked_when_the_monthly_limit_is_reached(con, search, work):
     given = answers.give(con, search, work, Llm(monthly_budget_usd=0), words="so much blood", ask=lambda _: pytest.fail("asked"))
-    assert "monthly limit" in given.problem
+    assert "limit of $0.00 is used up" in given.problem

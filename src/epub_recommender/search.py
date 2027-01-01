@@ -6,11 +6,16 @@ from collections import Counter
 from datetime import date
 from typing import NamedTuple
 
-from . import answers, filters, history, picks, ranking, rerank, tastes, wishes
+from . import answers, chips, filters, history, picks, ranking, rerank, tastes, wishes
 from .config import Config
 from .errors import AppError
+from .profiles import RATINGS
 from .ranking import Pick
 from .spending import Ask
+from .wishes import NOT_SAID, Wishes
+
+LIMITS = (("format", "in another format", "Any format"), ("version", "if any copy will do", "Any copy"),
+          ("mode", "if new books and the next in a series are both fine", "Show either"))
 
 
 class Results(NamedTuple):
@@ -21,12 +26,13 @@ class Results(NamedTuple):
 
 
 def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | None = None,
-            today: date | None = None) -> Results:
+            today: date | None = None, instead: Wishes | None = None) -> Results:
     """The results of a saved search, after what the reader said about earlier picks.
 
-    `ask` is for the AI order, and only used if the reader turned that on.
+    `ask` is for the AI order, and only used if the reader turned that on. `instead`: what if these were the wishes?
     """
     request, wanted = wishes.load(con, search)
+    wanted = instead or wanted
     standing = tastes.read(con, settings.preferences)
     adjustments = [*standing.adjustments, *answers.adjustments(con, search)]
     choice = filters.choose(con, wanted, settings.preferences)
@@ -48,6 +54,28 @@ def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | N
             found = rerank.reorder(found, order, ranking.disliked(books, wanted, adjustments))
             version += f"+ai{rerank.VERSION}"
     return Results(found, choice.left_out, problems, version)
+
+
+class Looser(NamedTuple):
+    books: int
+    how: str  # after "3 books fit"
+    button: str
+    send: dict[str, object]  # the change to this search
+
+
+def loosen(con: sqlite3.Connection, search: int, settings: Config) -> Looser | None:
+    """When nothing fits: the first single limit that brings books when it's let go. Everything else only moves a book up or down."""
+    _request, wanted = wishes.load(con, search)
+    highest = settings.preferences.highest_rating if wanted["highest_rating"] == NOT_SAID else wanted["highest_rating"]
+    ways = [(f"if you allow {rating}", f"Allow {rating}", {"choices": {"highest_rating": rating}}) for rating in RATINGS[RATINGS.index(highest) + 1:]]
+    ways += [(how, button, {"choices": {name: NOT_SAID}}) for name, how, button in LIMITS if wanted[name] != NOT_SAID]
+    ways += [(f"without “{chip.label}”", f"Take off “{chip.label}”", {"take_off": chip.code}) for chip in chips.shown(wanted)
+             if chip.code.startswith(("short_stories:", "audiences:"))]
+    for how, button, send in ways:
+        changed = chips.choose(wanted, send["choices"]) if "choices" in send else chips.without(wanted, send["take_off"])[0]
+        if books := len(results(con, search, settings, instead=changed).picks):
+            return Looser(books, how, button, send)
+    return None
 
 
 def log_shown(con: sqlite3.Connection, search: int, shown: list[Pick], version: str) -> None:

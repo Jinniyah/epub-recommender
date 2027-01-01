@@ -145,7 +145,7 @@ def _understand(con: sqlite3.Connection, request: str, ask: Ask, settings: Llm) 
     try:
         return tidy(spending.ask(con, "parse", settings, ask, PROMPT, SCHEMA, request).data)
     except LLMError as error:
-        raise AppError(f"Your request couldn't be understood. {error}") from None
+        raise AppError(f"Your request couldn't be read. {error} Requests you made before still work.") from None
 
 
 def tidy(wishes: Wishes) -> Wishes:

@@ -76,7 +76,7 @@ class OpenAIProvider:
                 response_format={"type": "json_schema",
                                  "json_schema": {"name": "answer", "strict": True, "schema": dict(schema)}})
         except Exception as error:  # noqa: BLE001 - whatever the library or network raises
-            raise _unavailable(error, getattr(error, "status_code", None)) from None
+            raise _unavailable("OpenAI", error, getattr(error, "status_code", None)) from None
         used = reply.usage
         return Reply(reply.choices[0].message.content or "",
                      Usage(used.prompt_tokens, used.completion_tokens) if used else Usage())
@@ -97,7 +97,7 @@ class GeminiProvider:
                 "response_mime_type": "application/json", "response_json_schema": dict(schema)})
             text = reply.text or ""
         except Exception as error:  # noqa: BLE001 - whatever the library or network raises
-            raise _unavailable(error, getattr(error, "code", None)) from None
+            raise _unavailable("Google Gemini", error, getattr(error, "code", None)) from None
         used = reply.usage_metadata
         # Thinking tokens are billed as output but counted separately.
         return Reply(text, Usage(used.prompt_token_count or 0,
@@ -138,15 +138,19 @@ def ask(provider: Provider, system: str, user: str, schema: Mapping[str, Any]) -
         except (ValueError, RecursionError, jsonschema.ValidationError):
             continue
         return Answer(data, usage)
-    raise LLMError("The AI service gave an answer the app couldn't use.", usage)
+    raise LLMError("The AI gave an answer that the app couldn't use. Try again.", usage)
 
 
-def _unavailable(error: Exception, status: int | None) -> LLMError:
+def _unavailable(service: str, error: Exception, status: int | None) -> LLMError:
+    """What happened and what to do, without the text of the error: that can repeat the question."""
     if status in (401, 403):
-        return LLMError("The AI service refused the API key.")
+        return LLMError(f"{service} didn't accept your API key. It may have been deleted or replaced. Save a new one: run.bat set-key {service.split()[-1].lower()}")
     if status == 404:
-        return LLMError("The AI service doesn't have this model. It may have been retired.")
+        return LLMError(f"{service} doesn't have this model any more. It may have been retired. Choose another one in the settings.")
+    if status == 429 and getattr(error, "type", None) == "insufficient_quota":  # OpenAI: credit or a spending limit there, not too many questions
+        return LLMError(f"Your {service} credit has run out, or a spending limit on its website is reached. Add credit or raise the limit there, then try again.")
     if status == 429:
-        return LLMError("The AI service says the limit was reached. Wait a while, or check your plan with the provider.")
-    return LLMError(f"The AI service couldn't be reached or had a problem ({type(error).__name__}).",
-                    may_be_billed=status is None)
+        return LLMError(f"{service} gets too many questions from you right now. Wait a few minutes, then try again.")
+    if status is None:
+        return LLMError(f"The app couldn't reach {service}. Check your internet connection, then try again.", may_be_billed=True)
+    return LLMError(f"{service} has a problem right now ({status}). Try again in a few minutes.")

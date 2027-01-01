@@ -118,7 +118,7 @@ def test_the_monthly_limit_is_never_passed(con, shelf, profile):
 
     def dearest(details):
         return Answer(profile, model.most(profiles.PROMPT, json.dumps(profiles.SCHEMA), details))
-    with pytest.raises(AppError, match=r"limit of \$0.10 is reached"):
+    with pytest.raises(AppError, match=r"limit of \$0.10 is used up"):
         run(con, dearest, settings)
     assert 0 < count(con, "profile") < 30
     assert spending.this_month(con) <= 0.10

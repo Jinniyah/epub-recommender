@@ -101,7 +101,7 @@ def describe_again(work: int):
     if not books:
         return jsonify(message="The AI has already described this book.")
     ask_ai = tools().ask_ai  # here, because the question is asked in another thread
-    enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm, lambda _done, _total: None)
+    enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm, lambda _done, _total: None, after="")
     return jsonify(message=f"The AI described “{title_of(work)}” again. Ratings you changed yourself stay as they are.")
 
 

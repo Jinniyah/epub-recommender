@@ -1039,3 +1039,70 @@ def test_changes_say_what_can_go_to_libib_and_save_it(app, con, editable, tmp_pa
     assert "Can go to Libib" in page and "Stays in the app" in page and "Save a CSV with one book" in page and "Save a CSV with all" not in page
     assert "Saved “Quiet Lake” as" in app.post("/changes/libib-csv", first=True).json["message"]
     assert "Quiet Lake" in (tmp_path / "libib_changes.csv").read_text(encoding="utf-8-sig")
+
+
+# ---- Messages when something is missing or goes wrong (UI-8)
+
+@pytest.mark.parametrize("books, wished, copies, text, button", [
+    (1, {"highest_rating": "PG"}, {"medium": "ebook"}, "One book fits if you allow PG-13.", "Allow PG-13"),
+    (2, {"highest_rating": "PG"}, {"medium": "ebook"}, "2 books fit if you allow PG-13.", "Allow PG-13"),
+    (1, {"format": "audio"}, {"medium": "ebook"}, "One book fits in another format.", "Any format"),
+    (1, {"version": "cleaned"}, {"medium": "ebook"}, "One book fits if any copy will do.", "Any copy"),
+    (1, {"short_stories": True}, {"medium": "ebook"}, "One book fits without “Short stories”.", "Take off “Short stories”"),
+    (1, {"audiences": ["young adult"]}, {"medium": "ebook"}, "One book fits without “For young adult readers”.", "Take off “For young adult readers”"),
+])
+def test_when_nothing_fits_the_page_names_the_one_limit_to_let_go(app, add, profile, books, wished, copies, text, button):
+    violent = profile["scores"] | {"violence": {"why": "Made up.", "value": 2}}
+    for number in range(books):
+        add(f"Harbor {number}", author=f"Doe {number}, Ann", copies=(copies,), profile_changes={"scores": violent})
+    url = app.search(**wished)
+    page = app.get(url).text
+    assert "Nothing you own fits all of that" in page and text in page and f">{button}<" in page
+    press(app, page, button)
+    assert len(app.titles(url)) == books
+
+
+def test_when_two_limits_are_in_the_way_no_single_one_is_named(app, add):
+    add("Harbor")
+    page = app.get(app.search(format="audio", short_stories=True)).text
+    assert "Nothing you own fits all of that" in page and "Try other words" in page and 'id="looser"' not in page
+
+
+def test_the_first_start_says_what_to_do_first(app, add):
+    page = app.get("/").text
+    assert "No books yet" in page and "run.bat scan" in page and "What are you in the mood for?" not in page
+    add("Harbor", profile_changes=None)
+    add("Quillet", profile_changes=None)
+    page = app.get("/").text
+    assert "found 2 books" in page and "costs about $0.00 and takes about a minute" in page and "run.bat profiles --send" in page
+    assert "have no ratings yet" in app.get(app.search()).text
+    add("Zarrow")
+    assert "What are you in the mood for?" in app.get("/").text
+
+
+def test_an_unknown_model_has_no_price_on_the_first_start(trial, add):
+    add("Harbor", profile_changes=None)
+    page = trial(model="plumwick-1").get("/").text
+    assert "found one book" in page and "costs about" not in page
+
+
+def test_a_change_while_another_program_holds_the_database_says_so(app, con, add, monkeypatch):
+    book = add("Harbor")
+    connect = db.connect
+
+    def impatient(path):
+        connection = connect(path)
+        connection.execute("PRAGMA busy_timeout = 0")
+        return connection
+    monkeypatch.setattr(db, "connect", impatient)
+    con.execute("BEGIN IMMEDIATE")
+    answer = app.post(f"/books/{book}/status", status="tbr")
+    con.rollback()
+    assert answer.status_code == 503 and "That wasn't saved, because another program" in answer.json["error"]
+
+
+def test_a_title_that_is_not_found_can_go_on_the_wish_list(app, add):
+    add("Harbor")
+    page = app.get("/lookup?q=plumwick+%26+%22quillet%22").text
+    link = html.unescape(re.search(r'href="(/wish-list\?title=[^"#]*)', page)[1])
+    assert 'value="plumwick &amp; &#34;quillet&#34;"' in app.get(link).text

@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 AT_ONCE = 8
 LONGEST_DESCRIPTION = 1200
 USUAL_ANSWER = 500  # tokens; for the estimate only
+SECONDS = 0.55  # for each book, measured on a full run
 SAVED = "Everything finished so far is saved. Run it again to carry on."
 
 
@@ -86,11 +87,23 @@ def estimate(books: Sequence[Book], settings: Llm) -> float:
     return spending.model_for(settings).cost(Usage(letters // 4, USUAL_ANSWER * len(books)))
 
 
+def first_steps(con: sqlite3.Connection, settings: Llm) -> dict[str, float | None] | None:
+    """What has to happen before the app can suggest anything: a scan, or a first run of the AI. None once that's done."""
+    if con.execute("SELECT 1 FROM profile WHERE prompt_version = ? LIMIT 1", (profiles.VERSION,)).fetchone():
+        return None
+    books = pending(con)
+    try:
+        cost = estimate(books, settings)
+    except AppError:  # another model, and nobody knows what it costs
+        cost = None
+    return {"books": len(books), "cost": cost, "minutes": max(1, round(len(books) * SECONDS / 60))}
+
+
 def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
-        progress: Callable[[int, int], None]) -> int:
+        progress: Callable[[int, int], None], after: str = f" {SAVED}") -> int:
     """Make the profiles, a few at a time. Returns how many books got no usable answer.
 
-    A question is only asked if the most it could cost fits in what is left of the monthly limit.
+    `after` is what an error message ends with. A question is only asked if the most it could cost fits in what is left of the monthly limit.
     """
     model, failed, done = spending.model_for(settings), 0, 0
     with ThreadPoolExecutor(AT_ONCE) as pool:
@@ -103,10 +116,10 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
                     break
                 batch.append(book)
             if not batch:
-                raise AppError(f"{spending.limit_reached(settings)} {SAVED}")
+                raise AppError(f"{spending.limit_reached(settings)}{after}")
             errors = _ask_all(con, pool, batch, ask, settings)
             if len(errors) == len(batch):
-                raise AppError(f"{errors[0]} {SAVED}")
+                raise AppError(f"{errors[0]}{after}")
             failed += len(errors)
             done += len(batch)
             progress(done, len(books))

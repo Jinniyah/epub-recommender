@@ -39,7 +39,7 @@
   <h2>Add a book</h2>
   <form class="stack add" data-post="/wish-list">
     <div class="row">
-      <label>Title <input class="field" id="wish-title" name="title" maxlength="{{ longest }}" autocomplete="off" required></label>
+      <label>Title <input class="field" id="wish-title" name="title" value="{{ typed }}" maxlength="{{ longest }}" autocomplete="off" required></label>
       <label>Author <input class="field" name="author" maxlength="{{ longest }}" autocomplete="off"></label>
       <button class="button main" id="add-wish">Add to wish list</button>
     </div>

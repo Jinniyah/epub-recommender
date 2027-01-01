@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from .errors import AppError
+from .profiles import RATINGS
 from .wishes import NOT_SAID, Wishes
 
 SCALES = {  # when a low level is wanted, and when a high one is
@@ -29,6 +30,7 @@ CHOICES = {  # what the reader can set beside the words
     "mode": {NOT_SAID: "Either", "new": "Something new", "continue": "The next in a series I started"},
     "format": {NOT_SAID: "Any", "digital": "Ebook", "audio": "Audiobook", "paper": "Paper"},
     "version": {NOT_SAID: "Any copy"} | VERSIONS,
+    "highest_rating": {rating: f"{rating} at most" for rating in RATINGS},
 }
 
 

@@ -6,7 +6,7 @@ from datetime import date
 
 from flask import Blueprint, jsonify, render_template
 
-from . import daily, finding, folders, history, lookup, ordering, wish_list, wishes
+from . import daily, enrich, finding, folders, history, lookup, ordering, wish_list, wishes
 from .errors import AppError
 from .page_tools import library, sent_data, title_of, tools
 from .search_pages import card
@@ -19,13 +19,14 @@ IDEAS = ("a cozy fantasy with a lot of humor, an easy read", "a fast space adven
 @pages.get("/")
 def home():
     con, now = library(), history.in_progress(library())
+    start = enrich.first_steps(con, tools().settings.llm)
     reading = [book | {"since": now[book["id"]], "digital": bool(folders.digital_copies(con, book["id"]))}
                for book in finding.rows(con, lookup.books(con, list(now)), tools().covers)]
     listed = set(history.tbr(con))
     slots = [{"number": number, "name": slot.name, "others": slot.others, "known": bool(daily.genres(slot.name)),
               "book": slot.pick and card(slot.pick, wishes.silent(), listed)}
-             for number, slot in enumerate(daily.today(con, tools().settings, date.today(), random.Random()))]
-    return render_template("home.html", reading=reading, ideas=IDEAS, slots=slots, arrived=len(wish_list.arrived(con)))
+             for number, slot in enumerate([] if start else daily.today(con, tools().settings, date.today(), random.Random()))]
+    return render_template("home.html", start=start, reading=reading, ideas=IDEAS, slots=slots, arrived=len(wish_list.arrived(con)))
 
 
 @pages.post("/daily/another")
