@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 AT_ONCE = 8
 LONGEST_DESCRIPTION = 1200
 USUAL_ANSWER = 500  # tokens; for the estimate only
-SECONDS = 0.55  # for each book, measured with 3,800 books on 2026-12-31
+SECONDS = 0.55  # for each book, measured on a full run
 SAVED = "Everything finished so far is saved. Run it again to carry on."
 
 
