@@ -55,7 +55,7 @@ def take_wish_off(number: int):
 
 @pages.post("/wish-list/<int:number>/back")
 def put_wish_back(number: int):
-    wish_list.put_back(library(), number, max(1, sent_data(place=1)["place"]))
+    wish_list.put_back(library(), saved(number, "wish_list"), max(1, sent_data(place=1)["place"]))
     return jsonify(message="Undone.")
 
 

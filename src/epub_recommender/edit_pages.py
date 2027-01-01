@@ -35,8 +35,8 @@ def edit_book(number: int):
 @pages.post("/books/<int:work>/edit")
 def save_book(work: int):
     con, given = library(), sent_data(**FIELDS, same="")
-    before = waiting(con, work)
-    done = edits.save(con, saved(work, "work"), given, {"yes": True, "no": False}.get(given["same"]))
+    before = waiting(con, saved(work, "work"))
+    done = edits.save(con, work, given, {"yes": True, "no": False}.get(given["same"]))
     if done.same_as:
         other = edits.details(con, done.same_as)
         return jsonify(ask=render_template("same_book.html", title=other["title"].value, author=edits.in_words(other["authors"].value)))
@@ -96,8 +96,8 @@ def undo_detail(work: int, field: str):
 @pages.post("/books/<int:work>/describe")
 def describe_again(work: int):
     """Has the AI describe one book again, with the description that the reader typed. This costs a little."""
-    con = library()
-    books = [book for book in enrich.pending(con) if book.work_id == saved(work, "work")]
+    con, number = library(), saved(work, "work")
+    books = [book for book in enrich.pending(con) if book.work_id == number]
     if not books:
         return jsonify(message="The AI has already described this book.")
     ask_ai = tools().ask_ai  # here, because the question is asked in another thread

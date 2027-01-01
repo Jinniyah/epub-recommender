@@ -1288,3 +1288,29 @@ def test_the_page_can_be_reached_from_your_changes_and_the_panel(app, add):
     book = add("Harbor")
     assert 'href="/learned"' in app.get("/changes").text
     assert 'href="/learned"' in app.get(f"{app.search()}/books/{book}/doubt").text
+
+
+# ---- Numbers that no row can have
+
+@pytest.mark.parametrize("wrong", [10**30, 2**63, 2**63 - 1])
+def test_a_number_that_no_row_has_is_refused_at_every_address(app, con, add, wrong):
+    """Also one that is too large for the database."""
+    book = add("Harbor", series="Lantern", number=1)
+    history.change(con, book, "read", date.today())
+    right = {"number": int(app.search().rsplit("/", 1)[1]), "work": book, "copy": 1, "event": 1, "field": "title"}
+    tried = 0
+    for rule in app.client.application.url_map.iter_rules():
+        for name in rule.arguments & {"number", "work", "event", "copy"} if rule.endpoint != "cover" else ():
+            address = rule.build(right | {name: wrong}, append_unknown=False)[1]
+            reply = app.get(address) if "GET" in rule.methods else app.post(address, rating=5)
+            assert reply.status_code == 404 or (reply.status_code == 400 and "list has changed" in reply.json["error"]), address
+            tried += 1
+    assert tried > 30
+
+
+@pytest.mark.parametrize("address", ["/changes?pages=", "/changes?names=", "/lookup?q=quillet&pages=", "/missing?pages=", "/authors/1?pages=",
+                                     "/series/1?pages=", "/searches/1?pages=", "/covers/"])
+def test_asking_for_very_many_pages_shows_all_there_is(app, add, address):
+    add("Harbor", series="Lantern", number=1)
+    app.search()
+    assert app.get(f"{address}{10**30}").status_code == 200

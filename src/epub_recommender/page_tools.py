@@ -45,7 +45,8 @@ def close_library(_error: BaseException | None) -> None:
 
 def saved(number: int, table: str = "search") -> int:
     """The ID, if there is such a row. `table` is always a fixed name."""
-    if library().execute(f"SELECT 1 FROM {table} WHERE id = ?", (number,)).fetchone() is None:
+    # A larger number than SQLite can hold would be an error, instead of a row that isn't there
+    if number >= 2**63 or library().execute(f"SELECT 1 FROM {table} WHERE id = ?", (number,)).fetchone() is None:
         abort(404)
     return number
 
