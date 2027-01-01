@@ -24,13 +24,17 @@ def book(number: int):
     owned = any(copy["status"] == "present" for copy in facts["copies"])
     best = picks.best_copy(con, work, wishes_now, tools().settings.app.prefer_cleaned) if owned else None
     reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
+    words, hidden, later = cards.in_words(profile) if profile else {}, picks.gives_away(con, work), ""
+    if hidden:
+        later = words.pop(cards.LATER, "")
     return render_template(
-        "book.html", book=cards.top(con, work, best, tools().covers), now=history.choice_of(reading, work in history.tbr(con)),
+        "book.html", hidden=hidden, later=later,
+        book=cards.top(con, work, best, tools().covers), now=history.choice_of(reading, work in history.tbr(con)),
         owned=owned, times=reading.times_read,
         line=cards.reading_line(reading, facts["reading_events"]), event=event, opinions=OPINIONS, today=date.today().isoformat(),
         since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
         found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
-        words=cards.in_words(profile) if profile else None, made=profile and profile["created_at"][:10],
+        words=words, made=profile and profile["created_at"][:10],
         changed=bool(corrections.of(con, work)), elsewhere=elsewhere.about(con, work), ask_again=lookup.described_before_change(con, work),
         sure="sure" if profile and profile["confidence"] >= profiles.UNSURE else "not sure")
 

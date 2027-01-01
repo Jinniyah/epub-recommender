@@ -44,10 +44,17 @@ def test_any_owned_book_can_come_up_but_one_at_a_time(app, con, lantern, switch)
     assert offered(app) == set()
 
 
-def test_show_more_has_the_next_book_of_the_series(app, lantern, switch):
-    switch(lantern)
+def test_show_more_fills_the_set_with_the_series_once_nothing_else_is_left(app, add, shelf, switch):
+    switch(shelf("Lantern", **{f"_{place}": "own" for place in range(1, 12)}))  # all by one author
+    for number in range(8):
+        add(f"Quillet {number}", author=f"Doe {number}, Ann")
     path = app.search()
-    assert len(app.titles(path)) == 1 and len(app.titles(path + "?pages=3")) == 3
+
+    def shown(number):
+        return sum(title.startswith("Lantern") for title in app.titles(f"{path}?pages={number}"))
+    assert shown(1) == 1  # the first set is as varied as ever
+    assert len(app.titles(path + "?pages=2")) == 12 and shown(2) == 4  # the last 3 others, and 3 to fill it
+    assert len(app.titles(path + "?pages=3")) == 18 and len(app.titles(path + "?pages=4")) == 19
 
 
 def test_nothing_is_said_about_missing_books(app, shelf, switch):

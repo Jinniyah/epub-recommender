@@ -19,8 +19,10 @@ SERVICES = {"openai": "OpenAI", "gemini": "Google Gemini"}
 
 def card(pick: Pick, wanted: wishes.Wishes, listed: set[int]) -> dict[str, Any]:
     con = library()
+    # Every other pick is the next book to read, and its note says if one before it is missing
+    hidden = bool(pick.note) or wanted["short_stories"] and picks.gives_away(con, pick.work_id)
     return cards.card(con, pick, picks.best_copy(con, pick.work_id, wanted, tools().settings.app.prefer_cleaned),
-                      tools().covers) | {"tbr": pick.work_id in listed}
+                      tools().covers) | {"tbr": pick.work_id in listed, "hidden": hidden}
 
 
 @pages.post("/searches")
