@@ -45,7 +45,7 @@ Each stage is a CLI command; the Flask UI calls the same functions (ADR-001).
 | **Catalog** | Groups copies into **Works**; resolves name and series aliases; sets version columns and series positions. | Stable IDs; matcher with confidence and stored review decisions (ADR-003, 004) |
 | **Enrich** | One LLM profile per Work: appeal factors, anchored 0–3 scales, controlled genres. | Schema-validated; cost preview and budget cap (ADR-006) |
 | **Recommend** | Filters → score (query + preferences) → optional LLM rerank (off by default) → series entry point, variety. | Honest "why this" from the scores (ADR-007) |
-| **Track / UI** | Results with Start reading and Read it; reading events; corrections, renaming files to match them, and a CSV to bring them to Libib; Exit. | History as events; secure local server; an OK per book before a rename (ADR-002, 005, 008) |
+| **Track / UI** | Results with Start reading and Read it; reading events; a page with everything that was read, also elsewhere; corrections, renaming files to match them, and a CSV to bring them to Libib; Exit. | History as events; secure local server; an OK per book before a rename (ADR-002, 005, 008) |
 
 Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LLM client) lives in `common/`, which never imports app code (ADR-010).
 
@@ -68,7 +68,7 @@ Inferred fields carry a `source` (filename, folder, Libib, LLM, manual); manual 
 ## Quality attributes
 
 - **Security:** localhost-only server hardened against cross-site requests and DNS rebinding; untrusted files, HTML, and LLM output handled defensively; API key in Windows Credential Manager (ADR-008).
-- **Privacy:** reading history never leaves the PC. Nothing copyrighted or personal is committed; test data is synthetic.
+- **Privacy:** ratings, dates and reading status never leave the PC. For a book that the reader adds as read elsewhere, the title, author and series are sent too, unless they untick that. Nothing copyrighted or personal is committed; test data is synthetic.
 - **Performance:** search under 5 s, Read it swap under 1 s, at ≥ 6,000 copies / 5,000 works.
 - **Reliability:** startup backups with a tested restore; resumable jobs; a problems report instead of crashes.
 - **Testing:** 80% coverage gate, with tests named after the rule they protect. Recommendation quality is measured with graded golden queries, not unit coverage. See [`conventions.md`](conventions.md).

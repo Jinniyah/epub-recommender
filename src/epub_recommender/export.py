@@ -7,13 +7,13 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import answers, edits, history, wish_list
+from . import answers, edits, elsewhere, history, wish_list
 from .common.csv_files import write_csv
 
 EVENTS = {"started": "started", "finished": "read", "didnt_finish": "life is too short"}
 OUTCOMES = {"not_today": "not today", "read": "read it", "never": "life is too short"}
 COLUMNS = {
-    "reading_history.csv": ("title", "author", "what", "date", "stars", "reason", "source", "saved_at"),
+    "reading_history.csv": ("title", "author", "what", "date", "stars", "reason", "came_from", "source", "saved_at"),
     "tbr.csv": ("place", "title", "author"),
     "corrections.csv": ("title", "author", "field", "yours", "default", "changed_at"),
     "why_it_didnt_fit.csv": ("title", "author", "request", "answer", "reason", "your_words", "remember", "forgotten_at", "said_at"),
@@ -37,9 +37,10 @@ def save(con: sqlite3.Connection, folder: Path) -> dict[str, int]:
 
 
 def _history(con: sqlite3.Connection, books: Books) -> Rows:
+    came_from = elsewhere.sources(con)
     for row in con.execute("SELECT * FROM reading_event ORDER BY id"):
         yield {**books[row["work_id"]], "what": EVENTS[row["kind"]], "date": row["date"], "stars": _plain(row["rating"]),
-               "reason": row["reason"],
+               "reason": row["reason"], "came_from": came_from.get(row["work_id"]),
                "source": row["source"], "saved_at": row["created_at"]}
 
 

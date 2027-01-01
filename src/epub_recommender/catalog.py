@@ -9,7 +9,7 @@ import json
 import re
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -70,7 +70,7 @@ def merge_works(con: sqlite3.Connection, work: int, into: int) -> None:
                    (SELECT iif(one_id = ?2, other_id, one_id) AS book FROM different_book WHERE ?2 IN (one_id, other_id))
                    WHERE book <> ?1""",
                 (into, work))
-    for table in ("list_item", "correction", "work_description", "number_suggestion"):
+    for table in ("list_item", "correction", "work_description", "number_suggestion", "read_elsewhere"):
         con.execute(f"UPDATE OR IGNORE {table} SET work_id = ? WHERE work_id = ?", (into, work))
     con.execute("UPDATE series SET entry_work_id = ? WHERE entry_work_id = ?", (into, work))
     con.execute("DELETE FROM work WHERE id = ?", (work,))
@@ -205,6 +205,19 @@ def _new_work(con: sqlite3.Connection, title: str, source: str) -> int:
                        (title, source, title_key(title))).lastrowid
 
 
+def add_work(con: sqlite3.Connection, title: str, source: str, authors: list[str]) -> int:
+    """A book without copies. If one turns up later, a scan finds this book by its author and title."""
+    work = _new_work(con, title, source)
+    _set_authors(con, work, authors, title_key(title))
+    return work
+
+
+def finder(con: sqlite3.Connection) -> Callable[[str, Iterable[str]], set[int]]:
+    """Finds the books with a title and one of these authors, in the same way as a scan does for a new file."""
+    works, aliases = _works_by_key(con), names.author_aliases(con)
+    return lambda title, authors: set().union(*(works.get(key, ()) for key in _keys(authors, title, aliases)))
+
+
 def _describe(con: sqlite3.Connection, work: int, group: _Group, changes: dict[str, Any]) -> None:
     """Title and authors from the copy with the most trusted name, unless the reader corrected them."""
     best = min(group.copies, key=lambda copy: (copy["status"] != "present", SOURCES.index(copy["title_source"]),
@@ -290,7 +303,8 @@ def _works_by_key(con: sqlite3.Connection) -> defaultdict[Key, set[int]]:
                                            " JOIN work_author a ON a.work_id = w.id JOIN person p ON p.id = a.person_id"):
         works[author_key(author), title].add(work)
     for work, title, author in con.execute("SELECT c.work_id, c.title, p.name FROM copy c"
-                                           " JOIN work_author a USING (work_id) JOIN person p ON p.id = a.person_id"):
+                                           " JOIN work_author a USING (work_id) JOIN person p ON p.id = a.person_id"
+                                           " WHERE c.title IS NOT NULL"):
         works[author_key(author), title_key(title)].add(work)  # a copy can have another title than its work
     return works
 
@@ -312,8 +326,7 @@ def _take_history(con: sqlite3.Connection, aliases: dict[str, str]) -> None:
             keys = _keys(book.authors, book.title, aliases)
             work = min(set().union(*(works[key] for key in keys)), default=None)
         if work is None:
-            work = _new_work(con, book.title, "libib")
-            _set_authors(con, work, book.authors, title_key(book.title))
+            work = add_work(con, book.title, "libib", book.authors)
             for key in keys:
                 works[key].add(work)
         if not con.execute("SELECT 1 FROM reading_event WHERE work_id = ? AND kind = ? AND source = 'libib'",

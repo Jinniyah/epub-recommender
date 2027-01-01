@@ -106,8 +106,19 @@ def test_a_date_can_be_corrected_to_a_day_a_month_a_year_or_unknown(app, read, c
     assert reading(con, work).last_read == "2002-03-04"
 
 
+@pytest.mark.parametrize("typed, saved", [("2/13/2001", "2001-02-13"), ("02/03/2001", "2001-02-03"), ("2/2001", "2001-02"),
+                                          (" 12/2001 ", "2001-12")])
+def test_a_date_can_be_typed_with_the_month_first(app, read, con, typed, saved):
+    work = read("Harbor", None)
+    app.post(f"/readings/{history.last_finish(con, work)['id']}/date", date=typed, here=True)
+    assert reading(con, work).last_read == saved
+    assert f'value="{saved}"' in app.get("/my-reading").text
+
+
 @pytest.mark.parametrize("day", [str(date.today().year + 1), f"{date.today().year + 1}-01", "2001-13", "0000", "200", "2001-2", "20010203",
-                                 "2001-02-", "٢٠٠١"])
+                                 "2001-02-", "٢٠٠١",
+                                 "2/3/01", "13/2/2001", "2/30/2001", "13/2001", "0/2001", "2/3/", "/2001", "1/2/3/2001",
+                                 f"1/{date.today().year + 1}"])
 def test_a_month_or_year_that_cant_be_is_refused(app, read, con, day):
     work = read("Harbor", "2002-03-04")
     assert app.post(f"/readings/{history.last_finish(con, work)['id']}/date", date=day, here=True).status_code == 400

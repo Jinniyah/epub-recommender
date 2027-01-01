@@ -137,9 +137,13 @@ def _series_line(con: sqlite3.Connection, series: int) -> Facts:
 
 
 def _progress(books: Sequence[Facts]) -> str:
-    owned = [book for book in books if book["owned"]]
-    if read := sum(book["now"] in ("read", "loved") for book in owned):
-        return f"You've read {read} of the {len(owned)} you own."
+    read = [book["owned"] for book in books if book["now"] in ("read", "loved")]
+    owned, elsewhere = sum(read), len(read) - sum(read)
+    others = f"{elsewhere} that {'isn' if elsewhere == 1 else 'aren'}'t in your library" if elsewhere else ""
+    if owned:
+        return f"You've read {owned} of the {sum(book['owned'] for book in books)} you own{f', and {others}' if others else ''}."
+    if others:
+        return f"You've read {others}."
     return "You've started this series." if any(book["begun"] for book in books) else "You haven't started this series."
 
 

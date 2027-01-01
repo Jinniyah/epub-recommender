@@ -15,7 +15,9 @@ marks it and pulls in a new pick.
 
 Runs locally on Windows as a Python app with a web page interface. A cloud LLM
 writes each book's profile once and turns your request into filters, so it gets the
-book details and the words you type. Your reading history never leaves your PC.
+book details and the words you type. Your ratings, dates and reading status never
+leave your PC. If you add a book that you read elsewhere, its title and author are
+sent too, unless you untick that.
 
 **Status:** in development. Most of v1 is built. See the [roadmap](docs/roadmap.md).
 
@@ -65,12 +67,12 @@ or a library spread across folders, Libib, and shelves.
 - **Versions and formats:** original, cleaned, dramatized; ebook, audio, physical
 - **Careful cataloging:** messy filenames grouped into works, name and series aliases, controlled genres
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager
-- **My reading:** every book you read or gave up on, to sort and filter, with dates and ratings you can correct
+- **My reading:** every book you read or gave up on, to sort and filter, with dates and ratings you can correct. Books you read elsewhere, such as from a library, can be added
 - **Your own lists:** books to read next (TBR), which come up more often, and a wish list
 - **Daily picks:** three books on the start page, without asking
 - **Corrections:** fix a book's details and ratings, and yours win. The app can then rename the files to match, after showing you every new name, and save a CSV that brings your corrections to Libib
 
-Later: rereads, series shelf and recaps, taste model, books read elsewhere.
+Later: rereads, series shelf and recaps, taste model.
 Details: [design](docs/design.md).
 
 ## Architecture

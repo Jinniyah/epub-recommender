@@ -84,7 +84,7 @@ async function act(url, data, signal) {
     if (done.ask) {
       panel.innerHTML = done.ask; // from the app itself, where every name is escaped
       bar.hidden = true;
-      panel.showModal();
+      if (!panel.open) panel.showModal();
       return;
     }
     if (done.go) {
@@ -103,12 +103,25 @@ async function act(url, data, signal) {
       await refresh();
     }
     if (done.mark) for (const card of document.querySelectorAll(".card")) card.classList.toggle("new", !before.has(card.id));
-    say(done.message, undoing(done.undo), done.more);
+    const undo = undoing(done.undo);
+    say(done.message, undo, done.more);
+    if (done.then) follow(done, undo);
     return true;
   } catch (error) {
     if (error.name !== "AbortError") complain(error.message);
     return false;
   }
+}
+
+// The second part of a change, such as asking the AI about a book that is saved already. It only speaks up if the bar is still about that
+async function follow(done, undo) {
+  let text;
+  try {
+    text = (await post(done.then.url)).message;
+  } catch (error) {
+    text = `${done.then.failed} ${error.message}`;
+  }
+  if (undoLast === undo) say(text, undo, done.more);
 }
 
 // Anything with data-post makes a change: a form when it's sent, a button when it's pressed, a group of choices when one is picked

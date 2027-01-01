@@ -28,7 +28,7 @@
   </div>
   {% if book.profile %}{% include "scores.html" %}
   <p><a href="/books/{{ book.id }}/edit#ratings">Change the ratings</a></p>
-  {% else %}<p class="note">The AI hasn't described this book yet, so it can't be suggested.</p>{% endif %}
+  {% else %}<p class="note">The AI hasn't described this book yet, so {{ "your rating can't teach the app" if elsewhere and not owned else "it can't be suggested" }}.</p>{% endif %}
 </article>
 <div class="halves">
   {% if words %}
@@ -52,6 +52,9 @@
         {% if copy.shown %}<button type="button" class="button" data-post="/copies/{{ copy.id }}/show" data-send="{}">Show in folder</button>{% endif %}
       </div>
       {% else %}<p>You don't own a copy of its own.</p>{% endfor %}
+      {% if elsewhere and elsewhere.came_from %}<p>{{ "You read another copy before. " if owned }}Where it came from: {{ elsewhere.came_from }}.</p>{% endif %}
+      {% if elsewhere and elsewhere.removable %}<div><button type="button" class="button" id="remove" data-post="/books/{{ book.id }}/remove" data-send="{}">Remove this book</button></div>
+      <p class="quiet">For a book you added by mistake. Its dates and rating go too.</p>{% endif %}
       {% for other in found_in %}<p>It's also in {{ other }}.</p>{% endfor %}
     </section>
     <section class="box stack">
@@ -63,6 +66,12 @@
     </section>
   </div>
 </div>
+{% if elsewhere and not book.profile and not config.DEMO %}
+<form class="box row" data-post="/books/{{ book.id }}/describe" data-wait="Asking the AI about this book…">
+  <p>The AI can describe this book, so your rating can teach the app. It gets the title, author and series, and not that you read it. That costs less than a cent.</p>
+  <button class="button" id="describe">Let the AI describe it</button>
+</form>
+{% endif %}
 {% if ask_again and not config.DEMO %}
 <form class="box row" data-post="/books/{{ book.id }}/describe" data-wait="Asking the AI about this book…">
   <p>You changed the description after the AI described this book. It can look at the book again with your text. That costs less than a cent.</p>

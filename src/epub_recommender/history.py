@@ -155,7 +155,24 @@ def set_date(con: sqlite3.Connection, event: int, day: str, today: date, since: 
 
     Returns the change, as `rate` does.
     """
-    known = _day(day, today)
+    known = read_day(day, today)
+    _check_start(con, event, known)
+    return _edit(con, event, "date", known, since)
+
+
+def finish(con: sqlite3.Connection, work: int, day: str, rating: float | None, today: date) -> int:
+    """Records one time that a book was read, maybe long ago. `day` is as in `set_date`. Returns the change, to undo it."""
+    known, listed, before = read_day(day, today), tbr(con), _events(con, work)
+    with con:
+        ordering.forget(con, ordering.TBR, work)
+        event = con.execute("INSERT INTO reading_event (work_id, kind, date, rating, source) VALUES (?, 'finished', ?, ?, 'manual')",
+                            (work, known, rating)).lastrowid
+        _check_start(con, event, known)
+        return _log(con, "finished", work, before, listed.index(work) + 1 if work in listed else 0)
+
+
+def _check_start(con: sqlite3.Connection, event: int | None, known: str | None) -> None:
+    """A book can't be finished before the day it was started."""
     if known:
         begun = con.execute("""SELECT max(date) FROM reading_event s WHERE kind = 'started' AND id < ?1
                                  AND substr(date, 1, length(?2)) > ?2
@@ -164,23 +181,33 @@ def set_date(con: sqlite3.Connection, event: int, day: str, today: date, since: 
                                                                                AND id > s.id AND id < ?1)""", (event, known)).fetchone()[0]
         if begun:  # with that date, the book would count as still being read
             raise AppError(f"You started it on {begun}, so it can't be finished before that.")
-    return _edit(con, event, "date", known, since)
 
 
-def _day(day: str, today: date) -> str | None:
-    """A date as typed on a page, as exact as the reader knows it, or None if it's empty."""
+def read_day(day: str, today: date) -> str | None:
+    """A date as typed on a page, as exact as the reader knows it, or None if it's empty.
+
+    Also as Americans write it, with the month first, such as '2/3/2001' or '2/2001'.
+    """
     day = day.strip()
     if not day:
         return None
+    if american := re.fullmatch(r"([0-9]{1,2})/(?:([0-9]{1,2})/)?([0-9]{4})", day):
+        month, number, year = american.groups()
+        day = "-".join([year, month.zfill(2)] + ([number.zfill(2)] if number else []))
     try:
         if not re.fullmatch(r"[0-9]{4}(-[0-9]{2}){0,2}", day):
             raise ValueError
         about(day)
     except ValueError:
-        raise AppError(f"That isn't a date. Type a day, such as {today}, a month, such as {today:%Y-%m}, or only the year.") from None
+        raise AppError(f"That isn't a date. Type a day, such as {today} or {american_day(today)}, a month, such as {today:%Y-%m},"
+                       " or only the year.") from None
     if day > today.isoformat()[:len(day)]:
         raise AppError("That date hasn't come yet.")
     return day
+
+
+def american_day(day: date) -> str:
+    return f"{day.month}/{day.day}/{day.year}"
 
 
 def _edit(con: sqlite3.Connection, event: int, column: str, value: object, since: int) -> int:
@@ -201,7 +228,7 @@ def mark_read(con: sqlite3.Connection, works: Sequence[int], day: str, today: da
 
     A book that has history by now is left as it is. Returns the change, to undo it, and how many books it marked.
     """
-    known, now = _day(day, today), readings(con)
+    known, now = read_day(day, today), readings(con)
     owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
     if not works:
         raise AppError("Tick at least one book first.")

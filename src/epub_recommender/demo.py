@@ -17,10 +17,22 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import answers, catalog, db, history, logs, profiles, series, server, wish_list, wishes
+from . import answers, catalog, db, elsewhere, history, logs, profiles, series, server, wish_list, wishes
 from .common.llm import Answer
 from .config import App, Config, Libib, Library, Llm, Preferences, Source
-from .demo_books import BOOKS, DIDNT_FIT, NOT_FINISHED, READ, READING, REQUESTS, TBR, WISHED_PLACE, WISHES
+from .demo_books import (
+    BOOKS,
+    DIDNT_FIT,
+    ELSEWHERE,
+    ELSEWHERE_DAYS,
+    NOT_FINISHED,
+    READ,
+    READING,
+    REQUESTS,
+    TBR,
+    WISHED_PLACE,
+    WISHES,
+)
 from .details import cover_path
 from .errors import AppError
 
@@ -114,6 +126,7 @@ def _add_history(con: sqlite3.Connection, works: Mapping[str, int], today: date)
             history.rate(con, event, stars)
         if days is None:
             history.set_date(con, event, "", today)
+    elsewhere.add(con, dict.fromkeys(elsewhere.FIELDS, "") | ELSEWHERE | {"date": str(today - timedelta(ELSEWHERE_DAYS))}, today)
     for choice, books in (("didnt_finish", NOT_FINISHED), ("reading", READING)):
         for title, days in books.items():
             history.change(con, works[title], choice, today - timedelta(days))

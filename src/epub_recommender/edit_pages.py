@@ -14,7 +14,7 @@ pages = Blueprint("edit", __name__)
 ROWS = 30  # for each "Show more"
 BOOKS = 10  # with names that wait for an OK
 FROM = {"filename": "From the file name.", "folder": "From the folder name.", "file": "From inside the file.", "libib": "From Libib.",
-        "ai": "From the AI."}
+        "ai": "From the AI.", "manual": "Typed by you."}
 FIELDS = {field: "" for field in ("title", "authors", "series", "number", "start", "description", *cards.SCORES)}
 
 
@@ -100,15 +100,16 @@ def undo_detail(work: int, field: str):
 
 @pages.post("/books/<int:work>/describe")
 def describe_again(work: int):
-    """Has the AI describe one book again, with the description that the reader typed. This costs a little."""
-    con, number = library(), saved(work, "work")
-    books = [book for book in enrich.pending(con) if book.work_id == number]
+    """Has the AI describe one book: one read elsewhere, or again with the description that the reader typed. This costs a little."""
+    con, title = library(), title_of(saved(work, "work"))
+    books, again = enrich.pending(con, work), bool(lookup.current_profiles(con, work))
     if not books:
         return jsonify(message="The AI has already described this book.")
     ask_ai = tools().ask_ai  # here, because the question is asked in another thread
     enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm,
                lambda _done, _total: None, after="")
-    return jsonify(message=f"The AI described “{title_of(work)}” again. Ratings you changed yourself stay as they are.")
+    return jsonify(message=f"The AI described “{title}” again. Ratings you changed yourself stay as they are." if again
+                   else f"The AI described “{title}”, so how you liked it can teach the app.")
 
 
 def _best(con: sqlite3.Connection, work: int) -> sqlite3.Row | None:

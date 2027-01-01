@@ -110,3 +110,41 @@ def test_arrowing_through_the_reading_dropdown_saves_nothing_until_enter(page):
     page.press("Enter")
     page.wait("!document.getElementById('undo').hidden")
     assert saved_status(page) == chosen and focused(page) == "status-1"
+
+
+def test_a_book_read_elsewhere_is_saved_first_and_then_the_ai_is_asked(page):
+    page.open("/my-reading")
+    page.click("#add-elsewhere")
+    page.wait("document.getElementById('panel').open")
+    shown = "document.querySelector('.when-read').checkVisibility()"
+    assert page.js(shown)
+    page.click(".elsewhere [value=reading]")
+    assert not page.js(shown)  # no finish date for a book in progress
+    page.click(".elsewhere [value=read]")
+    for name, text in (("title", "Zarrow"), ("author", "Ann Doe")):
+        page.click(f".elsewhere [name={name}]")
+        page.type(text)
+    page.press("Enter")
+    page.wait("document.getElementById('message').textContent.includes('no AI')")  # the demo's answer to the second question
+    assert "“Zarrow” is in “My reading”. But the AI hasn't described it" in message(page)
+    assert not page.js("document.getElementById('panel').open") and "Zarrow" in page.js("document.querySelector('main').innerText")
+    page.click("#undo")
+    page.wait("document.getElementById('message').textContent === 'Undone.'")
+    assert "Zarrow" not in page.js("document.querySelector('main').innerText")
+
+
+def test_a_problem_in_the_panel_is_said_there_and_an_owned_book_is_asked_about(page):
+    page.open("/my-reading")
+    page.click("#add-elsewhere")
+    page.wait("document.getElementById('panel').open")
+    for name, text in (("title", "A Troll in the Teapot Room"), ("author", "Orsolya Finchmere"), ("date", "2/30/2001")):
+        page.click(f".elsewhere [name={name}]")
+        page.type(text)
+    page.press("Enter")
+    page.wait("!document.getElementById('panel-error').hidden")
+    assert "isn't a date" in page.js("document.getElementById('panel-error').textContent")
+    page.js("document.querySelector('.elsewhere [name=date]').value = ''")
+    page.click(".elsewhere .button.main")
+    page.wait("document.getElementById('panel-title').textContent === 'You own this book'")
+    page.press("Escape")
+    page.wait("!document.getElementById('panel').open")

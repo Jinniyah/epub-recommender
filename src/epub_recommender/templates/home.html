@@ -38,7 +38,7 @@
         <p class="quiet">{{ book.authors }}{% if book.since %}<br>Since {{ book.since }}{% endif %}</p>
         <div class="row">
           {% if book.digital %}<button type="button" class="button" id="show-{{ book.id }}" aria-label="Show {{ book.title }} in its folder" data-post="/books/{{ book.id }}/show" data-send="{}">Show in folder</button>
-          {% else %}<span class="quiet">Check your physical library</span>{% endif %}
+          {% else %}<span class="quiet">{{ "Check your physical library" if book.owned else "Not in your library" }}</span>{% endif %}
           {{ status(book.id, book.title, book.now) }}
         </div>
       </div>

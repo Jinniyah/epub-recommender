@@ -5,7 +5,7 @@ from datetime import date
 
 from flask import Blueprint, render_template, request
 
-from . import finding, history, lookup
+from . import elsewhere, finding, history, lookup
 from .book_pages import OPINIONS
 from .common.normalize import title_key
 from .lookup import Facts
@@ -37,6 +37,7 @@ def my_reading():
         "my_reading.html", tab=tab, tabs=TABS, counts={name: len(rows) for name, rows in times.items()}, sort=sort, sorts=SORTS,
         when=when, years=years, none=NO_DATE, sought=sought, unrated=unrated, books=finding.rows(con, shown, tools().covers),
         total=len(found), more=rest[0]["id"] if rest else None, page=page, today=today, opinions=OPINIONS,
+        american=history.american_day(date.today()), sources=elsewhere.sources(con),
         this_year=sum((day or "")[:4] == today[:4] for day in finishes),
         undated=sum(not any(row["date"] for row in rows) for rows in times["read"].values()))
 

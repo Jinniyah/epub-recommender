@@ -136,7 +136,7 @@ BOOKS = [
     _book("Parking Permits for the Undead", "Hallowpike, Juniper", "urban fantasy", "2230021111",
           "The vampires only want one thing: a space near the entrance.",
           "The Department of Night Affairs has lost a file, a hearse and a councilman. Odalys has until sunrise and one very old bicycle.",
-          series=("Odalys Finch, Municipal Witch", 2), also=("humor / satire",), tone=("humorous", "irreverent"),
+          series=("Odalys Finch, Municipal Witch", 3), also=("humor / satire",), tone=("humorous", "irreverent"),
           style=("snarky first-person", "witty"), humor=("dry / sarcastic", "satirical"), world="both", romance=(("M/F", "side plot"),)),
     _book("The Keeper of Wintermere Orchard", "Quillhaven, Nerys", "fairy tale retelling", "1311100003",
           "The apples only grow for someone who has lost everything, and this year there are plenty.",
@@ -272,6 +272,11 @@ READING = {"The Saltglass Heir": 12, "Below the Kelp Line": 4}
 TBR = ("Mossgate Library Is Closed for Dragons", "The Locked Carriage at Grieveley Halt", "What the Lighthouse Satellite Saw")
 WISHES = (("The Clockmender's Weather", "Orsolya Finchmere"), ("A Short History of Long Bridges", "Anselm Thackerbeck"))
 WISHED_PLACE = ("The Cinnabar Run", 3)
+
+# Borrowed, so the app knows it without a copy. It's in the middle of a series
+ELSEWHERE = {"title": "A Subpoena for the Moon", "author": "Juniper Hallowpike", "series": "Odalys Finch, Municipal Witch", "number": "2",
+             "came_from": "library", "status": "read", "rating": "3"}
+ELSEWHERE_DAYS = 50
 
 # Why some picks didn't fit, and how many days ago that was said
 DIDNT_FIT = {"The Cellar Beneath Grimsditch Farm": (("less:profanity",), 10),

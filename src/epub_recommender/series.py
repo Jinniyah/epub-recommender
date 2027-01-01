@@ -30,7 +30,7 @@ SIMILAR = 88
 
 @dataclass(frozen=True)
 class _Mention:
-    """One copy or Libib row that says which series a work is in."""
+    """One copy, Libib row or book read elsewhere that says which series a work is in."""
     series: int
     number: float | None
     source: str
@@ -77,7 +77,10 @@ def _join_same_names(con: sqlite3.Connection) -> None:
 
 
 def _mentions(con: sqlite3.Connection) -> dict[int, list[_Mention]]:
-    """What the copies and Libib rows of each work say, the most trusted first. New series are added."""
+    """What the copies and Libib rows of each work say, the most trusted first, and the reader about a book read elsewhere.
+
+    New series are added.
+    """
     said: dict[int, list[tuple[str, float | None, str, bool]]] = defaultdict(list)
     for copy in sorted(con.execute("SELECT * FROM copy WHERE series IS NOT NULL").fetchall(), key=lambda copy: (
             copy["status"] != "present", SOURCES.index(copy["series_source"] or "libib"),
@@ -89,6 +92,10 @@ def _mentions(con: sqlite3.Connection) -> dict[int, list[_Mention]]:
         book = libib.describe(json.loads(data), known)
         if book.series and series_key(book.series):
             said[work].append((book.series, book.number, "libib", True))
+
+    for work, name, number in con.execute("SELECT work_id, series, series_number FROM read_elsewhere WHERE series IS NOT NULL"):
+        if series_key(name):  # what the reader typed only counts as long as no file or Libib says more
+            said[work].append((name, number, "manual", False))
 
     authors = defaultdict(list)
     for work, person in con.execute("SELECT work_id, person_id FROM work_author ORDER BY work_id, position"):
