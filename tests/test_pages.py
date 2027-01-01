@@ -1223,3 +1223,68 @@ def test_nothing_is_offered_without_earlier_books_or_a_known_number(app, add):
     first, unknown = add("Harbor", series="Lantern", number=1), add("Quillet", series="Lantern")
     for book in (first, unknown, add("Zarrow")):
         assert "too?" not in app.post(f"/books/{book}/status", status="read").json["more"]
+
+
+# ---- What the app has learned (SET-5)
+
+@pytest.fixture
+def taught(app, add, con):
+    """Two books that were too violent, and two that were loved."""
+    violent = {"scores": {scale: {"why": "", "value": 2 if scale == "violence" else 0} for scale in profiles.SCALES}}
+    for number in range(8):
+        add(f"Plumwick {number}", "Roe, Bo")
+    said = [add(title, "Roe, Ben", profile_changes=violent) for title in ("Harbor", "Quillet")]
+    for book in said:
+        app.post(f"{app.search(f'tale {book}')}/books/{book}/answer", codes=["less:violence"])
+    for title in ("Zarrow", "Ottermere"):
+        book = add(title, "Poe, Cy")
+        history.change(con, book, "loved", date.today())
+    return said
+
+
+def sent_by(page, label):
+    """What the buttons with this label would send."""
+    return [json.loads(sent) for sent, text in re.findall(r"<button[^>]*data-send='([^']+)'>([^<]+)</button>", page) if text == label]
+
+
+def test_the_page_shows_what_was_learned_from_which_books_and_where_to_change_it(app, taught):
+    page = app.get("/learned").text
+    assert "<strong>Too violent</strong> (medium)" in page and "<strong>You liked books with Cy Poe as the author</strong> (mild)" in page
+    for book in taught:
+        assert f'href="/books/{book}"' in page
+    assert f", {TODAY}" in page and "5 stars" in page and "config.local.toml" in page
+    assert len(sent_by(page, "Forget")) == 2 and len(sent_by(page, "Forget all")) == 1  # none for the ratings
+
+
+def test_an_empty_page_says_how_the_app_learns(app):
+    assert "Nothing yet. The app learns when" in app.get("/learned").text
+
+
+def test_one_book_or_a_whole_line_can_be_forgotten_and_undone(app, taught):
+    page = app.get("/learned").text
+    app.post("/learned/forget", **sent_by(page, "Forget")[0])
+    assert "<strong>Too violent</strong> (mild)" in app.get("/learned").text
+    done = app.post("/learned/forget", **sent_by(page, "Forget all")[0]).json
+    assert "Too violent" not in app.get("/learned").text
+    assert undo(app, done).json["message"] == "Undone."
+    assert "<strong>Too violent</strong> (mild)" in app.get("/learned").text  # the first one stays forgotten
+
+
+@pytest.mark.parametrize("reasons", [["1"], [True], [0], [-1], [10**30], "1", [999], []])
+def test_forgetting_something_else_is_refused(app, con, taught, reasons):
+    assert app.post("/learned/forget", reasons=reasons).status_code == 400
+    assert con.execute("SELECT count(*) FROM feedback_reason WHERE removed_at IS NOT NULL").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("address", ["/learned/forget", "/learned/remember"])
+def test_forgetting_is_refused_from_another_site(app, con, taught, address):
+    for headers in (OWN | {"Origin": "http://evil.example"}, OWN | {"X-Launch-Token": "wrong"}):
+        assert app.client.post(address, headers=headers, json={"reasons": [1]}).status_code == 403
+    assert app.get(address).status_code == 405
+    assert con.execute("SELECT count(*) FROM feedback_reason WHERE removed_at IS NOT NULL").fetchone()[0] == 0
+
+
+def test_the_page_can_be_reached_from_your_changes_and_the_panel(app, add):
+    book = add("Harbor")
+    assert 'href="/learned"' in app.get("/changes").text
+    assert 'href="/learned"' in app.get(f"{app.search()}/books/{book}/doubt").text

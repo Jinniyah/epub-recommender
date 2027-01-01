@@ -17,10 +17,10 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import catalog, db, history, logs, profiles, series, server, wish_list, wishes
+from . import answers, catalog, db, history, logs, profiles, series, server, wish_list, wishes
 from .common.llm import Answer
 from .config import App, Config, Libib, Library, Llm, Preferences, Source
-from .demo_books import BOOKS, NOT_FINISHED, READ, READING, REQUESTS, TBR, WISHED_PLACE, WISHES
+from .demo_books import BOOKS, DIDNT_FIT, NOT_FINISHED, READ, READING, REQUESTS, TBR, WISHED_PLACE, WISHES
 from .details import cover_path
 from .errors import AppError
 
@@ -112,6 +112,12 @@ def _add_history(con: sqlite3.Connection, works: Mapping[str, int], today: date)
             history.change(con, works[title], choice, today - timedelta(days))
     for title in reversed(TBR):  # each one goes on top
         history.change(con, works[title], "tbr", today)
+    search = con.execute("INSERT INTO search (request, interpretation) VALUES ('something for a long train ride', ?)",
+                         (json.dumps({"parser": wishes.VERSION, "wishes": wishes.silent(), "mode": None}),)).lastrowid
+    for title, (codes, days) in DIDNT_FIT.items():
+        given = answers.give(con, search, works[title], Llm(), codes)
+        con.execute("UPDATE feedback SET created_at = ? WHERE id = ?", (f"{today - timedelta(days)}T12:00:00Z", given.id))
+    con.commit()
     for title, author in WISHES:
         wish_list.add(con, title, author, already_read=False, today=today)
     name, number = WISHED_PLACE

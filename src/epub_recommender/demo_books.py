@@ -250,6 +250,10 @@ TBR = ("Mossgate Library Is Closed for Dragons", "The Locked Carriage at Grievel
 WISHES = (("The Clockmender's Weather", "Orsolya Finchmere"), ("A Short History of Long Bridges", "Anselm Thackerbeck"))
 WISHED_PLACE = ("The Cinnabar Run", 3)
 
+# Why some picks didn't fit, and how many days ago that was said
+DIDNT_FIT = {"The Cellar Beneath Grimsditch Farm": (("less:profanity",), 10), "Eleven Missed Calls from Ravensholt": (("less:profanity",), 60),
+             "The Unhurried Fleet of Orrin Vash": (("less:reading_weight", "less:length:long"), 30)}
+
 # The example requests on Home, as the AI would understand them. What isn't named here wasn't asked for.
 _ANY = {"lowest": 2, "highest": 3}
 REQUESTS: dict[str, dict[str, Any]] = {

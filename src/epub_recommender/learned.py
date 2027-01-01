@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from datetime import date
+from typing import NamedTuple
 
 from . import answers, history, profiles
 from .answers import Reason
+from .config import Preferences
+from .errors import AppError
 from .names import find_person, natural
 from .profiles import Profile
 from .ranking import HALF_AFTER, LEAST, MOST_RATED, MOST_SAID, RATED, RATINGS, SAID
@@ -19,6 +22,7 @@ from .tastes import NOTICEABLE, Adjustment, amount
 
 LIKED, NOT_LIKED = 4, 2  # stars: this many or more, and this many or less. Anything between teaches nothing
 AGREE = 2  # books, before a rating says something about a trait
+MEDIUM, STRONG = 0.75, 1.25  # from which strength a line is called that. One new reason is mild, two are medium
 
 SCALES = {  # what a book with a lot of it has
     "pacing": "a fast pace", "characterization": "rich characters", "humor_level": "lots of humor", "politics": "politics",
@@ -27,13 +31,34 @@ SCALES = {  # what a book with a lot of it has
 LISTS = {"tone": "{} {} tone", "style": "{} {} style", "humor_style": "{} humor", "length": "{} {} length", "audience": "{} readers", "genre": "the genre {}"}
 
 
+class Source(NamedTuple):
+    """A book that something was learned from."""
+    work: int
+    day: str  # when it was said, or finished. As exact as we know
+    reason: int = 0  # the ID in feedback_reason. 0: it was a rating
+    stars: float = 0
+
+
+class Line(NamedTuple):
+    """One thing that was learned."""
+    name: str  # such as "too violent", or "you liked books with romance"
+    adjustment: Adjustment
+    books: list[Source]  # that agree, the newest first
+    against: int = 0  # how many books say the opposite, so it counts less
+
+    @property
+    def strength(self) -> str:
+        return "mild" if self.adjustment.strength < MEDIUM else "medium" if self.adjustment.strength < STRONG else "strong"
+
+
 def adjustments(con: sqlite3.Connection, search: int, today: date, known: Mapping[int, Profile]) -> list[Adjustment]:
-    """From all `known` profiles, for this search, without what was said in it: that counts on its own, and more."""
-    return [*_from_reasons(con, search, today), *_from_ratings(con, today, known)]
+    """For this search, without what was said in it: that counts on its own, and more."""
+    return [line.adjustment for line in (*from_reasons(con, today, search), *from_ratings(con, today, known))]
 
 
-def _from_reasons(con: sqlite3.Connection, search: int, today: date) -> Iterator[Adjustment]:
-    rows = con.execute("""SELECT work_id, trait, wants, level, search_id, date(created_at) AS day
+def from_reasons(con: sqlite3.Connection, today: date, search: int = 0) -> Iterator[Line]:
+    """Without the reasons of this `search`."""
+    rows = con.execute("""SELECT r.id, work_id, trait, wants, level, search_id, date(created_at) AS day
                           FROM feedback_reason r JOIN feedback f ON f.id = feedback_id
                           WHERE undone_at IS NULL AND carry_forward AND removed_at IS NULL ORDER BY r.id""")
     newest = {(row["work_id"], row["trait"], row["wants"]): row for row in rows}
@@ -47,40 +72,93 @@ def _from_reasons(con: sqlite3.Connection, search: int, today: date) -> Iterator
         strength = min(MOST_SAID, SAID * abs(less - more))
         if strength >= LEAST:
             wants = "less" if less > more else "more"
-            reason = _widest([Reason(_renamed(con, row["trait"]), wants, row["level"]) for row in group if row["wants"] == wants])
-            yield answers.adjustment(reason, strength, standing=True)._replace(label=_said(reason), intro="you've said before:")
+            agree = [row for row in group if row["wants"] == wants]
+            reason = _widest([Reason(_renamed(con, row["trait"]), wants, row["level"]) for row in agree])
+            adjustment = answers.adjustment(reason, strength, standing=True)._replace(label=_said(reason), intro="you've said before:")
+            yield Line(_said(reason), adjustment, _newest([Source(row["work_id"], row["day"], row["id"]) for row in agree]), len(group) - len(agree))
 
 
-def _from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Profile]) -> list[Adjustment]:
-    """A trait that more than half of the books have says nothing about why one was liked."""
+def from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Profile]) -> list[Line]:
+    """From all `known` profiles. A trait that more than half of the books have says nothing about why one was liked."""
     rated = {row["work_id"]: row for row in con.execute("""SELECT work_id, rating, coalesce(date, date(created_at)) AS day
                                                            FROM reading_event WHERE rating IS NOT NULL ORDER BY id""")}
-    opinions = {work: (row["rating"] >= LIKED, _weight(row["day"], today)) for work, row in rated.items()
-                if row["rating"] >= LIKED or row["rating"] <= NOT_LIKED}
+    opinions = [Source(work, row["day"], stars=row["rating"]) for work, row in rated.items()
+                if row["rating"] >= LIKED or row["rating"] <= NOT_LIKED]
     if len(opinions) < AGREE:
         return []
     described = answers.with_authors(con, known)
     has = {work: _traits(profile) for work, profile in described.items()}
     common = Counter(trait for traits in has.values() for trait in traits)
-    weights: dict[str, dict[bool, list[float]]] = defaultdict(lambda: {True: [], False: []})
-    for work, (liked, weight) in opinions.items():
-        for trait in has.get(work, ()):
-            weights[trait][liked].append(weight)
+    books: dict[str, dict[bool, list[Source]]] = defaultdict(lambda: {True: [], False: []})
+    for book in opinions:
+        for trait in has.get(book.work, ()):
+            books[trait][book.stars >= LIKED].append(book)
     found = {}
-    for trait, by in sorted(weights.items()):
-        liked = sum(by[True]) > sum(by[False])
-        strength = min(MOST_RATED, RATED * abs(sum(by[True]) - sum(by[False])))
+    for trait, by in sorted(books.items()):
+        net = sum(_weight(book.day, today) for book in by[True]) - sum(_weight(book.day, today) for book in by[False])
+        liked, strength = net > 0, min(MOST_RATED, RATED * abs(net))
         if len(by[liked]) < AGREE or strength < LEAST or 2 * common[trait] > len(has):
             continue
         if liked and trait.startswith("content_warnings:"):  # a book is liked in spite of those
             continue
-        found[trait] = Adjustment(_named(trait), (trait,), "more" if liked else "less", strength,
-                                  intro=f"you {'liked' if liked else 'disliked'} other books with")
+        opinion = f"you {'liked' if liked else 'disliked'}"
+        adjustment = Adjustment(_named(trait), (trait,), "more" if liked else "less", strength, intro=f"{opinion} other books with")
+        found[trait] = Line(f"{opinion} books with {_named(trait)}", adjustment, _newest(by[liked]), len(by[not liked]))
     # A book has many traits. Made smaller together, they keep their differences and leave room for what was said
-    signed = {trait: item.strength if item.wants == "more" else -item.strength for trait, item in found.items()}
+    signed = {trait: line.adjustment.strength * (1 if line.adjustment.wants == "more" else -1) for trait, line in found.items()}
     highest = max((abs(sum(signed[trait] * amount(profile, trait) for trait in signed.keys() & has[work]))
                    for work, profile in described.items()), default=0.0)
-    return [item._replace(strength=item.strength / max(1.0, highest / RATINGS)) for item in found.values()]
+    smaller = max(1.0, highest / RATINGS)
+    return [line._replace(adjustment=line.adjustment._replace(strength=line.adjustment.strength / smaller)) for line in found.values()]
+
+
+def forget(con: sqlite3.Connection, reasons: Collection[int]) -> list[int]:
+    """These don't count for later searches any more. Returns what was forgotten, for `remember`.
+
+    With every older answer that said the same about the same book, or that one would count again.
+    """
+    found = []
+    for reason in reasons:
+        found += [number for (number,) in con.execute("""
+            SELECT r.id FROM feedback_reason r JOIN feedback f ON f.id = r.feedback_id
+            JOIN feedback_reason one ON one.trait = r.trait AND one.wants = r.wants JOIN feedback g ON g.id = one.feedback_id AND g.work_id = f.work_id
+            WHERE one.id = ? AND r.removed_at IS NULL AND f.undone_at IS NULL AND f.carry_forward""", (reason,))]
+    if not found:
+        raise AppError("That was already forgotten.")
+    with con:
+        con.executemany("UPDATE feedback_reason SET removed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?", [(number,) for number in found])
+    return found
+
+
+def remember(con: sqlite3.Connection, reasons: Collection[int]) -> None:
+    with con:
+        con.executemany("UPDATE feedback_reason SET removed_at = NULL WHERE id = ?", [(number,) for number in reasons])
+
+
+def strongest(lines: Iterable[Line]) -> list[Line]:
+    return sorted(lines, key=lambda line: (-line.adjustment.strength, line.name))
+
+
+def told(con: sqlite3.Connection, today: date, known: Mapping[int, Profile], preferences: Preferences, file: str) -> list[str]:
+    """Everything that counts besides the request, for the command line."""
+    titles = dict(con.execute("SELECT id, title FROM work").fetchall())
+    texts = []
+    for heading, lines in (("What you said:", from_reasons(con, today)), ("What the app worked out from your ratings:", from_ratings(con, today, known))):
+        texts.append(heading)
+        before = len(texts)
+        for line in strongest(lines):
+            texts.append(f"  {line.name} ({line.strength})")
+            texts += [f"      {titles[book.work]}, {book.day}" + (f", {book.stars:g} stars" if book.stars else "") for book in line.books]
+            texts += [f"      {line.against} of your books {'says' if line.against == 1 else 'say'} the opposite, so this counts less"] * bool(line.against)
+        texts += ["  Nothing yet."] * (len(texts) == before)
+    texts.append(f"From your settings, in {file}:")
+    for name, values in (("Likes", preferences.likes), ("Turn-offs", preferences.turn_offs), ("Loved books", preferences.loved_books)):
+        texts.append(f"  {name}: {', '.join(values) or 'none'}")
+    return texts
+
+
+def _newest(books: list[Source]) -> list[Source]:
+    return sorted(books, key=lambda book: history.about(book.day), reverse=True)
 
 
 def _widest(reasons: list[Reason]) -> Reason:

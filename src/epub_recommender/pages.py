@@ -13,6 +13,7 @@ from . import (
     finding,
     history,
     home_pages,
+    learned_pages,
     mark_pages,
     rename_pages,
     search_pages,
@@ -24,7 +25,7 @@ from .details import COVERS
 from .names import natural
 from .page_tools import AskAI, Tools, close_library, library
 
-LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books", "/changes": "your changes"}  # pages without a name of their own
+LISTS = {"/lookup": "your search", "/tbr": "your TBR list", "/wish-list": "your wish list", "/missing": "your missing books", "/changes": "your changes", "/learned": "what the app has learned"}  # pages without a name of their own
 
 
 def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, covers: Path = COVERS, wish_csv: Path = wish_list.CSV) -> None:
@@ -32,7 +33,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     app.teardown_appcontext(close_library)
     app.jinja_env.globals["STATUSES"] = history.CHOICES
     app.context_processor(lambda: {"back": back})
-    for part in (home_pages, search_pages, book_pages, finding, edit_pages, rename_pages, wish_pages, mark_pages):
+    for part in (home_pages, search_pages, book_pages, finding, edit_pages, rename_pages, wish_pages, mark_pages, learned_pages):
         app.register_blueprint(part.pages)
 
 

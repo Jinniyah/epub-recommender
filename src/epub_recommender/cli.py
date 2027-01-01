@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from getpass import getpass
 from importlib.metadata import version
 
@@ -23,6 +23,7 @@ from . import (
     enrich,
     export,
     ingest,
+    learned,
     logs,
     lookup,
     matches,
@@ -91,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
     back.set_defaults(run=restore_backup)
     own = commands.add_parser("export", help="save your reading history, lists, corrections and answers as CSV files")
     own.set_defaults(run=export_data)
+    taught = commands.add_parser("learned", help="show what the app has learned from your answers and ratings")
+    taught.set_defaults(run=show_learned)
     key = commands.add_parser("set-key", help="save your AI provider's API key in Windows Credential Manager")
     key.add_argument("provider", choices=config.PROVIDERS)
     key.set_defaults(run=set_key)
@@ -325,6 +328,12 @@ def export_data(args: argparse.Namespace) -> None:
     for name, rows in counts.items():
         print(f"{rows:>6,} rows in {name}")
     print(f"They are in {folder}\nNothing was sent anywhere. These files are personal, so think before you share them.")
+
+
+def show_learned(args: argparse.Namespace) -> None:
+    settings = config.load()
+    with closing(_open_to_read()) as con:
+        _show(learned.told(con, date.today(), lookup.current_profiles(con), settings.preferences, str(config.CONFIG_PATH)))
 
 
 def set_key(args: argparse.Namespace) -> None:

@@ -17,8 +17,7 @@ Runs locally on Windows as a Python app with a web page interface. A cloud LLM
 writes each book's profile once and turns your request into filters, so it gets the
 book details and the words you type. Your reading history never leaves your PC.
 
-**Status:** in development. Most of v1 is built. Still to come:
-a page that shows what the app learned from your answers, so you can correct it. See the [roadmap](docs/roadmap.md).
+**Status:** in development. Most of v1 is built. See the [roadmap](docs/roadmap.md).
 
 | | |
 |---|---|
@@ -61,6 +60,7 @@ or a library spread across folders, Libib, and shelves.
 - **Read it:** mark a pick as already read and get a new one in its place
 - **"Why doesn't it fit?":** give a reason, and the next picks take it into account. Later searches do too, a little, unless you untick that
 - **Ratings:** what at least two books you rated have in common moves other books up or down a little
+- **What the app has learned:** a page that shows it, with the books it came from, so you can take any of it back
 - **Series logic:** the right book to start with, the next one to read, and the ones you're missing
 - **Versions and formats:** original, cleaned, dramatized; ebook, audio, physical
 - **Careful cataloging:** messy filenames grouped into works, name and series aliases, controlled genres
@@ -134,6 +134,8 @@ again later: finished books aren't paid for twice. It needs your API key, saved 
 
 The app backs up its database every day that you open it, and keeps the last 7 days. `run.bat restore` lists the backups and puts the one you choose back, after asking once more.
 The database you have now is kept too, so you can change your mind. Press Exit in the app first, and run `run.bat scan` afterwards.
+
+`run.bat learned` shows what the app has learned from your answers and ratings, as the page "What the app has learned" does. It changes nothing.
 
 `run.bat export` saves your reading history, TBR list, wish list, corrections and answers as CSV files in a new folder in `data/export`. They stay on your PC.
 
