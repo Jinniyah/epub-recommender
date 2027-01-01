@@ -44,6 +44,25 @@ def test_the_exact_title_comes_before_titles_that_contain_it(shelf):
     assert found(shelf, "book", "Harb") == found(shelf, "book", " ") == []
 
 
+@pytest.mark.parametrize("typed", ["Tarnwickle", "tarnwickles", "Tarnwickle's", "Tarnwickle’s", "tarnwickle second kettle", "the tarnwickle's second kettle", "ottermere kettle"])
+def test_a_name_is_found_with_and_without_its_possessive(shelf, typed):
+    add_copy(shelf, work_id=lookup.find_books(shelf, "Quiet Lake")[0].id, path="9.epub", title="The Tarnwickle's Second Kettle of Ottermere’s")
+    assert found(shelf, "book", typed) == ["Quiet Lake, by Doe, Ann"]
+
+
+def test_possessives_of_authors_and_series_and_a_plain_plural(shelf):
+    names.add_series_alias(shelf, names.find_series(shelf, "Lantern")[0], "The Tarnwickle's Lamps")
+    names.add_person_alias(shelf, names.find_person(shelf, "Doe, Ann"), "The Tarnwickle's Friend")
+    assert found(shelf, "series", "tarnwickle")[0].startswith("Lantern") and found(shelf, "author", "tarnwickle friend") == ["Doe, Ann"]
+    assert found(shelf, "series", "lamp") == []  # only a possessive, no other ending
+
+
+def test_exactly_what_was_typed_comes_before_a_possessive(shelf):
+    add_copy(shelf, work_id=lookup.find_books(shelf, "Plumwick")[0].id, path="8.epub", title="Kettle")
+    add_copy(shelf, work_id=lookup.find_books(shelf, "Harbor")[0].id, path="9.epub", title="Kettle's")
+    assert found(shelf, "book", "kettle") == ["Plumwick, by Doe, Ann", "Harbor, by Doe, Ann"]
+
+
 def test_a_book_is_found_by_the_title_of_any_copy(shelf):
     work = lookup.find_books(shelf, "Quiet Lake")[0].id
     add_copy(shelf, work_id=work, path="9.epub", title="Quillet")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -17,6 +18,7 @@ Facts = dict[str, Any]
 STATUS = {"unread": "not read", "reading": "reading", "read": "read", "didnt_finish": "life is too short"}
 EVENT = {"started": "started", "finished": "finished", "didnt_finish": "life is too short"}
 UNKNOWN = "#ZZ"  # in the series, place unknown
+POSSESSIVE = re.compile(r"['‘’‛ʼ`´]s\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ def find_books(con: sqlite3.Connection, text: str) -> list[Hit]:
     keys = defaultdict(set)
     for work, title in con.execute("SELECT id, title FROM work UNION SELECT work_id, title FROM copy"
                                    " WHERE work_id IS NOT NULL AND title IS NOT NULL"):
-        keys[work].add(title_key(title))
+        keys[work].add((title_key(title), title_key(_bare(title))))
     names = {row["id"]: row["title"] + (f", by {row['authors']}" if row["authors"] else "")
              for row in con.execute(f"SELECT w.id, w.title, {AUTHORS} AS authors FROM work w")}
     return _matching(title_key(text), keys, names)
@@ -41,29 +43,37 @@ def find_books(con: sqlite3.Connection, text: str) -> list[Hit]:
 def find_authors(con: sqlite3.Connection, text: str) -> list[Hit]:
     """By any of their names, pen names included."""
     keys = defaultdict(set)
-    for person, key in con.execute("SELECT person_id, key FROM person_alias"):
-        keys[person].add(key)
+    for person, key, name in con.execute("SELECT person_id, key, name FROM person_alias"):
+        keys[person].add((key, author_key(_bare(name))))
     return _matching(author_key(text), keys, dict(con.execute("SELECT id, name FROM person").fetchall()))
 
 
 def find_series(con: sqlite3.Connection, text: str) -> list[Hit]:
     keys = defaultdict(set)
-    for series, key in con.execute("SELECT series_id, key FROM series_alias"):
-        keys[series].add(key)
+    for series, key, name in con.execute("SELECT series_id, key, name FROM series_alias"):
+        keys[series].add((key, series_key(_bare(name))))
     names = {number: name + (f", by {people}" if people else "") for number, name, people in con.execute("""
         SELECT s.id, s.name, (SELECT group_concat(p.name, '; ') FROM series_person sp JOIN person p ON p.id = sp.person_id
                               WHERE sp.series_id = s.id) FROM series s""")}
     return _matching(series_key(text), keys, names)
 
 
-def _matching(wanted: str, keys: Mapping[int, Iterable[str]], names: Mapping[int, str]) -> list[Hit]:
-    """Everything with all the wanted words in one of its names. A name that is exactly that comes first."""
+def _bare(name: str) -> str:
+    """"The Smuggler's Lamp" as "The Smuggler Lamp", so it is found by both words: a key only has "smugglers"."""
+    return POSSESSIVE.sub("", name)
+
+
+def _matching(wanted: str, keys: Mapping[int, Iterable[tuple[str, str]]], names: Mapping[int, str]) -> list[Hit]:
+    """Everything with all the wanted words in one of its names. A name that is exactly that comes first.
+
+    Each name has two keys: as it is, and without any "'s".
+    """
     words = set(wanted.split())
     if not words:
         return []
-    hits = [number for number, known in keys.items() if any(words <= set(key.split()) for key in known)]
+    hits = [number for number, known in keys.items() if any(words <= {*key.split(), *bare.split()} for key, bare in known)]
     return [Hit(number, names[number])
-            for number in sorted(hits, key=lambda number: (wanted not in keys[number], names[number].casefold(), number))]
+            for number in sorted(hits, key=lambda number: (all(wanted != key for key, _without in keys[number]), names[number].casefold(), number))]
 
 
 # ---- Gathering
