@@ -108,16 +108,18 @@ def run(con: sqlite3.Connection, books: Sequence[Book], ask: Ask, settings: Llm,
     model, failed, done = spending.model_for(settings), 0, 0
     with ThreadPoolExecutor(AT_ONCE) as pool:
         while done < len(books):
-            left = spending.left(con, settings)
+            left, most = spending.left(con, settings), 0.0
             batch = []
             for book in books[done:done + AT_ONCE]:
-                left -= model.cost(model.most(*_sent(book)))
-                if left < 0:
+                cost = model.cost(model.most(*_sent(book)))
+                if most + cost > left:
                     break
+                most += cost
                 batch.append(book)
             if not batch:
                 raise AppError(f"{spending.limit_reached(settings)}{after}")
-            errors = _ask_all(con, pool, batch, ask, settings)
+            with spending.set_aside(con, settings, most, after):
+                errors = _ask_all(con, pool, batch, ask, settings)
             if len(errors) == len(batch):
                 raise AppError(f"{errors[0]}{after}")
             failed += len(errors)
