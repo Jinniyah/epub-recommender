@@ -45,7 +45,7 @@ Each stage is a CLI command; the Flask UI calls the same functions (ADR-001).
 | **Catalog** | Groups copies into **Works**; resolves name and series aliases; sets version columns and series positions. | Stable IDs; matcher with confidence and stored review decisions (ADR-003, 004) |
 | **Enrich** | One LLM profile per Work: appeal factors, anchored 0–3 scales, controlled genres. | Schema-validated; cost preview and budget cap (ADR-006) |
 | **Recommend** | Filters → score (query + preferences) → optional LLM rerank (off by default) → series entry point, variety. | Honest "why this" from the scores (ADR-007) |
-| **Track / UI** | Results with Start reading and Read it; reading events; a page with everything that was read, also elsewhere; corrections, renaming files to match them, and a CSV to bring them to Libib; Exit. | History as events; secure local server; an OK per book before a rename (ADR-002, 005, 008) |
+| **Track / UI** | Results with Start reading and Read it; reading events; a page with everything that was read, also elsewhere; a page with every series and its next book; corrections, renaming files to match them, and a CSV to bring them to Libib; Exit. | History as events; secure local server; an OK per book before a rename (ADR-002, 005, 008) |
 
 Shared code (naming parser, normalization, matcher, safe reader, CSV helpers, LLM client) lives in `common/`, which never imports app code (ADR-010).
 

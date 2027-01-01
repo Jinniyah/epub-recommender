@@ -63,7 +63,7 @@ or a library spread across folders, Libib, and shelves.
 - **"Why doesn't it fit?":** give a reason, and the next picks take it into account. Later searches do too, a little, unless you untick that. After “Life is too short” on any other page, “Say why” asks the same
 - **Ratings:** what at least two books you rated have in common moves other books up or down a little
 - **What the app has learned:** a page that shows it, with the books it came from, so you can take any of it back
-- **Series logic:** the right book to start with, the next one to read, and the ones you're missing
+- **Series logic:** the right book to start with, the next one to read, and the ones you're missing. One page shows all your series, sorted by what you can do next
 - **Versions and formats:** original, cleaned, dramatized; ebook, audio, physical
 - **Careful cataloging:** messy filenames grouped into works, name and series aliases, controlled genres
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager

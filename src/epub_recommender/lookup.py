@@ -129,7 +129,7 @@ def with_parts(con: sqlite3.Connection, number: int) -> list[Facts]:
                                SELECT id, name, 0 FROM series WHERE id = ?
                                UNION SELECT s.id, s.name, depth + 1 FROM series s JOIN part ON s.parent_id = part.id WHERE depth < 9)
                            SELECT id, name FROM part GROUP BY id ORDER BY min(depth), name""", (number,)).fetchall()
-    return [{"name": name, "books": in_series(con, series_id)} for series_id, name in found]
+    return [{"id": series_id, "name": name, "books": in_series(con, series_id)} for series_id, name in found]
 
 
 def _first(con: sqlite3.Connection, series_id: int) -> str | None:

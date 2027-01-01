@@ -38,7 +38,7 @@ def find(con: sqlite3.Connection, series: int | None = None) -> list[Series]:
             owned[row["series_id"]].append((row["series_number"], row["last_number"]))
         else:
             titles[row["series_id"], row["series_number"]] = row["title"]
-    begun = {work for work, reading in history.readings(con).items() if reading.status != "unread" and not reading.unwanted}
+    begun = {work for work, reading in history.readings(con).items() if reading.begun}
     started = {row["series_id"] for row in con.execute("SELECT id, series_id FROM work WHERE series_id IS NOT NULL") if row["id"] in begun}
     wished = {(item["series_id"], item["series_number"]): item["id"] for item in wish_list.items(con) if item["series_id"]}
     found = []

@@ -68,16 +68,23 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
 def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
     """The next book to read after this one in its series, and a note if a book in between isn't owned. None if there is none."""
     [series] = con.execute("SELECT series_id FROM work WHERE id = ?", (work,)).fetchone()
-    return next_in_series(con, series, {work}) if series is not None else None
+    return next_in_series(con, {work}).get(series)
 
 
-def next_in_series(con: sqlite3.Connection, series: int, also_read: Collection[int] = ()) -> tuple[int, str] | None:
-    """The book to read now in this series, as `next_owned`. It isn't owned if the reader wants to start with such a book."""
+def next_in_series(con: sqlite3.Connection, also_read: Collection[int] = ()) -> dict[int, tuple[int, str]]:
+    """The book to read now in every series that has one, as `next_owned`, in one go: a library can have a thousand series.
+
+    It isn't owned if the reader wants to start with such a book, and a universe can start with a book of a smaller series in it.
+    """
     books, read, owned, begun = _books(con, also_read)
-    [start] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (series,)).fetchone()
-    members = [book for book in books if book.series == series]
-    following = _next(members, read, owned, begun, start)
-    return (following, _gap(members, read, owned, following)) if following else None
+    members = defaultdict(list)
+    for book in books:
+        members[book.series].append(book)
+    found = {}
+    for series, start in con.execute("SELECT id, entry_work_id FROM series"):
+        if following := _next(members[series], read, owned, begun, start):
+            found[series] = (following, _gap(members[series], read, owned, following))
+    return found
 
 
 def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int], set[int]]:
@@ -90,7 +97,7 @@ def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[B
         FROM work w ORDER BY w.id""")]
     known = {work: reading for work, reading in history.readings(con).items() if reading.status != "unread"}
     owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
-    return books, {*known, *loved}, owned, {work for work, reading in known.items() if not reading.unwanted} | set(loved)
+    return books, {*known, *loved}, owned, {work for work, reading in known.items() if reading.begun} | set(loved)
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], begun: Collection[int], start: int | None) -> int | None:
@@ -109,7 +116,7 @@ def _next(books: list[Book], read: Collection[int], owned: Collection[int], begu
 
 def _gap(books: list[Book], read: Collection[int], owned: Collection[int], work: int) -> str:
     """Names the whole numbers between the last book read and this one that aren't owned. Empty if there are none."""
-    number = next(book.number for book in books if book.id == work)
+    number = next((book.number for book in books if book.id == work), None)  # a universe can start in one of its parts
     if number is None or not any(book.id in read for book in books):
         return ""
     done = [book.last_number or book.number for book in books if book.id in read and book.number is not None]
