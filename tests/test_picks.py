@@ -223,3 +223,21 @@ def test_a_universe_goes_on_when_its_start_was_turned_down(con, add, lantern, le
     assert left(other) == []
     add_row(con, "reading_event", work_id=start, kind="didnt_finish", source="manual")
     assert left(other) == [other]
+
+
+def test_the_start_of_a_universe_goes_before_every_series_in_it_until_one_is_started(con, add, lantern, left):
+    parts = [add_row(con, "series", name=name, parent_id=lantern) for name in ("Zarrow", "Quillet")]
+    works = own, one, two, other = [add("Own", lantern, 1), add("One", parts[0], 1), add("Two", parts[0], 2), add("Other", parts[1], 1)]
+    con.execute("UPDATE series SET entry_work_id = ? WHERE id = ?", (two, lantern))
+    assert left(*works) == [two]
+    assert picks.next_in_series(con) == dict.fromkeys((lantern, *parts), (two, ""))
+    add_row(con, "reading_event", work_id=other, kind="finished", source="manual")
+    assert left(*works) == [own, one]
+    assert picks.next_in_series(con) == {lantern: (own, ""), parts[0]: (one, "")}
+
+
+def test_a_loved_book_from_the_settings_counts_as_read_everywhere(con, add, lantern, left):
+    one, two, three, four = (add(title, lantern, number) for number, title in enumerate(("One", "Two", "Three", "Four"), 1))
+    assert left(one, two, three, four, loved={one}) == [two] and picks.next_in_series(con, {one}) == {lantern: (two, "")}
+    assert picks.next_owned(con, two, {one, three}) == (four, "")
+    assert not picks.gives_away(con, two, {one}) and picks.gives_away(con, two)

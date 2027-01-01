@@ -6,7 +6,7 @@ from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template
 
-from . import answers, cards, corrections, elsewhere, folders, history, lookup, mark_pages, picks, profiles
+from . import answers, cards, corrections, elsewhere, folders, history, lookup, mark_pages, picks, profiles, tastes
 from .errors import AppError
 from .page_tools import library, saved, sent_data, title_of, tools
 from .wishes import NOT_SAID
@@ -24,7 +24,8 @@ def book(number: int):
     owned = any(copy["status"] == "present" for copy in facts["copies"])
     best = picks.best_copy(con, work, wishes_now, tools().settings.app.prefer_cleaned) if owned else None
     reading, event, profile = history.Reading(**facts["reading"]), history.last_finish(con, work), facts["profile"]
-    words, hidden, later = cards.in_words(profile) if profile else {}, picks.gives_away(con, work), ""
+    words, later = cards.in_words(profile) if profile else {}, ""
+    hidden = picks.gives_away(con, work, tastes.loved_works(con, tools().settings.preferences))
     if hidden:
         later = words.pop(cards.LATER, "")
     return render_template(
@@ -130,7 +131,8 @@ def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, pr
     back that answer too. `corrected` is what was changed about a book that was marked before.
     """
     con = library()
-    row, following = history.last_finish(con, work), picks.next_owned(con, work)
+    row = history.last_finish(con, work)
+    following = picks.next_owned(con, work, tastes.loved_works(con, tools().settings.preferences))
     offer = {"id": following[0], "title": title_of(following[0]), "note": following[1], "any_order": work in picks.any_order(con),
              "tbr": following[0] in history.tbr(con)} if row["rating"] == history.LOVED and following else None
     more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(),

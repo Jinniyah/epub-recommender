@@ -140,3 +140,25 @@ def test_answers_from_before_the_change_are_kept_as_they_were(tmp_path):
         with con:
             con.execute("DELETE FROM feedback WHERE id = 3")
         assert con.execute("SELECT count(*) FROM feedback_reason").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("status", ["unread", "tbr"])
+def test_a_reason_goes_with_the_status_and_undo_brings_back_both(app, violent, give_up, status):
+    give_up(violent[0])
+    app.post(f"/books/{violent[0]}/why", codes=["less:violence"])
+    done = app.post(f"/books/{violent[0]}/status", status=status).json
+    assert "Nothing yet" in app.get("/learned").text
+    assert app.titles(app.search())[0] != "Quillet"
+    undo(app, done)
+    assert "Too violent" in app.get("/learned").text and app.titles(app.search("another tale")) == ["Quillet", "Zarrow"]
+
+
+@pytest.mark.parametrize("outcome, stays", [("not_today", True), ("never", False)])
+def test_a_reason_from_a_search_stays_unless_it_was_why_the_reader_gave_up(app, violent, outcome, stays):
+    app.post(f"{app.search()}/books/{violent[0]}/answer", codes=["less:violence"], outcome=outcome)
+    assert "Too violent" in app.get("/learned").text
+    for status in ("reading", "unread"):
+        app.post(f"/books/{violent[0]}/status", status=status)
+    if outcome == "never":  # the first one only took back that it was started
+        app.post(f"/books/{violent[0]}/status", status="unread")
+    assert ("Too violent" in app.get("/learned").text) is stays

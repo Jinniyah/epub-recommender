@@ -66,7 +66,7 @@ def _pools(con: sqlite3.Connection, settings: Config) -> dict[str, dict[int, Pic
     """The books each slot can show. Only the main genre counts."""
     silent, preferences = wishes.silent(), settings.preferences
     profiles = filters.choose(con, silent, preferences).profiles
-    loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}
+    loved = tastes.loved_works(con, preferences)
     allowed = picks.in_reading_order(con, [Pick(work, 0.0, [], []) for work in profiles], silent, loved)
     pools: dict[str, dict[int, Pick]] = {}
     free = picks.any_order(con)

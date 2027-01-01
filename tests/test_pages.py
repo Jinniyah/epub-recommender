@@ -52,8 +52,8 @@ def trial(con, tmp_path, silent):
     class Trial:
         understood, asked, order, meant, sent, broken = {}, 0, None, "", "", False
 
-        def __init__(self, **llm):
-            settings = Config(Library("x"), (), Libib(), Preferences(), Llm(**llm), App())
+        def __init__(self, loved=(), **llm):
+            settings = Config(Library("x"), (), Libib(), Preferences(loved_books=loved), Llm(**llm), App())
             app = create_app(PORT, TOKEN, on_exit=lambda: None, covers=tmp_path)
             add_pages(app, settings, tmp_path / "library.db", self.answer, covers=tmp_path, wish_csv=tmp_path / "data" / "wish_list.csv")
             self.client = app.test_client()

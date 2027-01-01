@@ -188,3 +188,27 @@ def test_a_series_known_only_from_a_lost_book_that_was_given_up_on_says_so(app, 
     with con:
         con.execute("UPDATE copy SET status = 'missing'")
     assert "You gave up on every book you tried." in words(app, f"/series/{number}")
+
+
+def test_the_start_of_a_universe_is_next_on_the_pages_of_its_other_series_too(app, con, shelf):
+    above, below, other = shelf("Harbor", _1="own"), shelf("Quillet", _1="own"), shelf("Zarrow", _1="own")
+    with con:
+        con.execute("UPDATE series SET parent_id = ? WHERE id IN (?, ?)", (above, below, other))
+        con.execute("UPDATE series SET entry_work_id = (SELECT id FROM work WHERE title = 'Harbor 1') WHERE id = ?", (above,))
+    assert app.titles(app.search()) == ["Harbor 1"]
+    assert words(app, "/series").count("Start with Harbor 1, from Harbor.") == 2
+    for number, times in ((below, 1), (other, 1), (above, 2)):  # the universe shows its two parts
+        assert words(app, f"/series/{number}").count("Start with Harbor 1, from Harbor.") == times
+
+
+def test_every_page_counts_a_loved_book_from_the_settings_as_read(trial, con, shelf):
+    number = shelf("Lantern", _1="own", _2="own", _3="own")
+    with con:
+        con.execute("INSERT INTO work_description (work_id, source, text) SELECT id, 'Open Library', 'A lamp is lost.' FROM work")
+    second = con.execute("SELECT id FROM work WHERE title = 'Lantern 2'").fetchone()[0]
+    app, strict = trial(loved=("Lantern 1",)), trial()
+    assert app.titles(app.search()) == ["Lantern 2"] and strict.titles(strict.search()) == ["Lantern 1"]
+    for address in ("/series", f"/series/{number}"):
+        assert "book 2, Lantern 2." in words(app, address) and "book 1, Lantern 1." in words(strict, address)
+    hint = "It can give away what happens in earlier books."
+    assert hint not in app.get(f"/books/{second}").text and hint in strict.get(f"/books/{second}").text

@@ -7,7 +7,7 @@ import pytest
 from builders import add_copy, add_row
 from test_pages import add, app, con, in_progress, reading, trial, undo  # noqa: F401
 
-from epub_recommender import catalog, edits, enrich, export, history, missing, picks, series, wish_list
+from epub_recommender import catalog, edits, elsewhere, enrich, export, history, missing, picks, series, wish_list
 from epub_recommender.errors import AppError
 
 NO_COPY = "SELECT id FROM work WHERE id NOT IN (SELECT work_id FROM copy)"
@@ -323,3 +323,23 @@ def test_two_books_that_turn_out_to_be_one_can_be_taken_apart_again(borrow, con,
     assert con.execute("SELECT work_id FROM read_elsewhere").fetchall()[0][0] == owned
     edits.take_back(con, done.change)
     assert con.execute("SELECT * FROM read_elsewhere").fetchall() == before
+
+
+@pytest.mark.parametrize("first, again", [
+    ({"came_from": "library"}, {"came_from": "a friend", "series": "Ottermere", "number": "2"}),
+    ({"came_from": "library", "series": "Ottermere", "number": "2"}, {"series": "Lantern", "number": "2"}),
+    ({"series": "Ottermere"}, {"came_from": "a friend"})])
+def test_a_second_time_that_is_refused_or_undone_changes_nothing(app, borrow, con, work, lantern, first, again):
+    borrow(status="reading", **first)
+    with con:
+        con.execute("UPDATE reading_event SET date = '2001-02-03'")
+    edits.work_out(con, work())
+    before = all_rows(con)
+    answer = borrow(date="2001-01", **again)
+    assert answer.status_code == 400 and "before that" in answer.json["error"] and all_rows(con) == before
+    done = borrow(date="2001-03", **again).json
+    assert elsewhere.about(con, work())["came_from"] == again.get("came_from", "")
+    undo(app, done)
+    with con:  # a new series can stay behind without books. No page shows it
+        con.execute("DELETE FROM series WHERE id NOT IN (SELECT series_id FROM work WHERE series_id > 0)")
+    assert all_rows(con) == before
