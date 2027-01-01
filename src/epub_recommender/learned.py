@@ -14,8 +14,8 @@ from . import answers, history, profiles
 from .answers import Reason
 from .names import find_person, natural
 from .profiles import Profile
-from .ranking import HALF_AFTER, LEAST, MOST_RATED, MOST_SAID, RATED, SAID
-from .tastes import NOTICEABLE, Adjustment
+from .ranking import HALF_AFTER, LEAST, MOST_RATED, MOST_SAID, RATED, RATINGS, SAID
+from .tastes import NOTICEABLE, Adjustment, amount
 
 LIKED, NOT_LIKED = 4, 2  # stars: this many or more, and this many or less. Anything between teaches nothing
 AGREE = 2  # books, before a rating says something about a trait
@@ -24,7 +24,7 @@ SCALES = {  # what a book with a lot of it has
     "pacing": "a fast pace", "characterization": "rich characters", "humor_level": "lots of humor", "politics": "politics",
     "reading_weight": "a demanding read", "profanity": "swearing", "violence": "violence", "sexual_content": "explicit scenes",
     "romance": "romance", "emotional_intensity": "strong emotions"}
-LISTS = {"tone": "{} tone", "style": "{} style", "humor_style": "{} humor", "length": "{} length", "audience": "for {} readers"}
+LISTS = {"tone": "{} {} tone", "style": "{} {} style", "humor_style": "{} humor", "length": "{} {} length", "audience": "{} readers", "genre": "the genre {}"}
 
 
 def adjustments(con: sqlite3.Connection, search: int, today: date, known: Mapping[int, Profile]) -> list[Adjustment]:
@@ -48,23 +48,25 @@ def _from_reasons(con: sqlite3.Connection, search: int, today: date) -> Iterator
         if strength >= LEAST:
             wants = "less" if less > more else "more"
             reason = _widest([Reason(_renamed(con, row["trait"]), wants, row["level"]) for row in group if row["wants"] == wants])
-            yield answers.adjustment(reason, strength, standing=True)._replace(label=f"you've said before: {_said(reason)}")
+            yield answers.adjustment(reason, strength, standing=True)._replace(label=_said(reason), intro="you've said before:")
 
 
-def _from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Profile]) -> Iterator[Adjustment]:
+def _from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Profile]) -> list[Adjustment]:
     """A trait that more than half of the books have says nothing about why one was liked."""
     rated = {row["work_id"]: row for row in con.execute("""SELECT work_id, rating, coalesce(date, date(created_at)) AS day
                                                            FROM reading_event WHERE rating IS NOT NULL ORDER BY id""")}
     opinions = {work: (row["rating"] >= LIKED, _weight(row["day"], today)) for work, row in rated.items()
                 if row["rating"] >= LIKED or row["rating"] <= NOT_LIKED}
     if len(opinions) < AGREE:
-        return
-    has = {work: _traits(profile) for work, profile in answers.with_authors(con, known).items()}
+        return []
+    described = answers.with_authors(con, known)
+    has = {work: _traits(profile) for work, profile in described.items()}
     common = Counter(trait for traits in has.values() for trait in traits)
     weights: dict[str, dict[bool, list[float]]] = defaultdict(lambda: {True: [], False: []})
     for work, (liked, weight) in opinions.items():
         for trait in has.get(work, ()):
             weights[trait][liked].append(weight)
+    found = {}
     for trait, by in sorted(weights.items()):
         liked = sum(by[True]) > sum(by[False])
         strength = min(MOST_RATED, RATED * abs(sum(by[True]) - sum(by[False])))
@@ -72,8 +74,13 @@ def _from_ratings(con: sqlite3.Connection, today: date, known: Mapping[int, Prof
             continue
         if liked and trait.startswith("content_warnings:"):  # a book is liked in spite of those
             continue
-        label = f"you {'liked' if liked else 'disliked'} other books with this: {_named(trait)}"
-        yield Adjustment(label, (trait,), "more" if liked else "less", strength)
+        found[trait] = Adjustment(_named(trait), (trait,), "more" if liked else "less", strength,
+                                  intro=f"you {'liked' if liked else 'disliked'} other books with")
+    # A book has many traits. Made smaller together, they keep their differences and leave room for what was said
+    signed = {trait: item.strength if item.wants == "more" else -item.strength for trait, item in found.items()}
+    highest = max((abs(sum(signed[trait] * amount(profile, trait) for trait in signed.keys() & has[work]))
+                   for work, profile in described.items()), default=0.0)
+    return [item._replace(strength=item.strength / max(1.0, highest / RATINGS)) for item in found.values()]
 
 
 def _widest(reasons: list[Reason]) -> Reason:
@@ -99,7 +106,10 @@ def _named(trait: str) -> str:
     if trait in SCALES:
         return SCALES[trait]
     field, value = trait.split(":", 1)
-    return f"written by {natural(value)}" if field == "author" else LISTS.get(field, "{}").format(value)
+    if field == "author":
+        return f"{natural(value)} as the author"
+    words = LISTS.get(field, "{}")
+    return words.format("an" if value[0] in "aeio" else "a", value) if words.startswith("{} {}") else words.format(value)
 
 
 def _said(reason: Reason) -> str:

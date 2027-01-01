@@ -36,13 +36,14 @@ NOTICEABLE = 2  # the level from which a scale counts as "has it"
 
 class Adjustment(NamedTuple):
     """Moves books with one of these traits up or down. Answers about a pick and ratings give these too (REC-15, REC-16)."""
-    label: str  # shown to the reader as it is, such as "you like whimsical"
+    label: str  # shown to the reader as it is, such as "you like whimsical", or what comes after the `intro`
     traits: tuple[str, ...]  # a scale, such as "violence", or a value in a list, such as "genre:horror"
     wants: Literal["more", "less"]
     strength: float = 1.0
     level: int = NOTICEABLE  # for scales: from here up, a book has the trait
     standing: bool = True  # from before this search, so the request goes first
     only_lowers: bool = False  # "not funny enough" moves the less funny books down, and lifts no other
+    intro: str = ""  # such as "you liked other books with". Labels with the same one are told in one sentence
 
 
 class Tastes(NamedTuple):

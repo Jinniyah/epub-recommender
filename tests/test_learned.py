@@ -126,8 +126,8 @@ def test_ratings_count_for_or_against_a_trait_once_two_books_agree(library, add,
 
 def test_what_ratings_teach_has_a_limit(library, add, rate, known):
     for number in range(6):
-        rate(add(f"Harbor {number}", tone=["eerie"]), 5)
-    assert known()["tone:eerie"] == ranking.MOST_RATED == known()["author:Doe, Ann"]
+        rate(add(f"Harbor {number}", f"Poe, Cy {number}", tone=["eerie"]), 5)
+    assert known() == {"tone:eerie": ranking.MOST_RATED}
 
 
 def test_books_marked_as_read_without_a_rating_teach_nothing(con, library, known):
@@ -236,6 +236,37 @@ def test_a_reason_of_this_search_counts_once(add, say, find, start):
     say(rejected, "less:violence", search=search)
     found = find(search)
     assert found[other].score == -answers.STRENGTH and found[other].but == ["too violent"]
+
+
+def test_many_ratings_never_drown_out_a_reason(library, add, say, rate, find):
+    traits = {"scores": {"humor_level": 3, "romance": 3}, "tone": ["eerie", "epic"], "style": ["witty"], "genre_primary": "mystery"}
+    for number in range(10):
+        rate(add(f"Harbor {number}", **traits), 5)
+    for number in range(15):
+        add(f"Fennimore {number}", "Roe, Bo")
+    alike = add("Quillet", **traits)
+    before = find()[alike]
+    assert 0 < before.score <= ranking.RATINGS
+    say(add("Zarrow", "Poe, Cy", genre_primary="mystery", scores={"violence": 2}), "less:genre:mystery")
+    assert find()[alike].score <= before.score - SAID * 0.5
+
+
+def test_ratings_keep_their_differences_when_they_are_made_smaller(library, add, rate, known):
+    for number in range(4):
+        rate(add(f"Harbor {number}", tone=["eerie"], style=["witty", "lyrical"] if number < 2 else ["witty"]), 5)
+    found = known()
+    assert found["style:witty"] == found["tone:eerie"] == 2 * found["style:lyrical"]
+    assert sum(found.values()) == pytest.approx(ranking.RATINGS)
+
+
+def test_reasons_of_one_kind_are_told_in_one_sentence(library, add, say, rate, find):
+    for title in ("Harbor", "Quillet"):
+        rate(add(title, tone=["eerie"], scores={"romance": 2}), 5)
+    say(add("Zarrow", "Poe, Cy", scores={"violence": 2}, length="long"), "less:violence", "less:length:long")
+    alike = add("Lantern", "Roe, Bo", tone=["eerie"], scores={"romance": 2, "violence": 2}, length="long")
+    pick = find()[alike]
+    assert pick.why == ["you liked other books with romance and an eerie tone"]
+    assert pick.but == ["you've said before: too violent and too long"]
 
 
 def test_likes_and_all_that_was_learned_share_one_limit(library, add, say, find):

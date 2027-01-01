@@ -23,18 +23,21 @@ MOST_STANDING = 2.0  # that likes, turn-offs and everything learned together can
 SAID, MOST_SAID = 0.5, 1.5  # a reason from an earlier search, for each book that agrees, and the most it can be
 RATED, MOST_RATED = 0.25, 1.0  # the same for a trait of books that were rated. That's a guess, so it counts less
 HALF_AFTER = 180  # days, after which a reason or a rating counts half
+RATINGS = 1.0  # that everything from ratings together can add or take for one book, so it can't drown out what was said
 LEAST = 0.05  # anything learned that counts less has faded away, so it isn't named as a reason either
 LOVED = 1.0
 MOMENTUM = 2.0  # for the next book of a series the reader is in right now. Only when they want to continue one
 TBR = 1.5  # for the first book on the TBR list, if it fits everything that was asked for. The less it fits, the less it gets
 ON_TBR = "it's on your TBR list"
+NAMED = 3  # at most this many labels after one intro, the most important ones
 ALIKE = 0.6  # how much a book must be like a loved one to get anything for it
 
 FIELDS = {"tones": "tone", "styles": "style", "humor_styles": "humor_style"}
 SINGLE = {"worlds": "world", "eras": "era", "endings": "ending", "lengths": "length"}
 
 
-Points = list[tuple[float, str]]  # each with its reason
+Reason = str | tuple[str, str]  # a whole one, or an intro and a label
+Points = list[tuple[float, Reason]]
 
 
 class Pick(NamedTuple):
@@ -81,8 +84,20 @@ def _score(work: int, profile: Profile, wishes: Wishes, adjustments: list[Adjust
         score *= 0.5 + 0.5 * profile["confidence"]
     # Only what was really counted, so the reasons are honest
     reasons = sorted(request + standing + others, key=lambda item: -abs(item[0]))
-    return Pick(work, score, list(dict.fromkeys(reason for points, reason in reasons if points > 0)),
-                list(dict.fromkeys(reason for points, reason in reasons if points < 0)))
+    return Pick(work, score, _told(reason for points, reason in reasons if points > 0), _told(reason for points, reason in reasons if points < 0))
+
+
+def _told(reasons: Iterable[Reason]) -> list[str]:
+    """Each reason once, and those with the same intro as one: "you liked other books with politics and romance"."""
+    found: dict[str, list[str]] = {}
+    for reason in reasons:
+        intro, label = (reason, "") if isinstance(reason, str) else reason
+        found.setdefault(intro, []).append(label)
+    return [f"{intro} {_listed(labels[:NAMED])}".strip() for intro, labels in found.items()]
+
+
+def _listed(labels: list[str]) -> str:
+    return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)
 
 
 def _fit(request: Points, wishes: Wishes) -> float:
@@ -101,10 +116,11 @@ def _adjusted(profile: Profile, adjustments: Iterable[Adjustment]) -> Points:
     points = []
     for item in adjustments:
         has = max(amount(profile, trait, item.level) for trait in item.traits)
+        reason = (item.intro, item.label) if item.intro else item.label
         if item.wants == "less":
-            points.append((-item.strength * has, item.label))
+            points.append((-item.strength * has, reason))
         else:
-            points.append((-item.strength * (1 - has) if item.only_lowers else item.strength * has, item.label))
+            points.append((-item.strength * (1 - has) if item.only_lowers else item.strength * has, reason))
     return points
 
 
