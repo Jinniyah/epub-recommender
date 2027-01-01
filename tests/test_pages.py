@@ -1137,6 +1137,7 @@ def test_the_panel_lists_only_owned_books_without_history(app, con, universe):
     page = app.get(f"/mark-read?series={number_of(con, 'Lantern')}").text
     assert ticks(page) == [str(universe[title]) for title in ("Harbor", "Plumwick", "Fennimore")]
     assert "Mark 3 books as read" in page and "Lantern Nights" in page
+    assert '<a class="button" href="/">Home</a>' in page  # like every panel
     assert "Left as they are: 1 read already, 1 marked “Life is too short”, 1 in progress." in page
     assert ticks(app.get(f"/mark-read?series={number_of(con, 'Lantern Nights')}").text) == [str(universe["Fennimore"])]
     person = con.execute("SELECT id FROM person").fetchone()[0]
