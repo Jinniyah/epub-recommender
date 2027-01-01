@@ -29,6 +29,11 @@ class Reading:
     rating: float | None = None  # the newest one given
     unwanted: bool = False  # the reader said "Life is too short" without ever starting it
 
+    @property
+    def begun(self) -> bool:
+        """Whether this book begins its series. Turning one down doesn't."""
+        return self.status != "unread" and not self.unwanted
+
 
 @dataclass(frozen=True)
 class Event:

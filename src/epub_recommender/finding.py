@@ -62,11 +62,17 @@ def series(number: int):
     facts = lookup.series(con, saved(number, "series"))
     books = rows(con, facts["books"], tools().covers)
     places = _with_gaps(books, missing.find(con, number))
+    parts = _parts(con, number)
     return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places),
                            authors=_people(con, number),
-                           progress=_progress(books), begun=any(book["begun"] for book in books),
+                           progress=progress(books), last_read=last_read(books), parts=parts,
+                           in_parts=progress([book for part in parts for book in part["books"]]),
+                           above=con.execute("SELECT id, name FROM series WHERE id = (SELECT parent_id FROM series WHERE id = ?)",
+                                             (number,)).fetchone(),
+                           contains=con.execute("SELECT id, name FROM series WHERE parent_id = ? ORDER BY name", (number,)).fetchall(),
+                           begun=any(book["begun"] for book in books),
                            start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
-                           **_next_step(books, picks.next_in_series(con, number)))
+                           **next_step(books, picks.next_in_series(con).get(number), [book for part in parts for book in part["books"]]))
 
 
 @pages.post("/series/<int:number>/begin")
@@ -91,11 +97,27 @@ def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[
         copies[copy["work_id"]].append(copy)
     unread = history.Reading()
     return [book | {"now": history.choice_of(reading := readings.get(book["id"], unread), book["id"] in listed),
-                    "begun": reading.status != "unread" and not reading.unwanted,
+                    "begun": reading.begun, "last_read": reading.last_read,
                     "place": f"{book['series_number']:g}" if book["series_number"] is not None else "Not sure",
                     "authors": " and ".join(natural(name) for name in (book["authors"] or "").split("; ") if name),
                     "cover": next((copy["id"] for copy in copies[book["id"]] if cover_path(covers, copy["id"]).is_file()), 0),
                     "formats": ", ".join(dict.fromkeys(map(cards.format_of, copies[book["id"]])))} for book in books]
+
+
+def _parts(con: sqlite3.Connection, number: int) -> list[Facts]:
+    """The smaller series in this one, each with its books."""
+    found = lookup.with_parts(con, number)[1:]
+    if not found:
+        return []
+    books = {book["id"]: book for book in rows(con, [book for part in found for book in part["books"]], tools().covers)}
+    gaps, following = {series.id: series for series in missing.find(con)}, picks.next_in_series(con)
+    parts = []
+    for part in found:
+        mine = [books[book["id"]] for book in part["books"]]
+        parts.append(part | {"books": mine, "places": _with_gaps(mine, [gaps[part["id"]]] if part["id"] in gaps else []),
+                             "progress": progress(mine), "last_read": last_read(mine)}
+                     | next_step(mine, following.get(part["id"]), list(books.values())))
+    return parts
 
 
 def _with_gaps(books: Sequence[Facts], found: Sequence[missing.Series]) -> list[Facts]:
@@ -136,7 +158,7 @@ def _series_line(con: sqlite3.Connection, series: int) -> Facts:
     return {"id": series, "name": name, "line": f"{people}. {lookup.owned_of_series(con, series)}".removeprefix(". ")}
 
 
-def _progress(books: Sequence[Facts]) -> str:
+def progress(books: Sequence[Facts]) -> str:
     read = [book["owned"] for book in books if book["now"] in ("read", "loved")]
     owned, elsewhere = sum(read), len(read) - sum(read)
     others = f"{elsewhere} that {'isn' if elsewhere == 1 else 'aren'}'t in your library" if elsewhere else ""
@@ -147,15 +169,27 @@ def _progress(books: Sequence[Facts]) -> str:
     return "You've started this series." if any(book["begun"] for book in books) else "You haven't started this series."
 
 
-def _next_step(books: Sequence[Facts], following: tuple[int, str] | None) -> Facts:
-    """The book to read now and why. `can_start` is that book, if a button can start it."""
+def last_read(books: Sequence[Facts]) -> str:
+    """Such as "Last read in March 2026.". Empty if no date is known."""
+    day = max((book["last_read"] for book in books if book["last_read"]), key=history.about, default=None)
+    return f"Last read in {day if len(day) == 4 else f'{history.about(day):%B %Y}'}." if day else ""
+
+
+def next_step(books: Sequence[Facts], following: tuple[int, str] | None, others: Sequence[Facts] = ()) -> Facts:
+    """The book to read now and why. `can_start` is that book, if a button can start it. `others` are the books of smaller series."""
     def named(book: Facts) -> str:
         return (f"book {book['place']}, " if book["series_number"] is not None else "") + book["title"]
     if reading := next((book for book in books if book["now"] == "reading"), None):
         return {"step": f"You're reading {named(reading)}.", "why": "", "can_start": None}
     if following is None:
-        return {"step": "No next book.", "why": "No unread book that you own has a number that says it comes next.", "can_start": None}
-    book, note = next(book for book in books if book["id"] == following[0]), following[1]
+        left = [book["series_number"] for book in books if book["owned"] and book["now"] in ("unread", "tbr")]
+        why = ("No unread book that you own has a number that says it comes next." if any(number is not None for number in left)
+               else "The app doesn't know the order." if left else "No book that you own is left to read.")
+        return {"step": "No next book.", "why": why, "can_start": None}
+    book, note = next((book for book in books if book["id"] == following[0]), None), following[1]
+    if book is None:
+        book = next(book for book in others if book["id"] == following[0])
+        book = book | {"series_number": None, "title": f"{book['title']}, from {book['series']}"}
     if not book["owned"]:
         return {"step": f"Start with {named(book)}.", "why": "The app can't find it in your library.", "can_start": None}
     begun = any(book["begun"] for book in books)

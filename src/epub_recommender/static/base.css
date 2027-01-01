@@ -225,7 +225,7 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 /* ---- Finding a book, and lists of books */
 .find { flex: 1 1 14rem; flex-wrap: nowrap; }
 .find .button { flex: none; }
-.wide { overflow-x: auto; }
+.wide { align-self: stretch; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: var(--space-s) .75rem var(--space-s) 0; border-bottom: 1px solid var(--line); text-align: left; }
 tbody tr:last-child td { border-bottom: 0; }
