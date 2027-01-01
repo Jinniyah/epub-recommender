@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "file_names.html" import file_names, approved %}
+{% block title %}Rename the files of {{ book.title }}{% endblock %}
+{% block main %}
+<div class="stack">
+  <h1>Rename {{ "this file" if book.files|length == 1 else book.files|length ~ " files" }} to match?</h1>
+  <p>The {{ "name of this file" if book.files|length == 1 else "names of these files" }} will change on your disk. Nothing inside changes, and everything stays in the same folder. You can undo it.</p>
+</div>
+<section class="box stack">{{ file_names(book.files) }}</section>
+<div class="row">
+  <button type="button" class="button main" id="rename" data-post="/books/{{ book.work }}/rename" data-send='{"names": {{ approved(book.files) }}}'>OK, rename {{ "this file" if book.files|length == 1 else "these files" }}</button>
+  <a class="button" href="/books/{{ book.work }}">Keep the old {{ "name" if book.files|length == 1 else "names" }}</a>
+</div>
+<p class="quiet">If you keep the old names, you can still rename the files later from <a href="/changes">Your changes</a>.</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{# Every file of a book with its old and new name #}
+{% macro file_names(files) %}
+<dl class="names">
+  {% for file in files %}
+  <div><dt>{{ file.what[0]|upper }}{{ file.what[1:] }}</dt><dd class="quiet">Now: {{ file.old }}</dd><dd>New: <strong>{{ file.new }}</strong></dd></div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+{% macro approved(files) %}{% set names = {} %}{% for file in files %}{% set _ = names.update({file.copy|string: file.new}) %}{% endfor %}{{ names|tojson }}{% endmacro %}

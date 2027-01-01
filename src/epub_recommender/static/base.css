@@ -144,6 +144,11 @@ main { display: flex; flex-direction: column; gap: var(--space-l); padding-block
 .facts { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--space-s) var(--space); margin: 0; }
 .facts dt { color: var(--ink-quiet); }
 .facts dd { margin: 0; }
+.names { display: grid; gap: var(--space); margin: 0; }
+.names dt { font-weight: 600; }
+.names dd { margin: 0; overflow-wrap: anywhere; }
+.waiting { border-top: 1px solid var(--line); padding-top: var(--space); }
+.waiting > .stack { flex: 1 1 28rem; min-width: 0; }
 .between { align-self: stretch; justify-content: space-between; }
 .copy > :first-child { flex: 1 1 12rem; }
 

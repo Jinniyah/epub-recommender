@@ -5,7 +5,7 @@ One line each. Each ADR records the context, the decision, its consequences, and
 | ADR | Decision |
 |---|---|
 | [001](ADR-001-local-python-app.md) | Local Python app; CLI-first stages; Flask + waitress web page |
-| [002](ADR-002-library-is-read-only-source-of-truth.md) | Library is read-only; files on disk are the source of truth for copies; Libib included per tag |
+| [002](ADR-002-library-is-read-only-source-of-truth.md) | Files on disk are the source of truth for copies and only ever renamed, with an OK per book; Libib included per tag |
 | [003](ADR-003-work-and-copy-model.md) | Work → Copy with stable IDs; version as Copy columns; schema ready for later features |
 | [004](ADR-004-series-and-name-authority.md) | Series entry points and alias lists; thin Wikidata + ISFDB lookup suggests missing positions |
 | [005](ADR-005-reading-history.md) | Reading history as dated events owned by the app; Libib seed; cold start via config + Read it |

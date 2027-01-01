@@ -11,6 +11,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+NOT_ALLOWED = re.compile(r'[\\/:*?"<>|\x00-\x1f]')  # in a Windows file name
 SEPARATOR = re.compile(r"\s+—\s+")
 NUMBER = r"\d{1,4}(?:\.\d+)?"
 # "AB01 - ", "CD 00 - ", "Short Name 01-03 - ": always ends in a number and comes before the author.
@@ -56,6 +57,26 @@ def parse(name: str) -> BookName | None:
         if found := SERIES_IN_TITLE.fullmatch(title):
             title, series, number = found["title"], found["series"], _number(found["number"])
     return BookName(title, author, series, number, last, code, order)
+
+
+def reading_order(name: str) -> str:
+    """The reading-order prefix as it's written, such as "AB01 - ". Empty if there is none."""
+    found = READING_ORDER.match(name)
+    return found[0] if found else ""
+
+
+def write(book: BookName) -> str:
+    """The standard name, without a reading order or an extension. What Windows doesn't allow becomes a dash, as in epub-renamer."""
+    series = f"{book.series} #{number_text(book.number, book.last_number)} — " if book.series else ""
+    return NOT_ALLOWED.sub("—", f"{book.author} — {series}{book.title}").rstrip(" .")
+
+
+def number_text(first: float | None, last: float | None = None) -> str:
+    """Such as "02", "02.5", "01-03", or "ZZ" for a position that isn't known. Never a guess at 01."""
+    if first is None:
+        return "ZZ"
+    return "-".join(f"{whole:02d}" + (f"{part:g}"[1:] if part else "")
+                    for whole, part in ((int(n), round(n % 1, 4)) for n in (first, last) if n is not None))
 
 
 def _number(text: str | None) -> float | None:

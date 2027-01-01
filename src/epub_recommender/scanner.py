@@ -1,6 +1,6 @@
 """Finds the books in the library folders and keeps the `copy` table in step with them (ADR-002).
 
-The library is only ever read. A book is a file, or a folder of audio files. Every name is parsed on every
+A scan only reads the library. A book is a file, or a folder of audio files. Every name is parsed on every
 scan, so parser fixes reach old copies; a file is only opened when it's new or changed and its name isn't enough.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any
 
 from . import copies
 from .common.book_files import BookFileError, read_book
-from .common.filenames import parse
+from .common.filenames import BookName, parse
 from .config import Library, Source
 from .errors import AppError
 from .reports import Problem, unreadable
@@ -193,15 +193,18 @@ def _moves(found: dict[str, _Found], rows: dict[str, sqlite3.Row],
             and by_stamp[book.stamp]["medium"] == book.source.type}
 
 
+def from_name(name: BookName, source: str) -> dict[str, Any]:
+    """What a copy with a standard name says about itself."""
+    return {"title": name.title, "title_source": source, "author": name.author, "author_source": source if name.author else None,
+            "series": name.series, "series_number": name.number, "series_last_number": name.last_number,
+            "series_source": source if name.series else None, "order_code": name.order_code, "order_number": name.order_number}
+
+
 def _details(root: Path, book: _Found, row: sqlite3.Row | None, problems: list[Problem]) -> dict[str, Any]:
     """Title, author and series, from the name if it's a standard one and otherwise from inside the file."""
     name_source = "folder" if book.source.layout == "folder_per_book" else "filename"
     if name := parse(book.name):
-        return {"title": name.title, "title_source": name_source,
-                "author": name.author, "author_source": name_source if name.author else None,
-                "series": name.series, "series_number": name.number, "series_last_number": name.last_number,
-                "series_source": name_source if name.series else None,
-                "order_code": name.order_code, "order_number": name.order_number}
+        return from_name(name, name_source)
     if row and row["file_stamp"] == book.stamp and row["title_source"] == "file":
         return {}  # read before, and the file hasn't changed
     title = author = series = number = None
