@@ -81,7 +81,8 @@ def test_every_page_has_something_to_show_and_says_its_a_demo(visit):
         home = visitor.get("/")
         assert "reading 2 books" in home and home.count("<strong>") and "no unread book of this kind" not in home
         for path, expected in {"/": "The Saltglass Heir", "/tbr": "Mossgate Library", "/wish-list": "Book 3 of The Cinnabar Run",
-                               "/missing": "The Cinnabar Run",
+                               "/missing": "The Cinnabar Run", "/my-reading": "Where it came from: library",
+                               "/lookup?q=odalys": "A Subpoena for the Moon",
                                "/lookup?q=saltglass": "The Saltglass Siege", "/books/1": "Your copies", "/books/1/edit": "Reset",
                                "/changes": "Your changes",
                                "/learned": "Too much swearing", "/series/1": "Teahouse", "/authors/1": "Finchmere"}.items():
@@ -146,6 +147,7 @@ def test_the_examples_are_the_ones_on_home():
 
 
 def test_each_book_is_cataloged_once(con):
-    assert sorted(row[0] for row in con.execute("SELECT title FROM work")) == sorted(book["title"] for book in demo_books.BOOKS)
+    assert sorted(row[0] for row in con.execute("SELECT title FROM work")) == sorted(
+        book["title"] for book in (*demo_books.BOOKS, demo_books.ELSEWHERE))
     assert len(lookup.current_profiles(con)) == len(demo_books.BOOKS)
     assert Path(con.execute("PRAGMA database_list").fetchone()[2]).name == "demo.db"

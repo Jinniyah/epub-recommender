@@ -6,7 +6,7 @@ from typing import Any
 
 from flask import Blueprint, current_app, jsonify, render_template
 
-from . import cards, corrections, folders, history, lookup, mark_pages, picks, profiles
+from . import cards, corrections, elsewhere, folders, history, lookup, mark_pages, picks, profiles
 from .errors import AppError
 from .page_tools import library, saved, sent_data, title_of, tools
 from .wishes import NOT_SAID
@@ -31,7 +31,7 @@ def book(number: int):
         since=0, answer=0, here=True, copies=[cards.copy_line(copy) for copy in facts["copies"]],
         found_in=[copy["title"] or copy["path"] for copy in facts["found_in"] if copy["status"] == "present"],
         words=cards.in_words(profile) if profile else None, made=profile and profile["created_at"][:10],
-        changed=bool(corrections.of(con, work)), ask_again=lookup.described_before_change(con, work),
+        changed=bool(corrections.of(con, work)), elsewhere=elsewhere.about(con, work), ask_again=lookup.described_before_change(con, work),
         sure="sure" if profile and profile["confidence"] >= profiles.UNSURE else "not sure")
 
 

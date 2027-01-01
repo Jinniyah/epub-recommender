@@ -22,6 +22,8 @@
       <h2>{{ book.name }}</h2>
       <p>{{ book.author or "Author not given" }}{% if book.title and book.in_series %}, {{ book.in_series }}{% endif %}</p>
       <p class="quiet">{{ "You've read it." if book.already_read else "Not read yet." }} Added {{ book.added_on }}.</p>
+      {% if book.already_read %}{% if book.id in in_reading %}<p class="quiet"><a href="/books/{{ in_reading[book.id] }}" draggable="false">See it in your reading</a></p>
+      {% else %}<div><button type="button" class="button" id="read-{{ book.id }}" aria-label="Add {{ book.name }} to My reading" data-open="/elsewhere?wish={{ book.id }}">Add to “My reading”</button></div>{% endif %}{% endif %}
       {% if not book.title %}
       <form class="row" data-post="/wish-list/{{ book.id }}/title">
         <label class="row">Title <input class="field" name="title" maxlength="{{ longest }}" autocomplete="off" aria-label="Title of {{ book.in_series }}" required></label>

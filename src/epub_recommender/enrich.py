@@ -34,8 +34,10 @@ class Book:
     details: str  # all that is sent about it
 
 
-def pending(con: sqlite3.Connection) -> list[Book]:
+def pending(con: sqlite3.Connection, work: int | None = None) -> list[Book]:
     """Owned books without a profile from the current question and with the description found or typed since.
+
+    With `work` only that one, and it doesn't have to be owned: a book read elsewhere is described one at a time, when asked.
 
     Mixed, so the first few are a fair sample.
     """
@@ -49,10 +51,10 @@ def pending(con: sqlite3.Connection) -> list[Book]:
                 AND data->>'length' <> '' ORDER BY libib_id LIMIT 1) AS pages
         FROM work w LEFT JOIN series s ON s.id = w.series_id LEFT JOIN work_description d ON d.work_id = w.id
             LEFT JOIN correction c ON c.work_id = w.id AND c.field = 'description'
-        WHERE EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present')
-          AND NOT EXISTS (SELECT 1 FROM profile WHERE work_id = w.id AND prompt_version = ?
+        WHERE CASE WHEN ?2 IS NULL THEN EXISTS (SELECT 1 FROM copy WHERE work_id = w.id AND status = 'present') ELSE w.id = ?2 END
+          AND NOT EXISTS (SELECT 1 FROM profile WHERE work_id = w.id AND prompt_version = ?1
                           AND (d.text IS NULL OR created_at >= d.looked_up_at) AND (c.value IS NULL OR created_at >= c.changed_at))
-        ORDER BY w.id""", (profiles.VERSION,)).fetchall()
+        ORDER BY w.id""", (profiles.VERSION, work)).fetchall()
     random.Random(0).shuffle(rows)
     return [Book(row["id"], _details(row)) for row in rows]
 
@@ -92,7 +94,8 @@ def estimate(books: Sequence[Book], settings: Llm) -> float:
 
 def first_steps(con: sqlite3.Connection, settings: Llm) -> dict[str, float | None] | None:
     """What has to happen before the app can suggest anything: a scan, or a first run of the AI. None once that's done."""
-    if con.execute("SELECT 1 FROM profile WHERE prompt_version = ? LIMIT 1", (profiles.VERSION,)).fetchone():
+    if con.execute("SELECT 1 FROM profile JOIN copy USING (work_id) WHERE prompt_version = ? AND status = 'present' LIMIT 1",
+                   (profiles.VERSION,)).fetchone():
         return None
     books = pending(con)
     try:
@@ -162,7 +165,9 @@ def _save(con: sqlite3.Connection, book: Book, answer: Future[Answer], settings:
     profile = profiles.tidy(found.data)
     with con:  # together, so a profile is never saved without its cost
         spending.record(con, "profile", settings, found.usage)
-        con.execute("INSERT INTO profile (work_id, data, model, prompt_version, confidence) VALUES (?, ?, ?, ?, ?)",
+        # Nothing, if the reader removed the book while the question was on its way
+        con.execute("INSERT INTO profile (work_id, data, model, prompt_version, confidence)"
+                    " SELECT id, ?2, ?3, ?4, ?5 FROM work WHERE id = ?1",
                     (book.work_id, json.dumps(profile, ensure_ascii=False), settings.model, profiles.VERSION,
                      profile["confidence"]))
     return None

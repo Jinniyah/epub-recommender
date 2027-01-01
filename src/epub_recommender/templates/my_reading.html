@@ -8,6 +8,7 @@
     {% if undated %}{{ "One of them has" if undated == 1 else undated ~ " of them have" }} no date, so the app can't say in which year you read {{ "it" if undated == 1 else "them" }}.{% endif %}</p>
   {% else %}<p>You haven't marked a book as read yet. You can do that on a book's page, or for a whole series or author at once.</p>{% endif %}
   <p>The books you're reading now are on <a href="/">Home</a>, and the ones you want to read soon on <a href="/tbr">your TBR list</a>.</p>
+  <div><button type="button" class="button" id="add-elsewhere" data-open="/elsewhere">Add a book I read elsewhere</button></div>
 </div>
 <nav class="row" aria-label="Which books">
   {% for name, label in tabs.items() %}<a class="chip" href="/my-reading?tab={{ name }}"{% if name == tab %} aria-current="true"{% endif %}>{{ label }} ({{ counts[name] }})</a>{% endfor %}
@@ -25,7 +26,7 @@
   {% if when or sought or unrated %}<a href="/my-reading?tab={{ tab }}&amp;sort={{ sort }}">Show all</a>{% endif %}
 </form>
 {% if total != counts[tab] %}<p>{{ "No book fits." if not total else "One book fits." if total == 1 else total ~ " books fit." }}</p>{% endif %}
-{% if tab == "read" and total %}<p class="quiet">A date can be a day ({{ today }}), a month ({{ today[:7] }}) or only a year ({{ today[:4] }}).</p>{% endif %}
+{% if tab == "read" and total %}<p class="quiet">A date can be a day ({{ today }} or {{ american }}), a month ({{ today[:7] }} or {{ today[5:7]|int }}/{{ today[:4] }}) or only a year ({{ today[:4] }}).</p>{% endif %}
 {% elif tab == "didnt_finish" %}<p>Nothing here. A book you give up on gets the status “Life is too short”, and is never suggested again.</p>{% endif %}
 <ol class="order long">
   {% for book in books %}
@@ -36,6 +37,7 @@
       {% if book.authors %}<p>{{ book.authors }}</p>{% endif %}
       {% if book.series %}<p class="quiet"><a href="/series/{{ book.series_id }}">{{ book.series }}</a>{% if book.series_number is not none %}, book {{ book.place }}{% endif %}</p>{% endif %}
       {% if book.times > 1 and tab == "read" %}<p class="quiet">Read {{ book.times }} times{% if book.also %}, also finished {{ book.also|join(", ") }}{% endif %}. This is about the last time.</p>{% endif %}
+      {% if not book.owned %}<p class="quiet">Not in your library.{% if sources[book.id] %} Where it came from: {{ sources[book.id] }}.{% endif %}</p>{% endif %}
       {% if tab == "didnt_finish" %}<p class="quiet">{{ book.last or "Date unknown" }}</p>{% endif %}
     </div>
     <div class="stack how">

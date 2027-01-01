@@ -19,7 +19,8 @@ from .errors import AppError
 
 LONGEST = {"title": 300, "authors": 300, "series": 300, "description": 5000}
 MOVED = {"copy": "id", "reading_event": "id", "profile": "id", "feedback": "id", "event_log": "id", "libib_row": "libib_id"}
-KEPT = ("list_item", "correction", "work_description", "number_suggestion", "different_book")  # can belong to both books, so a copy is kept
+KEPT = ("list_item", "correction", "work_description", "number_suggestion", "different_book",
+        "read_elsewhere")  # can belong to both books, so a copy is kept
 Facts = dict[str, Any]
 
 
@@ -75,13 +76,11 @@ def read(con: sqlite3.Connection, now: Mapping[str, Detail], sent: Mapping[str, 
         raise AppError("A book needs a title. Type one, or reset it to default.")
     typed = " ".join(sent["authors"].split())
     new["authors"] = now["authors"].value if typed == in_words(now["authors"].value) else [
-        _known(con, name) for name in split_authors(typed)]
+        known_name(con, name) for name in split_authors(typed)]
     if not new["authors"] and now["authors"].value:
         raise AppError("Type the author, or reset it to default.")
-    number = sent["number"].strip().replace(",", ".")
-    if number and not re.fullmatch(r"\d{1,4}(\.\d{1,2})?", number):
-        raise AppError("The number in the series must be like 3 or 2.5.")
-    new["number"] = float(number) if number and new["series"] else None
+    number = read_number(sent["number"])
+    new["number"] = number if new["series"] else None
     for scale in SCORES:
         if scale in now:
             if sent[scale] not in ("0", "1", "2", "3"):
@@ -90,7 +89,15 @@ def read(con: sqlite3.Connection, now: Mapping[str, Detail], sent: Mapping[str, 
     return new
 
 
-def _known(con: sqlite3.Connection, name: str) -> str:
+def read_number(text: str) -> float | None:
+    """A typed place in a series."""
+    text = text.strip().replace(",", ".")
+    if text and not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,2})?", text):
+        raise AppError("The number in the series must be like 3 or 2.5.")
+    return float(text) if text else None
+
+
+def known_name(con: sqlite3.Connection, name: str) -> str:
     """The name as the app has it, if this is someone it knows. Else "Last, First", also if it was typed the other way."""
     person = names.find_person(con, name)
     return (con.execute("SELECT name FROM person WHERE id = ?", (person,)).fetchone()[0] if person
@@ -267,20 +274,20 @@ def _take_in(con: sqlite3.Connection, other: int, work: int) -> Facts:
 
 def _let_go(con: sqlite3.Connection, kept: Facts, work: int) -> None:
     other = kept["work"]["id"]
-    _insert(con, "work", kept["work"])
+    insert(con, "work", kept["work"])
     for table, key in MOVED.items():
         con.executemany(f"UPDATE {table} SET work_id = ? WHERE {key} = ? AND work_id = ?",
                         [(other, row, work) for row in kept["moved"][table]])
     for row in kept["authors"]:
-        _insert(con, "work_author", row)
+        insert(con, "work_author", row)
     con.executemany("UPDATE series SET entry_work_id = ? WHERE id = ?", [(other, number) for number in kept["starts"]])
     for table, rows in kept["kept"].items():
         con.execute(f"DELETE FROM {table} WHERE {_of_both(table)}", (other, work))
         for row in rows:
-            _insert(con, table, row)
+            insert(con, table, row)
 
 
-def _insert(con: sqlite3.Connection, table: str, row: Facts) -> None:
+def insert(con: sqlite3.Connection, table: str, row: Facts) -> None:
     con.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
 
 

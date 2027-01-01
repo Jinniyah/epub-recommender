@@ -8,7 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import ordering, reports
+from . import catalog, history, ordering, reports
+from .common.authors import split_authors
 from .common.normalize import author_key, title_key
 from .db import DATABASE_PATH
 from .errors import AppError
@@ -99,6 +100,16 @@ def arrived(con: sqlite3.Connection) -> dict[int, int]:
                 (item["series_id"], item["series_number"], item["series_number"]))]
         if works:
             found[item["id"]] = works[0]
+    return found
+
+
+def in_reading(con: sqlite3.Connection) -> dict[int, int]:
+    """The books on the list that the reading history has: each with its work ID."""
+    done = {work for work, reading in history.readings(con).items() if reading.status in ("read", "reading")}
+    find, found = catalog.finder(con), {}
+    for item in items(con):
+        if item["title"] and (works := find(item["title"], split_authors(item["author"])) & done):
+            found[item["id"]] = min(works)
     return found
 
 

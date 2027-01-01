@@ -1,0 +1,36 @@
+{# The panel for a book that isn't in the library. `known` is what the app knows about it already. #}
+<form class="stack doubt elsewhere" data-post="/elsewhere" data-with='{{ {"series_id": (known.series_id or "")|string}|tojson }}'>
+  <div class="row panel-top">
+    <div>
+      <h2 id="panel-title" tabindex="-1" autofocus>Add a book I read elsewhere</h2>
+      <p>Such as one from the library. It counts for your reading and its series, and is never suggested.</p>
+    </div>
+    <div class="row">
+      <a class="button" href="/">Home</a>
+      <button type="button" class="button" data-close>Close</button>
+    </div>
+  </div>
+  <label>Title <input class="field" name="title" value="{{ known.title or "" }}" maxlength="{{ longest }}" autocomplete="off" required></label>
+  <label>Author <input class="field" name="author" value="{{ known.author or "" }}" maxlength="{{ longest }}" autocomplete="off" required></label>
+  <div class="row">
+    <label class="grow">Series, if it's in one <input class="field" name="series" value="{{ known.series or "" }}" maxlength="{{ longest }}" autocomplete="off"></label>
+    <label>Number <input class="field number" name="number" value="{{ "%g"|format(known.number) if known.number else "" }}" inputmode="decimal" maxlength="7" autocomplete="off"></label>
+  </div>
+  <label>Where it came from <input class="field" name="came_from" maxlength="{{ longest }}" placeholder="Such as library" autocomplete="off"></label>
+  <fieldset class="outcomes">
+    <legend>How far are you?</legend>
+    <label><input type="radio" name="status" value="read" checked><span>I've read it</span></label>
+    <label><input type="radio" name="status" value="reading"><span>I'm reading it now</span></label>
+  </fieldset>
+  <div class="stack when-read">
+    <label>Finished on <input class="field" name="date" maxlength="10" placeholder="Unknown" autocomplete="off" aria-describedby="date-hint"></label>
+    <p class="quiet" id="date-hint">A day ({{ today }} or {{ today.month }}/{{ today.day }}/{{ today.year }}), a month ({{ today.isoformat()[:7] }} or {{ today.month }}/{{ today.year }}) or only a year ({{ today.year }}). Leave it empty if you don't remember. You can change it later.</p>
+    <label>How was it? <select class="field" name="rating"><option value="">No answer</option>
+      {% for stars, opinion in opinions.items() %}<option value="{{ stars }}">{{ opinion }}</option>{% endfor %}</select></label>
+  </div>
+  {% if config.DEMO %}<p class="quiet">With your own books, the AI can describe it here, so your rating can teach the app. This demo has no AI.</p>
+  {% else %}<div><label class="check"><input type="checkbox" name="describe" checked aria-describedby="sent-hint">Let the AI describe it, so your rating can teach the app</label>
+  <p class="quiet" id="sent-hint">It gets the title, author and series, and not that you read it.</p></div>{% endif %}
+  <p class="note" id="panel-error" role="alert" hidden></p>
+  <button class="button main">Add this book</button>
+</form>

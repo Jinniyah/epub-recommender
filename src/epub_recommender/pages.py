@@ -10,6 +10,7 @@ from flask import Flask, request
 from . import (
     book_pages,
     edit_pages,
+    elsewhere_pages,
     finding,
     history,
     home_pages,
@@ -37,7 +38,7 @@ def add_pages(app: Flask, settings: Config, database: Path, ask_ai: AskAI, cover
     app.jinja_env.globals["STATUSES"] = history.CHOICES
     app.context_processor(lambda: {"back": back})
     for part in (home_pages, search_pages, book_pages, finding, edit_pages, rename_pages, wish_pages, mark_pages, learned_pages,
-                 reading_pages):
+                 reading_pages, elsewhere_pages):
         app.register_blueprint(part.pages)
 
 

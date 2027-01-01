@@ -265,6 +265,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .tap:has(:focus-visible) { outline: 3px solid var(--action); outline-offset: 2px; }
 .outcomes label, .check { display: flex; gap: .625rem; align-items: center; min-height: var(--touch); }
 .outcomes input, .check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--action); }
+.elsewhere label:not(.check, .outcomes label) { align-self: stretch; font-weight: 600; }
+.elsewhere .row { align-self: stretch; }
+.elsewhere .field { display: block; }
+.elsewhere .grow { flex: 1 1 14rem; }
+.elsewhere:has([value="reading"]:checked) .when-read { display: none; }
 .said { align-self: stretch; justify-content: space-between; }
 
 /* ---- The message bar: always at the bottom of the screen, so a message and its Undo are never out of sight */
