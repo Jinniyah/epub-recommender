@@ -164,8 +164,12 @@ def _gap(books: list[Book], read: Collection[int], owned: Collection[int], work:
             " and the app can't find them in your library.")
 
 
-def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] = (), gone: Collection[int] = ()) -> list[Pick]:
-    """The best picks to add to those already shown. `gone` books, such as one just marked as read, don't come back."""
+def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] = (), gone: Collection[int] = (),
+         full: bool = False) -> list[Pick]:
+    """The best picks to add to those already shown. `gone` books, such as one just marked as read, don't come back.
+
+    `full`: if nothing else is left, more books of a series that can be read in any order fill the set.
+    """
     people = defaultdict(list)
     for work, person in con.execute("SELECT work_id, person_id FROM work_author"):
         people[work].append(person)
@@ -185,6 +189,10 @@ def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] =
             begun.add(series)
         count.update(authors)
         added.append(pick)
+    if full:
+        used = {*shown, *gone, *(pick.work_id for pick in added)}
+        rest = [pick for pick in ranked if pick.work_id in free and pick.work_id not in used]
+        added += rest[:max(0, PICKS - len(shown) - len(added))]
     return added
 
 
@@ -197,7 +205,7 @@ def pages(con: sqlite3.Connection, ranked: Sequence[Pick], number: int) -> tuple
             break
         shown += more
         done = {pick.work_id for pick in shown}
-        more = fill(con, [pick for pick in ranked if pick.work_id not in done])
+        more = fill(con, [pick for pick in ranked if pick.work_id not in done], full=True)
     return shown, more
 
 
