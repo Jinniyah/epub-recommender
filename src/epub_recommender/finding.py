@@ -4,77 +4,79 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 
 from . import cards, history, lookup, missing, picks
 from .details import cover_path
 from .errors import AppError
 from .names import natural
+from .page_tools import library, saved, sent_data, tools
 
+pages = Blueprint("finding", __name__)
 HITS = 10  # of each kind, for each "Show more"
 ROWS = 30
 Facts = lookup.Facts
 
 
-def add_finding_pages(app: Flask, library: Callable[[], sqlite3.Connection], saved: Callable[[int, str], int],
-                      sent: Callable[..., dict[str, Any]], covers: Path) -> None:
+def page_number() -> int:
+    return max(1, request.args.get("pages", 1, int))
 
-    def page_number() -> int:
-        return max(1, request.args.get("pages", 1, int))
 
-    @app.get("/lookup")
-    def look_up():
-        con, text = library(), request.args.get("q", "").strip()[:200]
-        found = {kind: lookup.KINDS[kind].find(con, text) for kind in ("author", "series", "book")}
-        total = sum(map(len, found.values()))
-        if total == 1:
-            [(kind, [hit])] = [(kind, hits) for kind, hits in found.items() if hits]
-            return redirect(url_for({"book": "book", "author": "author", "series": "series"}[kind], number=hit.id))
-        most = HITS * page_number()
-        shown = {kind: [hit.id for hit in hits[:most]] for kind, hits in found.items()}
-        more = next((f"{kind}-{hits[most].id}" for kind, hits in found.items() if len(hits) > most), None)
-        return render_template("lookup.html", sought=text, total=total, counts={kind: len(hits) for kind, hits in found.items()},
-                               authors=[_author_line(con, person) for person in shown["author"]],
-                               series=[_series_line(con, number) for number in shown["series"]],
-                               books=rows(con, lookup.books(con, shown["book"]), covers), more=more, page=page_number())
+@pages.get("/lookup")
+def look_up():
+    con, text = library(), request.args.get("q", "").strip()[:200]
+    found = {kind: lookup.KINDS[kind].find(con, text) for kind in ("author", "series", "book")}
+    total = sum(map(len, found.values()))
+    if total == 1:
+        [(kind, [hit])] = [(kind, hits) for kind, hits in found.items() if hits]
+        return redirect(url_for({"book": "book.book", "author": ".author", "series": ".series"}[kind], number=hit.id))
+    most = HITS * page_number()
+    shown = {kind: [hit.id for hit in hits[:most]] for kind, hits in found.items()}
+    more = next((f"{kind}-{hits[most].id}" for kind, hits in found.items() if len(hits) > most), None)
+    return render_template("lookup.html", sought=text, total=total, counts={kind: len(hits) for kind, hits in found.items()},
+                           authors=[_author_line(con, person) for person in shown["author"]],
+                           series=[_series_line(con, number) for number in shown["series"]],
+                           books=rows(con, lookup.books(con, shown["book"]), tools().covers), more=more, page=page_number())
 
-    @app.get("/authors/<int:number>")
-    def author(number: int):
-        con, left = library(), ROWS * page_number()
-        facts = lookup.author(con, saved(number, "person"))
-        every = [item for group in facts["series"] for item in group["books"]]
-        shown = {item["id"]: item for item in rows(con, every[:left], covers)}
-        groups = [group | {"books": [shown[item["id"]] for item in group["books"] if item["id"] in shown]} for group in facts["series"]]
-        return render_template("author.html", name=natural(facts["name"]), others=[natural(name) for name in facts["other_names"]],
-                               groups=[group for group in groups if group["books"]], owned=sum(item["owned"] for item in every),
-                               read=sum(item["status"] == "read" for item in every), shown=len(shown), total=len(every),
-                               more=every[left]["id"] if len(every) > left else None, page=page_number())
 
-    @app.get("/series/<int:number>")
-    def series(number: int):
-        con = library()
-        facts = lookup.series(con, saved(number, "series"))
-        books = rows(con, facts["books"], covers)
-        places = _with_gaps(books, missing.find(con, number))
-        return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places), authors=_people(con, number),
-                               progress=_progress(books), begun=any(book["begun"] for book in books),
-                               start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
-                               **_next_step(books, picks.next_in_series(con, number)))
+@pages.get("/authors/<int:number>")
+def author(number: int):
+    con, left = library(), ROWS * page_number()
+    facts = lookup.author(con, saved(number, "person"))
+    every = [item for group in facts["series"] for item in group["books"]]
+    shown = {item["id"]: item for item in rows(con, every[:left], tools().covers)}
+    groups = [group | {"books": [shown[item["id"]] for item in group["books"] if item["id"] in shown]} for group in facts["series"]]
+    return render_template("author.html", name=natural(facts["name"]), others=[natural(name) for name in facts["other_names"]],
+                           groups=[group for group in groups if group["books"]], owned=sum(item["owned"] for item in every),
+                           read=sum(item["status"] == "read" for item in every), shown=len(shown), total=len(every),
+                           more=every[left]["id"] if len(every) > left else None, page=page_number())
 
-    @app.post("/series/<int:number>/begin")
-    def begin_series(number: int):
-        """Which book the reader wants to start a series with. 0: the first one by number."""
-        con, work = library(), _number(sent(work="0")["work"])
-        if work and con.execute("SELECT 1 FROM work WHERE id = ? AND series_id = ?", (work, saved(number, "series"))).fetchone() is None:
-            raise AppError("That book isn't in this series.")
-        [before] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (saved(number, "series"),)).fetchone()
-        with con:
-            con.execute("UPDATE series SET entry_work_id = ? WHERE id = ?", (work or None, number))
-        return jsonify(message="The app will suggest that book first." if work else "The app will suggest the first book by number.", undo={"url": f"/series/{number}/begin", "data": {"work": str(before or 0)}})
+
+@pages.get("/series/<int:number>")
+def series(number: int):
+    con = library()
+    facts = lookup.series(con, saved(number, "series"))
+    books = rows(con, facts["books"], tools().covers)
+    places = _with_gaps(books, missing.find(con, number))
+    return render_template("series.html", number=number, facts=facts, books=books, places=places, shelf=_shelf(places), authors=_people(con, number),
+                           progress=_progress(books), begun=any(book["begun"] for book in books),
+                           start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
+                           **_next_step(books, picks.next_in_series(con, number)))
+
+
+@pages.post("/series/<int:number>/begin")
+def begin_series(number: int):
+    """Which book the reader wants to start a series with. 0: the first one by number."""
+    con, work = library(), _number(sent_data(work="0")["work"])
+    if work and con.execute("SELECT 1 FROM work WHERE id = ? AND series_id = ?", (work, saved(number, "series"))).fetchone() is None:
+        raise AppError("That book isn't in this series.")
+    [before] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (saved(number, "series"),)).fetchone()
+    with con:
+        con.execute("UPDATE series SET entry_work_id = ? WHERE id = ?", (work or None, number))
+    return jsonify(message="The app will suggest that book first." if work else "The app will suggest the first book by number.", undo={"url": f"/series/{number}/begin", "data": {"work": str(before or 0)}})
 
 
 def rows(con: sqlite3.Connection, books: Sequence[Facts], covers: Path) -> list[Facts]:

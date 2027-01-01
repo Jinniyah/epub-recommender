@@ -12,7 +12,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from epub_recommender import api_keys, cli, config, db, demo, demo_books, lookup, pages, profiles, server, wishes
+from epub_recommender import api_keys, cli, config, db, demo, demo_books, home_pages, lookup, profiles, server, wishes
 from epub_recommender.common import llm
 
 
@@ -91,12 +91,12 @@ def test_every_page_has_something_to_show_and_says_its_a_demo(visit):
 
 def test_every_example_gives_picks_and_other_words_get_an_explanation(visit):
     def reader(visitor):
-        for idea in pages.IDEAS:
+        for idea in home_pages.IDEAS:
             page = visitor.get(visitor.post("/searches", request=idea)["go"])
             assert page.count('data-status="tbr"') or page.count("Add to TBR") >= 3
         assert "has no AI" in visitor.post("/searches", request="a quiet book about lamps")["error"]
         work = int(re.search(r'href="/books/(\d+)/edit"', page)[1])
-        said = visitor.post(f"/searches/{len(pages.IDEAS) * 2}/books/{work}/answer", words="too many lamps", codes=["less:emotional_intensity"])
+        said = visitor.post(f"/searches/{len(home_pages.IDEAS) * 2}/books/{work}/answer", words="too many lamps", codes=["less:emotional_intensity"])
         assert "Not today" in said["message"] and "has no AI" in said["message"]
     visit(reader)
 
@@ -138,7 +138,7 @@ def test_every_example_is_understood_the_way_the_ai_would(asked):
 
 
 def test_the_examples_are_the_ones_on_home():
-    assert tuple(demo_books.REQUESTS) == pages.IDEAS
+    assert tuple(demo_books.REQUESTS) == home_pages.IDEAS
 
 
 def test_each_book_is_cataloged_once(con):

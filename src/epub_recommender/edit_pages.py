@@ -2,90 +2,89 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, render_template, request
+from flask import Blueprint, jsonify, render_template, request
 
 from . import cards, edits, enrich, lookup, profiles
-from .common.llm import Answer
-from .config import Config
+from .page_tools import library, saved, sent_data, title_of, tools
 
+pages = Blueprint("edit", __name__)
 ROWS = 30  # for each "Show more"
 FROM = {"filename": "From the file name.", "folder": "From the folder name.", "file": "From inside the file.", "libib": "From Libib.",
         "ai": "From the AI."}
 FIELDS = {field: "" for field in ("title", "authors", "series", "number", "start", "description", *cards.SCORES)}
 
 
-def add_edit_pages(app: Flask, settings: Config, library: Callable[[], sqlite3.Connection], saved: Callable[[int, str], int],
-                   sent: Callable[..., dict[str, Any]], ask_ai: Callable[[str, str, Mapping[str, Any]], Answer], covers: Path) -> None:
+@pages.get("/books/<int:number>/edit")
+def edit_book(number: int):
+    con = library()
+    work = saved(number, "work")
+    details = {field: _field(con, work, field, detail) for field, detail in edits.details(con, work).items()}
+    series = con.execute("SELECT s.id, s.name, s.entry_work_id AS start FROM work w JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()
+    books = [book for book in lookup.series(con, series["id"])["books"] if book["owned"] or book["id"] == series["start"]] if series else []
+    profile = lookup.current_profiles(con, work).get(work)
+    return render_template("edit.html", book=cards.top(con, work, _best(con, work), tools().covers), details=details, series=series, books=books,
+                           scores={scale: {"name": name, "words": [profiles.level_words(scale, level) for level in range(4)]}
+                                   for scale, name in cards.SCORES.items() if scale in details},
+                           rating=profiles.content_rating(profile) if profile else None, longest=edits.LONGEST)
 
-    def title_of(work: int) -> str:
-        return library().execute("SELECT title FROM work WHERE id = ?", (work,)).fetchone()[0]
 
-    @app.get("/books/<int:number>/edit")
-    def edit_book(number: int):
-        con = library()
-        work = saved(number, "work")
-        details = {field: _field(con, work, field, detail) for field, detail in edits.details(con, work).items()}
-        series = con.execute("SELECT s.id, s.name, s.entry_work_id AS start FROM work w JOIN series s ON s.id = w.series_id WHERE w.id = ?", (work,)).fetchone()
-        books = [book for book in lookup.series(con, series["id"])["books"] if book["owned"] or book["id"] == series["start"]] if series else []
-        profile = lookup.current_profiles(con, work).get(work)
-        return render_template("edit.html", book=cards.top(con, work, _best(con, work), covers), details=details, series=series, books=books,
-                               scores={scale: {"name": name, "words": [profiles.level_words(scale, level) for level in range(4)]}
-                                       for scale, name in cards.SCORES.items() if scale in details},
-                               rating=profiles.content_rating(profile) if profile else None, longest=edits.LONGEST)
+@pages.post("/books/<int:work>/edit")
+def save_book(work: int):
+    con, given = library(), sent_data(**FIELDS, same="")
+    done = edits.save(con, saved(work, "work"), given, {"yes": True, "no": False}.get(given["same"]))
+    if done.same_as:
+        other = edits.details(con, done.same_as)
+        return jsonify(ask=render_template("same_book.html", title=other["title"].value, author=edits.in_words(other["authors"].value)))
+    page = {"go": f"/books/{work}"}
+    if not done.change:
+        return jsonify(page | {"message": "Nothing was different, so nothing was changed."})
+    return jsonify(page | {"message": f"The details of “{title_of(work)}” are saved in the app.", "undo": _undo(done.change)})
 
-    @app.post("/books/<int:work>/edit")
-    def save_book(work: int):
-        con, given = library(), sent(**FIELDS, same="")
-        done = edits.save(con, saved(work, "work"), given, {"yes": True, "no": False}.get(given["same"]))
-        if done.same_as:
-            other = edits.details(con, done.same_as)
-            return jsonify(ask=render_template("same_book.html", title=other["title"].value, author=edits.in_words(other["authors"].value)))
-        page = {"go": f"/books/{work}"}
-        if not done.change:
-            return jsonify(page | {"message": "Nothing was different, so nothing was changed."})
-        return jsonify(page | {"message": f"The details of “{title_of(work)}” are saved in the app.", "undo": _undo(done.change)})
 
-    @app.post("/books/<int:work>/rating")
-    def rating_of(work: int):
-        """The movie-style rating with these scores. Nothing is saved."""
-        profile = lookup.current_profiles(library(), saved(work, "work")).get(work)
-        levels = {scale: int(level) for scale, level in sent(**dict.fromkeys(cards.SCORES, "0")).items() if level in ("0", "1", "2", "3")}
-        if profile is None:
-            return jsonify(rating="")
-        profiles.correct(profile, levels)
-        rating = profiles.content_rating(profile)
-        return jsonify(rating=rating.label, because=f"Because of {', '.join(rating.because)}." if rating.because else "")
+@pages.post("/books/<int:work>/rating")
+def rating_of(work: int):
+    """The movie-style rating with these scores. Nothing is saved."""
+    profile = lookup.current_profiles(library(), saved(work, "work")).get(work)
+    levels = {scale: int(level) for scale, level in sent_data(**dict.fromkeys(cards.SCORES, "0")).items() if level in ("0", "1", "2", "3")}
+    if profile is None:
+        return jsonify(rating="")
+    profiles.correct(profile, levels)
+    rating = profiles.content_rating(profile)
+    return jsonify(rating=rating.label, because=f"Because of {', '.join(rating.because)}." if rating.because else "")
 
-    @app.post("/edits/<int:number>/undo")
-    def take_back_edit(number: int):
-        edits.take_back(library(), saved(number, "event_log"))
-        return jsonify(message="Undone.")
 
-    @app.get("/changes")
-    def changes():
-        con, most = library(), ROWS * max(1, request.args.get("pages", 1, int))
-        found = edits.changes(con)
-        return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS,
-                               more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
+@pages.post("/edits/<int:number>/undo")
+def take_back_edit(number: int):
+    edits.take_back(library(), saved(number, "event_log"))
+    return jsonify(message="Undone.")
 
-    @app.post("/books/<int:work>/changes/<field>/undo")
-    def undo_detail(work: int, field: str):
-        change = edits.undo_detail(library(), saved(work, "work"), field)
-        return jsonify(message=f"{edits.NAMES.get(field, 'That')} of “{title_of(work)}” is back to how it was.", undo=_undo(change))
 
-    @app.post("/books/<int:work>/describe")
-    def describe_again(work: int):
-        """Has the AI describe one book again, with the description that the reader typed. This costs a little."""
-        con = library()
-        books = [book for book in enrich.pending(con) if book.work_id == saved(work, "work")]
-        if not books:
-            return jsonify(message="The AI has already described this book.")
-        enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), settings.llm, lambda _done, _total: None)
-        return jsonify(message=f"The AI described “{title_of(work)}” again. Ratings you changed yourself stay as they are.")
+@pages.get("/changes")
+def changes():
+    con, most = library(), ROWS * max(1, request.args.get("pages", 1, int))
+    found = edits.changes(con)
+    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS,
+                           more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
+
+
+@pages.post("/books/<int:work>/changes/<field>/undo")
+def undo_detail(work: int, field: str):
+    change = edits.undo_detail(library(), saved(work, "work"), field)
+    return jsonify(message=f"{edits.NAMES.get(field, 'That')} of “{title_of(work)}” is back to how it was.", undo=_undo(change))
+
+
+@pages.post("/books/<int:work>/describe")
+def describe_again(work: int):
+    """Has the AI describe one book again, with the description that the reader typed. This costs a little."""
+    con = library()
+    books = [book for book in enrich.pending(con) if book.work_id == saved(work, "work")]
+    if not books:
+        return jsonify(message="The AI has already described this book.")
+    ask_ai = tools().ask_ai  # here, because the question is asked in another thread
+    enrich.run(con, books, lambda details: ask_ai(profiles.PROMPT, details, profiles.SCHEMA), tools().settings.llm, lambda _done, _total: None)
+    return jsonify(message=f"The AI described “{title_of(work)}” again. Ratings you changed yourself stay as they are.")
 
 
 def _best(con: sqlite3.Connection, work: int) -> sqlite3.Row | None:
