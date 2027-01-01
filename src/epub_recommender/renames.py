@@ -275,6 +275,29 @@ def settle(con: sqlite3.Connection, settings: Config) -> bool:
     return True
 
 
+def carry_over(con: sqlite3.Connection, restored: sqlite3.Connection) -> int:
+    """After an older backup took the place of `con`: tell it about the files renamed since. Returns how many it can't know."""
+    def key(row: sqlite3.Row) -> tuple[str, str, str]:
+        return row["old_path"], row["new_path"], row["renamed_at"]
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'renamed_file'").fetchone():
+        return 0  # from before the app could rename files
+    known, unknown = {key(row) for row in restored.execute("SELECT * FROM renamed_file")}, 0
+    for row in con.execute("SELECT * FROM renamed_file ORDER BY id").fetchall():
+        if key(row) in known:
+            continue
+        copy = restored.execute("SELECT id FROM copy WHERE path = ?", (row["old_path"],)).fetchone()
+        if copy is None:  # the file was added after the backup
+            unknown += row["done"]
+            continue
+        with restored:
+            number = restored.execute("INSERT INTO renamed_file (copy_id, old_path, new_path, renamed_at) VALUES (?, ?, ?, ?)",
+                                      (copy["id"], *key(row))).lastrowid
+        assert number is not None
+        if row["done"]:  # otherwise `settle` looks on the disk, as after any other interruption
+            _renamed(restored, number)
+    return unknown
+
+
 # ---- The list for clearing old names from another copy of the library
 
 def save_list(con: sqlite3.Connection, path: Path) -> bool:
