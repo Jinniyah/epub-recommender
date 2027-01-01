@@ -43,7 +43,7 @@ or a library spread across folders, Libib, and shelves.
 - **Local-first and secure:** localhost only, API key in Windows Credential Manager
 - **Your own lists:** books to read next (TBR), which come up more often, and a wish list
 - **Daily picks:** three books on the start page, without asking
-- **Corrections:** fix a book's details and ratings, and yours win. The app can then rename the files to match, after showing you every new name
+- **Corrections:** fix a book's details and ratings, and yours win. The app can then rename the files to match, after showing you every new name, and save a CSV that brings your corrections to Libib
 
 Later: series shelf and recaps, reading-history screens, taste model, books read elsewhere.
 Details: [design](docs/design.md).
