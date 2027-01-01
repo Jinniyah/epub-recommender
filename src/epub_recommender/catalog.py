@@ -11,8 +11,9 @@ import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
-from . import libib, matches, names
+from . import corrections, libib, matches, names
 from .common.authors import split_authors
 from .common.normalize import author_key, series_key, title_key
 
@@ -44,8 +45,9 @@ def update_works(con: sqlite3.Connection) -> Result:
     aliases = names.author_aliases(con)
     with con:
         copies = con.execute("SELECT * FROM copy ORDER BY id").fetchall()
-        groups, unsure = _groups(copies, aliases, matches.decisions(con, aliases))
-        added = _assign(con, groups)
+        corrected, apart = corrections.by_work(con), corrections.apart(con)
+        groups, unsure = _groups(copies, aliases, matches.decisions(con, aliases), corrected)
+        added = _assign(con, [part for group in groups for part in _keep_apart(group, apart)], corrected, apart)
         _link_originals(con)
         _link_omnibuses(con, aliases)
         _link_libib(con, aliases)
@@ -58,7 +60,16 @@ def merge_works(con: sqlite3.Connection, work: int, into: int) -> None:
     """Two works turned out to be one. Everything known about `work` moves, so no history is lost."""
     for table in ("copy", "reading_event", "profile", "feedback", "event_log", "libib_row"):
         con.execute(f"UPDATE {table} SET work_id = ? WHERE work_id = ?", (into, work))
-    con.execute("UPDATE OR IGNORE list_item SET work_id = ? WHERE work_id = ?", (into, work))  # ignored: both are in the list
+    # A description goes before "nothing found", and an answer before no answer. For the rest, what `into` has goes first.
+    con.execute("""DELETE FROM work_description WHERE work_id = ? AND text IS NULL
+                   AND EXISTS (SELECT 1 FROM work_description WHERE work_id = ? AND text IS NOT NULL)""", (into, work))
+    con.execute("""DELETE FROM number_suggestion AS here WHERE work_id = ? AND accepted IS NULL
+                   AND EXISTS (SELECT 1 FROM number_suggestion WHERE work_id = ? AND service = here.service AND number = here.number
+                               AND accepted IS NOT NULL)""", (into, work))
+    con.execute("""INSERT OR IGNORE INTO different_book SELECT min(book, ?1), max(book, ?1) FROM
+                   (SELECT iif(one_id = ?2, other_id, one_id) AS book FROM different_book WHERE ?2 IN (one_id, other_id)) WHERE book <> ?1""", (into, work))
+    for table in ("list_item", "correction", "work_description", "number_suggestion"):
+        con.execute(f"UPDATE OR IGNORE {table} SET work_id = ? WHERE work_id = ?", (into, work))
     con.execute("UPDATE series SET entry_work_id = ? WHERE entry_work_id = ?", (into, work))
     con.execute("DELETE FROM work WHERE id = ?", (work,))
 
@@ -69,8 +80,15 @@ def _keys(authors: Iterable[str], title: str, aliases: dict[str, str]) -> list[K
     return [(aliases.get(key, key), title_key(title)) for key in keys]
 
 
-def _groups(copies: list[sqlite3.Row], aliases: dict[str, str],
-            decided: dict[matches.Pair, bool]) -> tuple[list[_Group], list[list[sqlite3.Row]]]:
+def _corrected_keys(copy: sqlite3.Row, changes: dict[str, Any], aliases: dict[str, str]) -> list[Key]:
+    """A corrected book keeps its copies together, and a new file with the corrected name belongs to it too."""
+    if not any(field in changes for field in corrections.NAMED):
+        return []
+    return _keys(changes.get("authors") or split_authors(copy["author"] or ""), changes.get("title", copy["title"]), aliases)
+
+
+def _groups(copies: list[sqlite3.Row], aliases: dict[str, str], decided: dict[matches.Pair, bool],
+            corrected: dict[int, dict[str, Any]]) -> tuple[list[_Group], list[list[sqlite3.Row]]]:
     """The groups, and the copies of each title whose numbers disagree, decided or not."""
     leader: dict[Key, Key] = {}
 
@@ -81,7 +99,8 @@ def _groups(copies: list[sqlite3.Row], aliases: dict[str, str],
 
     known, groups, unsure = [], [], []
     for copy in copies:
-        keys = _keys(split_authors(copy["author"] or ""), copy["title"], aliases)
+        changes = corrected.get(copy["work_id"], {})
+        keys = _keys(split_authors(copy["author"] or ""), copy["title"], aliases) + _corrected_keys(copy, changes, aliases)
         if not keys:
             groups.append(_Group([], [copy]))
             continue
@@ -97,7 +116,7 @@ def _groups(copies: list[sqlite3.Row], aliases: dict[str, str],
         group.copies.append(copy)
         group.keys += [key for key in keys if key not in group.keys]
     for group in together.values():
-        parts = _split(group)
+        parts = _rejoined(_split(group), corrected)
         if len(parts) > 1:
             unsure.append(group.copies)
             if any(decided.get((author, title, title)) for author, title in group.keys):
@@ -121,7 +140,30 @@ def _split(group: _Group) -> list[_Group]:
     return list(parts.values())
 
 
-def _assign(con: sqlite3.Connection, groups: list[_Group]) -> int:
+def _rejoined(parts: list[_Group], corrected: dict[int, dict[str, Any]]) -> list[_Group]:
+    """The copies of a corrected book stay together, also if only some of their files have the corrected number yet."""
+    for work in {copy["work_id"] for part in parts for copy in part.copies} & corrected.keys():
+        first, *others = [part for part in parts if any(copy["work_id"] == work for copy in part.copies)]
+        for other in others:
+            first.copies += other.copies
+        parts = [part for part in parts if part not in others]
+    return parts
+
+
+def _keep_apart(group: _Group, apart: dict[int, set[int]]) -> list[_Group]:
+    """One group, or one for each of the books in it that the reader keeps apart."""
+    works = {copy["work_id"] for copy in group.copies if copy["work_id"]}
+    separate = sorted(work for work in works if apart.get(work, set()) & works)
+    if not separate:
+        return [group]
+    parts = {work: _Group(group.keys) for work in separate}
+    titles = {title_key(copy["title"]): copy["work_id"] for copy in group.copies if copy["work_id"] in parts}
+    for copy in group.copies:  # a new one goes to the book that has a copy with its title
+        parts.get(copy["work_id"], parts[titles.get(title_key(copy["title"]), separate[0])]).copies.append(copy)
+    return list(parts.values())
+
+
+def _assign(con: sqlite3.Connection, groups: list[_Group], corrected: dict[int, dict[str, Any]], apart: dict[int, set[int]]) -> int:
     """Give each group one work: the one its copies already have, else one that lost its copies, else a new one."""
     votes: dict[int, Counter[int]] = defaultdict(Counter)
     for number, group in enumerate(groups):
@@ -139,7 +181,8 @@ def _assign(con: sqlite3.Connection, groups: list[_Group]) -> int:
     added = 0
     for number, group in enumerate(groups):
         works = sorted(owned[number], key=lambda work: (work not in history, -votes[work][number], work))
-        without_copies = sorted(unused & set().union(*(by_key.get(key, set()) for key in group.keys)))
+        others = set().union(*(apart.get(work, set()) for work in works))
+        without_copies = sorted(unused & set().union(*(by_key.get(key, set()) for key in group.keys)) - others)
         unused -= set(without_copies)
         works += without_copies
         if works:
@@ -151,7 +194,7 @@ def _assign(con: sqlite3.Connection, groups: list[_Group]) -> int:
             added += 1
         con.executemany("UPDATE copy SET work_id = ? WHERE id = ? AND work_id IS NOT ?",
                         [(work, copy["id"], work) for copy in group.copies])
-        _describe(con, work, group)
+        _describe(con, work, group, corrected.get(work, {}))
     return added
 
 
@@ -160,17 +203,23 @@ def _new_work(con: sqlite3.Connection, title: str, source: str) -> int:
                        (title, source, title_key(title))).lastrowid
 
 
-def _describe(con: sqlite3.Connection, work: int, group: _Group) -> None:
-    """Title and authors from the copy with the most trusted name."""
+def _describe(con: sqlite3.Connection, work: int, group: _Group, changes: dict[str, Any]) -> None:
+    """Title and authors from the copy with the most trusted name, unless the reader corrected them."""
     best = min(group.copies, key=lambda copy: (copy["status"] != "present", SOURCES.index(copy["title_source"]),
                                                copy["version_kind"] != "original", copy["id"]))
-    con.execute("UPDATE work SET title = ?, title_source = ? WHERE id = ? AND title_source <> 'manual'"
-                " AND (title, title_source) <> (?, ?)",
-                (best["title"], best["title_source"], work, best["title"], best["title_source"]))
     authors = split_authors(best["author"] or "")
     for copy in group.copies:  # another copy may name a co-author
         authors += split_authors(copy["author"] or "")
-    _set_authors(con, work, authors, title_key(best["title"]))
+    if changes:
+        corrections.keep_default(con, work, "title", best["title"], best["title_source"])
+        corrections.keep_default(con, work, "authors", list(dict.fromkeys(authors)), best["author_source"])
+    title, source = (changes["title"], "manual") if "title" in changes else (best["title"], best["title_source"])
+    set_names(con, work, title, source, changes.get("authors", authors))
+
+
+def set_names(con: sqlite3.Connection, work: int, title: str, source: str, authors: list[str]) -> None:
+    con.execute("UPDATE work SET title = ?1, title_source = ?2 WHERE id = ?3 AND (title, title_source) <> (?1, ?2)", (title, source, work))
+    _set_authors(con, work, authors, title_key(title))
 
 
 def _set_authors(con: sqlite3.Connection, work: int, authors: list[str], title: str) -> None:

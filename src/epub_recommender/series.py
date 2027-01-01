@@ -11,10 +11,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 from rapidfuzz import fuzz
 
-from . import libib, names, reports, series_numbers
+from . import corrections, libib, names, reports, series_numbers
 from .catalog import SOURCES
 from .common.normalize import series_key, title_key
 from .errors import AppError
@@ -39,7 +40,7 @@ class _Mention:
 # ---- Placing works in series, on every scan
 
 def place_works(con: sqlite3.Connection) -> None:
-    """Set the series, number and reading order of every work. What a person set by hand stays."""
+    """Set the series, number and reading order of every work. What the reader corrected goes first."""
     with con:
         _join_same_names(con)
         mentions = _mentions(con)
@@ -48,13 +49,15 @@ def place_works(con: sqlite3.Connection) -> None:
         works = con.execute("SELECT * FROM work ORDER BY id").fetchall()
         orders = {row["work_id"]: (row["order_code"], row["order_number"]) for row in con.execute(
             "SELECT * FROM copy WHERE order_number IS NOT NULL ORDER BY status = 'present', id DESC")}
-        places = {work["id"]: _place(work, mentions[work["id"]], parents, accepted.get(work["id"])) for work in works}
+        places = {work["id"]: _place(mentions[work["id"]], parents, accepted.get(work["id"])) for work in works}
+        for work, changes in corrections.by_work(con).items():
+            places[work] = _corrected(con, work, places[work], changes)
         series_numbers.ask_which(con, {work: said for work, (series, _source, _number, source) in places.items()
                                        if source in (None, "authority") and len(said := _numbers_said(mentions[work], series)) > 1})
         universes = _universes(con, places, orders, parents)
         for work in works:
             place, order = places[work["id"]], orders.get(work["id"], (None, None))
-            if place[0] is None and (universe := universes.get((order[0], _first_author(con, work["id"])))):
+            if place[0] is None and place[1] != "manual" and (universe := universes.get((order[0], _first_author(con, work["id"])))):
                 place = (universe, "filename", None, None)  # a book in the universe, but in none of its series
             new = (*place, *order)
             if new != tuple(work[column] for column in (
@@ -109,20 +112,29 @@ def _series_for(con: sqlite3.Connection, name: str, people: list[int], now: int 
     return series
 
 
-def _place(work: sqlite3.Row, mentions: list[_Mention], parents: dict[int, int | None],
-           accepted: float | None) -> tuple:
+def _corrected(con: sqlite3.Connection, work: int, place: tuple, changes: dict[str, Any]) -> tuple:
+    """The place with the reader's corrections. A number that the reader isn't sure of stays unknown."""
+    series, source, number, number_source = place
+    row = con.execute("SELECT name FROM series WHERE id = ?", (series,)).fetchone()
+    corrections.keep_default(con, work, "series", row[0] if row else "", source)
+    corrections.keep_default(con, work, "number", number, number_source)
+    if "series" in changes:
+        people = [person for (person,) in con.execute("SELECT person_id FROM work_author WHERE work_id = ? ORDER BY position", (work,))]
+        now = con.execute("SELECT series_id FROM work WHERE id = ?", (work,)).fetchone()[0]
+        series, source, number, number_source = _series_for(con, changes["series"], people, now) if changes["series"] else None, "manual", None, None
+    if "number" in changes and series is not None:
+        number, number_source = changes["number"], "manual"
+    return series, source, number, number_source
+
+
+def _place(mentions: list[_Mention], parents: dict[int, int | None], accepted: float | None) -> tuple:
     """Series, its source, number, its source. Between a series and the universe it's in, the series wins.
 
     `accepted` is a number that a person agreed with. One number that the files and Libib agree on goes first.
     """
-    if work["series_source"] == "manual":
-        series, source = work["series_id"], "manual"
-    else:
-        above = {parent for mention in mentions for parent in _above(mention.series, parents)}
-        chosen = next((mention for mention in mentions if mention.series not in above), None)
-        series, source = (chosen.series, chosen.source) if chosen else (None, None)
-    if work["series_number_source"] == "manual" and work["series_id"] == series:
-        return series, source, work["series_number"], "manual"
+    above = {parent for mention in mentions for parent in _above(mention.series, parents)}
+    chosen = next((mention for mention in mentions if mention.series not in above), None)
+    series, source = (chosen.series, chosen.source) if chosen else (None, None)
     said = _numbers_said(mentions, series)
     if len(said) == 1:
         return series, source, *said.popitem()
@@ -170,7 +182,7 @@ def _above(series: int | None, parents: dict[int, int | None]) -> list[int]:
 
 def update_list(con: sqlite3.Connection, path: Path) -> int:
     """Write every series, open questions first. Returns how many questions there are."""
-    rows = []
+    rows, listed = [], []
     series = {row["id"]: row for row in con.execute("SELECT * FROM series")}
     titles = dict(con.execute("SELECT id, title FROM work").fetchall())
     used = _names_used(con)
@@ -180,6 +192,7 @@ def update_list(con: sqlite3.Connection, path: Path) -> int:
         spellings = used.get(number, {})
         if not spellings and number not in parents:
             continue  # its books were renamed or moved to another series
+        listed.append((titles.get(row["entry_work_id"], ""), number))
         for name in list(spellings) or [row["name"]]:
             other = questions.get(number) if series_key(name) == series_key(row["name"]) or len(spellings) == 1 else None
             rows.append({
@@ -190,6 +203,8 @@ def update_list(con: sqlite3.Connection, path: Path) -> int:
                 SUGGESTION_AUTHOR: _main_author(con, other) if other else ""})
     rows.sort(key=lambda row: (not row[SUGGESTION], row[AUTHOR].lower(), row[PREFERRED].lower(), row[NAME].lower()))
     reports.write(path, COLUMNS, rows)
+    with con:
+        con.executemany("UPDATE series SET listed_start = ? WHERE id = ?", listed)
     return sum(row[SUGGESTION] != "" for row in rows)
 
 
@@ -274,7 +289,7 @@ def apply_edits(con: sqlite3.Connection, path: Path) -> None:
         return
     rows = reports.read_edited(path, COLUMNS)
     before = {row["id"]: dict(row) for row in con.execute(
-        "SELECT s.*, p.name AS parent, w.title AS entry FROM series s"
+        "SELECT s.*, p.name AS parent, coalesce(s.listed_start, w.title, '') AS listed FROM series s"
         " LEFT JOIN series p ON p.id = s.parent_id LEFT JOIN work w ON w.id = s.entry_work_id")}
     found = [(row, _find(con, row[NAME], row[AUTHOR]), _find(con, row[SUGGESTION], row[SUGGESTION_AUTHOR]))
              for row in rows]
@@ -301,7 +316,7 @@ def apply_edits(con: sqlite3.Connection, path: Path) -> None:
                     continue
                 if row[PART_OF].strip() != (before[series]["parent"] or ""):
                     _set_parent(con, now(series), row[PART_OF].strip(), row[AUTHOR])
-                if row[START].strip() != (before[series]["entry"] or ""):
+                if row[START].strip() != before[series]["listed"]:
                     _set_start(con, now(series), row[START].strip())
     except sqlite3.IntegrityError as error:
         if "inside itself" not in str(error):

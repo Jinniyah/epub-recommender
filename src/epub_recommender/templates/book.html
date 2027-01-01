@@ -22,10 +22,12 @@
         {% elif now == "reading" %}{{ change("Read it", "read", true) }}{{ change("Life is too short", "didnt_finish") }}{{ change("Stop reading", "unread") }}
         {% elif now == "didnt_finish" %}{{ change("Give it another chance", "unread", true) }}
         {% else %}{{ change("Read it again", "reading", true) }}{{ change("Mark as not read", "unread") }}{% endif %}
+        <a class="button" href="/books/{{ book.id }}/edit">Edit details</a>
       </div>
     </div>
   </div>
   {% if book.profile %}{% include "scores.html" %}
+  <p><a href="/books/{{ book.id }}/edit#ratings">Change the ratings</a></p>
   {% else %}<p class="note">The AI hasn't described this book yet, so it can't be suggested.</p>{% endif %}
 </article>
 <div class="halves">
@@ -60,7 +62,14 @@
     </section>
   </div>
 </div>
+{% if ask_again %}
+<form class="box row" data-post="/books/{{ book.id }}/describe" data-wait="Asking the AI about this book…">
+  <p>You changed the description after the AI described this book. It can look at the book again with your text. That costs less than a cent.</p>
+  <button class="button" id="describe">Describe it again</button>
+</form>
+{% endif %}
+{% if changed %}<p>You corrected some details of this book. <a href="/changes">See your changes</a></p>{% endif %}
 {% if book.described %}
-<section class="box stack"><h2>Description</h2><p>{{ book.described.text }}</p><p class="quiet">From {{ book.described.source }}.</p></section>
+<section class="box stack"><h2>Description</h2><p class="lines">{{ book.described.text }}</p><p class="quiet">From {{ book.described.source }}.</p></section>
 {% endif %}
 {% endblock %}

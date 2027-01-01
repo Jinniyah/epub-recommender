@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from builders import add_copy, add_row
+from builders import add_copy, add_row, correct
 
 from epub_recommender import catalog, names, series
 from epub_recommender.common.csv_files import read_csv, write_csv
@@ -96,8 +96,8 @@ def test_what_was_set_by_hand_stays(con, add, scan, places):
     add("One", "Lantern", 1)
     add("Two", "Lantern", 2)
     scan()
-    con.execute("UPDATE work SET series_number = 9, series_number_source = 'manual' WHERE title = 'One'")
-    con.execute("UPDATE work SET series_id = NULL, series_number = NULL, series_source = 'manual' WHERE title = 'Two'")
+    correct(con, 1, number=9)
+    correct(con, 2, series="")
     scan()
     assert places() == {"One": ("Lantern", 9), "Two": (None, None)}
 

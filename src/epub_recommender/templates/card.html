@@ -19,10 +19,11 @@
   {% endif %}
   {% include "scores.html" %}
   <p class="row">{% if book.tbr %}<span class="tag on">TBR</span>{% endif %}{% if book.profile %}{% for genre in book.profile.genres %}<span class="tag">{{ genre }}</span>{% endfor %}{% endif %}
-    {% for format in book.formats %}<span class="tag">{{ format }}</span>{% endfor %}</p>
+    {% for format in book.formats %}<span class="tag">{{ format }}</span>{% endfor %}
+    <a class="edit-link" href="/books/{{ book.id }}/edit" aria-label="Edit details of {{ book.title }}">Edit details</a></p>
   {% if book.size %}<p class="quiet">{{ book.size }}.</p>{% endif %}
   {% if book.described %}
-  <details><summary>Description from {{ book.described.source }}</summary><p>{{ book.described.text }}</p></details>
+  <details><summary>Description from {{ book.described.source }}</summary><p class="lines">{{ book.described.text }}</p></details>
   {% endif %}
   {% if slot %}{% include "daily_actions.html" %}{% else %}{% include "actions.html" %}{% endif %}
 </article>

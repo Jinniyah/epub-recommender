@@ -1,5 +1,5 @@
 import pytest
-from builders import add_copy
+from builders import add_copy, correct
 
 from epub_recommender import catalog, series, series_numbers
 from epub_recommender.common.authorities import Place
@@ -155,7 +155,7 @@ def test_a_missing_copy_doesnt_dispute_the_number(con, add, scan):
 def test_a_number_set_by_hand_isnt_disputed(con, add, scan):
     add("Plumwick")
     scan()
-    con.execute("UPDATE work SET series_number = 9, series_number_source = 'manual'")
+    correct(con, 1, number=9)
     con.execute("UPDATE copy SET series_number = 2")
     add("Plumwick", number=1, series_source="libib")
     one_book(con)
