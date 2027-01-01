@@ -60,9 +60,10 @@ document.getElementById("close-bar").addEventListener("click", () => { bar.hidde
 
 // Loads this page again without leaving it, so the message bar and the keyboard's place stay.
 async function refresh() {
-  const place = document.activeElement?.id;
+  const place = document.activeElement?.id, open = [...document.querySelectorAll("main details[id][open]")].map((one) => one.id);
   const page = new DOMParser().parseFromString(await (await reach(location.href)).text(), "text/html");
   document.querySelector("main").replaceWith(page.querySelector("main"));
+  for (const id of open) document.getElementById(id)?.setAttribute("open", "");
   if (place) document.getElementById(place)?.focus({ preventScroll: true });
 }
 
@@ -302,6 +303,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu(document.querySelector("details.menu[open]"));
 });
 document.addEventListener("change", (event) => {
+  const one = event.target.closest("input[data-switch]"); // on or off at once, without a button
+  if (one) act(one.dataset.switch, { on: one.checked }).then((done) => { if (!done) one.checked = !one.checked; });
   const group = event.target.closest("fieldset[data-post]");
   if (group) act(group.dataset.post, { choices: { [event.target.name]: event.target.value } });
 });

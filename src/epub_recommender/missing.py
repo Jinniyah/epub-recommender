@@ -24,6 +24,7 @@ class Series(NamedTuple):
     id: int
     name: str
     started: bool
+    any_order: bool  # so no missing book holds the reader up
     gaps: list[Gap]
 
 
@@ -38,16 +39,16 @@ def find(con: sqlite3.Connection, series: int | None = None) -> list[Series]:
             owned[row["series_id"]].append((row["series_number"], row["last_number"]))
         else:
             titles[row["series_id"], row["series_number"]] = row["title"]
-    begun = {work for work, reading in history.readings(con).items() if reading.status != "unread" and not reading.unwanted}
+    begun = {work for work, reading in history.readings(con).items() if reading.begun}
     started = {row["series_id"] for row in con.execute("SELECT id, series_id FROM work WHERE series_id IS NOT NULL") if row["id"] in begun}
     wished = {(item["series_id"], item["series_number"]): item["id"] for item in wish_list.items(con) if item["series_id"]}
     found = []
-    for number, name in con.execute("SELECT id, name FROM series ORDER BY name COLLATE NOCASE, id").fetchall():
+    for number, name, any_order in con.execute("SELECT id, name, any_order FROM series ORDER BY name COLLATE NOCASE, id").fetchall():
         have = {place for place in places(owned[number]) if place <= LAST}
         gaps = [Gap(place, titles.get((number, place)), wished.get((number, place)))
                 for place in range(1, int(max(have, default=0)) + 1) if place not in have]
         if gaps:
-            found.append(Series(number, name, number in started, gaps))
+            found.append(Series(number, name, number in started, bool(any_order), gaps))
     return found
 
 

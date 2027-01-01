@@ -6,10 +6,10 @@
 <div class="stack">
   <h1>{{ facts.name }}</h1>
   {% if authors %}<p>{% for author in authors %}<a href="/authors/{{ author.id }}">{{ author.name }}</a>{% if not loop.last %} and {% endif %}{% endfor %}</p>{% endif %}
-  <p>{{ facts.owned_of_series }} {{ progress }}</p>
+  <p>{% if books or not parts %}{{ facts.owned_of_series }} {{ progress }}{% else %}{{ in_parts }}{% endif %} {{ last_read }}</p>
   {% if facts.other_names %}<p class="quiet">Also called {{ facts.other_names|join(", ") }}.</p>{% endif %}
-  {% if facts.part_of %}<p class="quiet">Part of {{ facts.part_of }}.</p>{% endif %}
-  {% if facts.contains %}<p class="quiet">Contains {{ facts.contains|join(", ") }}.</p>{% endif %}
+  {% if above %}<p class="quiet">Part of <a href="/series/{{ above.id }}">{{ above.name }}</a>.</p>{% endif %}
+  {% if contains %}<p class="quiet">Contains {% for part in contains %}<a href="/series/{{ part.id }}">{{ part.name }}</a>{{ "." if loop.last else ", " }}{% endfor %}</p>{% endif %}
   <div><button type="button" class="button" id="mark-read" data-open="/mark-read?series={{ number }}">Mark as read…</button></div>
 </div>
 {% if books|selectattr("owned")|list %}
@@ -21,10 +21,11 @@
   {% endfor %}
 </ul>
 {% endif %}
+{% if books or not parts %}
 <section class="box stack">
   <p><strong>{{ step }}</strong> {{ why }}</p>
   {% if can_start %}<button type="button" class="button main" id="start-next" data-post="/books/{{ can_start }}/status" data-send='{"status": "reading"}'>Start reading</button>{% endif %}
-  {% if not begun and books|length > 1 %}
+  {% if not begun and not facts.any_order and books|length > 1 %}
   <details>
     <summary>Start with another book</summary>
     <form class="row" data-post="/series/{{ number }}/begin">
@@ -36,6 +37,15 @@
     </form>
   </details>
   {% endif %}
+  {% if books|length > 1 %}<label class="check"><input type="checkbox" role="switch" id="any-order" data-switch="/series/{{ number }}/any-order"{% if facts.any_order %} checked{% endif %}>These books can be read in any order</label>{% endif %}
 </section>
 <section class="box">{% with numbered = true, books = places %}{% include "books_table.html" %}{% endwith %}</section>
+{% endif %}
+{% for part in parts %}
+<section class="box stack" aria-labelledby="part-{{ part.id }}">
+  <h2 id="part-{{ part.id }}"><a href="/series/{{ part.id }}">{{ part.name }}</a></h2>
+  {% if part.books %}<p>{{ part.progress }} {{ part.last_read }} <strong>{{ part.step }}</strong> {{ part.why }}</p>
+  {% with numbered = true, books = part.places, number = part.id, facts = part %}{% include "books_table.html" %}{% endwith %}{% endif %}
+</section>
+{% endfor %}
 {% endblock %}

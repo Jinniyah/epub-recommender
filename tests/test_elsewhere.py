@@ -82,9 +82,9 @@ def test_with_something_wrong_nothing_is_saved(borrow, con, typed, problem):
 def test_its_place_in_a_series_counts_for_progress_and_what_comes_next(app, borrow, con, lantern):
     number = con.execute("SELECT id FROM series").fetchone()[0]
     history.change(con, lantern[1], "read", history.date.today())
-    assert picks.next_in_series(con, number) == (lantern[3], "Book 2 comes before this, and the app can't find it in your library.")
+    assert picks.next_in_series(con).get(number) == (lantern[3], "Book 2 comes before this, and the app can't find it in your library.")
     borrow(series="Lantern", number="2")
-    assert picks.next_in_series(con, number) == (lantern[3], "")
+    assert picks.next_in_series(con).get(number) == (lantern[3], "")
     assert "You've read 1 of the 3 you own, and 1 that isn't in your library." in words(app, f"/series/{number}")
 
 
@@ -93,7 +93,7 @@ def test_a_series_that_began_elsewhere_goes_on_with_the_next_owned_book(app, bor
     number = con.execute("SELECT id FROM series").fetchone()[0]
     for place, title in ((1, "Harbor"), (2, "Quillet")):
         borrow(title, series="Lantern", number=str(place))
-    assert picks.next_in_series(con, number) == (owned, "")
+    assert picks.next_in_series(con).get(number) == (owned, "")
     assert app.titles(app.search()) == ["Zarrow"]
     assert "You've read 2 that aren't in your library." in words(app, f"/series/{number}")
 

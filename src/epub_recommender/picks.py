@@ -10,8 +10,9 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from typing import NamedTuple
 
-from . import history
+from . import history, missing
 from .filters import MEDIUM, SHORT_STORIES
+from .lookup import places
 from .ranking import Pick
 from .wishes import NOT_SAID, Wishes
 
@@ -31,6 +32,7 @@ class Book(NamedTuple):
 
 def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wishes, loved: Collection[int] = ()) -> list[Pick]:
     """Without the books that aren't the next one to read in their series. `loved` books count as read.
+    All the books stay of a series that can be read in any order: `fill` takes one of them at a time.
 
     A pick gets a note if a book before it is missing from the library.
     """
@@ -40,7 +42,7 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
     members = defaultdict(list)
     for book in books:
         members[book.series].append(book)
-    parents, starts = {}, {}
+    parents, starts, free = {}, {}, any_order(con)
     for series, parent, start in con.execute("SELECT id, parent_id, entry_work_id FROM series"):
         parents[series], starts[series] = parent, start
     series_of = {book.id: book.series for book in books}
@@ -60,24 +62,62 @@ def in_reading_order(con: sqlite3.Connection, ranked: Sequence[Pick], wishes: Wi
         return _next(members[series], read, owned, begun, starts[series])
 
     following = {series: next_book(series) for series in parents}
-    return [pick if (series := series_of[pick.work_id]) is None else pick._replace(note=_gap(members[series], read, owned, pick.work_id))
+    return [pick if (series := series_of[pick.work_id]) is None or pick.work_id in free
+            else pick._replace(note=_gap(members[series], read, owned, pick.work_id))
             for pick in ranked
-            if series_of[pick.work_id] is None or following[series_of[pick.work_id]] == pick.work_id]
+            if pick.work_id in free or series_of[pick.work_id] is None or following[series_of[pick.work_id]] == pick.work_id]
+
+
+def any_order(con: sqlite3.Connection) -> dict[int, int]:
+    """The books whose series can be read in any order, each with its series."""
+    return dict(con.execute("SELECT w.id, s.id FROM work w JOIN series s ON s.id = w.series_id WHERE s.any_order").fetchall())
 
 
 def next_owned(con: sqlite3.Connection, work: int) -> tuple[int, str] | None:
     """The next book to read after this one in its series, and a note if a book in between isn't owned. None if there is none."""
     [series] = con.execute("SELECT series_id FROM work WHERE id = ?", (work,)).fetchone()
-    return next_in_series(con, series, {work}) if series is not None else None
+    return next_in_series(con, {work}).get(series)
 
 
-def next_in_series(con: sqlite3.Connection, series: int, also_read: Collection[int] = ()) -> tuple[int, str] | None:
-    """The book to read now in this series, as `next_owned`. It isn't owned if the reader wants to start with such a book."""
+def next_in_series(con: sqlite3.Connection, also_read: Collection[int] = ()) -> dict[int, tuple[int, str]]:
+    """The book to read now in every series that has one, as `next_owned`, in one go: a library can have a thousand series.
+
+    It isn't owned if the reader wants to start with such a book, and a universe can start with a book of a smaller series in it.
+    If the order doesn't matter, it's the first unread one, and nothing is said about missing books.
+    """
     books, read, owned, begun = _books(con, also_read)
-    [start] = con.execute("SELECT entry_work_id FROM series WHERE id = ?", (series,)).fetchone()
-    members = [book for book in books if book.series == series]
-    following = _next(members, read, owned, begun, start)
-    return (following, _gap(members, read, owned, following)) if following else None
+    members = defaultdict(list)
+    for book in books:
+        members[book.series].append(book)
+    found = {}
+    for series, start, free in con.execute("SELECT id, entry_work_id, any_order FROM series"):
+        if free:
+            left = [book for book in members[series] if book.id in owned and book.id not in read]
+            if left:
+                found[series] = (min(left, key=lambda book: (book.number is None, book.number, book.id)).id, "")
+        elif following := _next(members[series], read, owned, begun, start):
+            found[series] = (following, _gap(members[series], read, owned, following))
+    return found
+
+
+def gives_away(con: sqlite3.Connection, work: int) -> bool:
+    """Whether the description of this book can tell what happens in earlier ones that the reader isn't done with (SER-5).
+
+    Never for the book to read now, unless one before it is missing.
+    """
+    books, read, _owned, _begun = _books(con)
+    this = next(book for book in books if book.id == work)
+    if this.series is None or work in read or work in any_order(con) or (this.number is not None and this.number <= FIRST):
+        return False
+    if next_in_series(con).get(this.series) == (work, ""):
+        return False
+    others = [book for book in books if book.series == this.series and book.id != work]
+    if this.number is None:  # any other book can come before it
+        return any(book.id not in read for book in others)
+    before = {book.number for book in others if book.number is not None and book.number < this.number}
+    if this.number <= missing.LAST:
+        before |= set(range(FIRST, math.ceil(this.number)))
+    return not before <= places((book.number, book.last_number) for book in others if book.id in read)
 
 
 def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[Book], set[int], set[int], set[int]]:
@@ -90,7 +130,7 @@ def _books(con: sqlite3.Connection, loved: Collection[int] = ()) -> tuple[list[B
         FROM work w ORDER BY w.id""")]
     known = {work: reading for work, reading in history.readings(con).items() if reading.status != "unread"}
     owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
-    return books, {*known, *loved}, owned, {work for work, reading in known.items() if not reading.unwanted} | set(loved)
+    return books, {*known, *loved}, owned, {work for work, reading in known.items() if reading.begun} | set(loved)
 
 
 def _next(books: list[Book], read: Collection[int], owned: Collection[int], begun: Collection[int], start: int | None) -> int | None:
@@ -109,7 +149,7 @@ def _next(books: list[Book], read: Collection[int], owned: Collection[int], begu
 
 def _gap(books: list[Book], read: Collection[int], owned: Collection[int], work: int) -> str:
     """Names the whole numbers between the last book read and this one that aren't owned. Empty if there are none."""
-    number = next(book.number for book in books if book.id == work)
+    number = next((book.number for book in books if book.id == work), None)  # a universe can start in one of its parts
     if number is None or not any(book.id in read for book in books):
         return ""
     done = [book.last_number or book.number for book in books if book.id in read and book.number is not None]
@@ -124,12 +164,18 @@ def _gap(books: list[Book], read: Collection[int], owned: Collection[int], work:
             " and the app can't find them in your library.")
 
 
-def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] = (), gone: Collection[int] = ()) -> list[Pick]:
-    """The best picks to add to those already shown. `gone` books, such as one just marked as read, don't come back."""
+def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] = (), gone: Collection[int] = (),
+         full: bool = False) -> list[Pick]:
+    """The best picks to add to those already shown. `gone` books, such as one just marked as read, don't come back.
+
+    `full`: if nothing else is left, more books of a series that can be read in any order fill the set.
+    """
     people = defaultdict(list)
     for work, person in con.execute("SELECT work_id, person_id FROM work_author"):
         people[work].append(person)
     count = Counter(person for work in shown for person in people[work])
+    free = any_order(con)
+    begun = {free[work] for work in shown if work in free}
     added: list[Pick] = []
     for pick in ranked:
         if len(shown) + len(added) >= PICKS:
@@ -137,8 +183,16 @@ def fill(con: sqlite3.Connection, ranked: Sequence[Pick], shown: Sequence[int] =
         authors = people[pick.work_id]
         if pick.work_id in shown or pick.work_id in gone or any(count[person] >= PER_AUTHOR for person in authors):
             continue
+        if series := free.get(pick.work_id):
+            if series in begun:
+                continue  # one book of a series at a time
+            begun.add(series)
         count.update(authors)
         added.append(pick)
+    if full:
+        used = {*shown, *gone, *(pick.work_id for pick in added)}
+        rest = [pick for pick in ranked if pick.work_id in free and pick.work_id not in used]
+        added += rest[:max(0, PICKS - len(shown) - len(added))]
     return added
 
 
@@ -151,7 +205,7 @@ def pages(con: sqlite3.Connection, ranked: Sequence[Pick], number: int) -> tuple
             break
         shown += more
         done = {pick.work_id for pick in shown}
-        more = fill(con, [pick for pick in ranked if pick.work_id not in done])
+        more = fill(con, [pick for pick in ranked if pick.work_id not in done], full=True)
     return shown, more
 
 

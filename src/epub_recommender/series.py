@@ -340,6 +340,7 @@ def merge(con: sqlite3.Connection, series: int, into: int) -> None:
     con.execute("UPDATE work SET series_id = ? WHERE series_id = ?", (into, series))
     con.execute("UPDATE series SET entry_work_id = (SELECT entry_work_id FROM series WHERE id = ?)"
                 " WHERE id = ? AND entry_work_id IS NULL", (series, into))
+    con.execute("UPDATE series SET any_order = 1 WHERE id = ? AND (SELECT any_order FROM series WHERE id = ?)", (into, series))
     con.execute("INSERT OR IGNORE INTO series_alias SELECT ?, key, name FROM series_alias WHERE series_id = ?", (into, series))
     con.execute("INSERT OR IGNORE INTO series_person SELECT ?, person_id FROM series_person WHERE series_id = ?",
                 (into, series))

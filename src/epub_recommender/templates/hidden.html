@@ -1,0 +1,11 @@
+{# The description and the AI's text of a book whose series the reader isn't that far in. `later` is what the AI says about later on. #}
+{% if book.profile or book.described %}
+<details id="about-{{ book.id }}" class="hidden-text">
+  <summary>Show description. It can give away what happens in earlier books.</summary>
+  <div class="stack">
+    {% if book.profile %}<p>{{ book.profile.hook }}</p>{% endif %}
+    {% if later %}<p><strong>Later in the book or series:</strong> {{ later }}</p>{% endif %}
+    {% if book.described %}<p class="lines">{{ book.described.text }}</p><p class="quiet">From {{ book.described.source }}.</p>{% endif %}
+  </div>
+</details>
+{% endif %}

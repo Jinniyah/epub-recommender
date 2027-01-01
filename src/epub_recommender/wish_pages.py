@@ -83,7 +83,7 @@ def name_wish(number: int):
 @pages.get("/missing")
 def missing_books():
     con, started, page = library(), request.args.get("show") == "started", max(1, request.args.get("pages", 1, int))
-    found = [series for series in missing.find(con) if series.started or not started]
+    found = [series for series in missing.find(con) if not series.any_order and (series.started or not started)]
     shown = found[:SERIES * page]
     return render_template("missing.html", series=[series._asdict() | {"author": missing.author_of(con, series.id)} for series in shown],
                            started=started, total=len(found), books=sum(len(series.gaps) for series in found), page=page,

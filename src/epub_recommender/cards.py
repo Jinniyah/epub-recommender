@@ -80,6 +80,9 @@ def copy_line(copy: Mapping[str, Any]) -> dict[str, Any]:
             "place": place if present else f"{place} (missing at the last scan)"}
 
 
+LATER = "Later in the book or series"
+
+
 def in_words(profile: Profile) -> dict[str, str]:
     """Everything else the profile says, for the book page."""
     def level(scale: str) -> str:
@@ -90,7 +93,7 @@ def in_words(profile: Profile) -> dict[str, str]:
         "Humor": ", ".join(profile["humor_style"]), "Pace": level("pacing"), "Characters": level("characterization"),
         "Reading weight": level("reading_weight"), "Politics": level("politics"), "Emotion": level("emotional_intensity"),
         "Set in": f"{profile['world']}, {profile['era']}", "Ending": profile["ending"],
-        "Content warnings": ", ".join(profile["content_warnings"]) or "none", "Later in the book or series": profile["changes_over_time"],
+        "Content warnings": ", ".join(profile["content_warnings"]) or "none", LATER: profile["changes_over_time"],
     }
     if profile["work_type"] == "nonfiction":
         facts["About"] = ", ".join(profile["nonfiction"][part] for part in ("subject", "kind", "depth"))

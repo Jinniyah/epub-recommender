@@ -73,6 +73,14 @@ class Browser:
         self._tell("Browser.close")
 
 
+def _text(file: Path) -> str:
+    """Empty while Edge is still writing it: the file is locked then."""
+    try:
+        return file.read_text()
+    except OSError:
+        return ""
+
+
 @contextmanager
 def browsing(program: Path, address: str) -> Iterator[Browser]:
     with tempfile.TemporaryDirectory(prefix="book-test-", ignore_cleanup_errors=True) as folder:
@@ -80,10 +88,10 @@ def browsing(program: Path, address: str) -> Iterator[Browser]:
                                    stderr=subprocess.DEVNULL)
         try:
             port, end = Path(folder, "DevToolsActivePort"), time.monotonic() + PATIENCE
-            while not (port.is_file() and port.read_text().count("\n")):
+            while not _text(port).count("\n"):
                 assert time.monotonic() < end, "Edge didn't start"
                 time.sleep(0.02)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port.read_text().split()[0]}/json/list", timeout=PATIENCE) as answer:
+            with urllib.request.urlopen(f"http://127.0.0.1:{_text(port).split()[0]}/json/list", timeout=PATIENCE) as answer:
                 page = next(one for one in json.load(answer) if one["type"] == "page")
             with connect(page["webSocketDebuggerUrl"], max_size=None) as line:
                 browser = Browser(line, address)

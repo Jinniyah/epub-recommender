@@ -213,7 +213,7 @@ def test_the_readers_start_still_counts_when_only_another_book_was_turned_down(c
     add_row(con, "reading_event", work_id=works[0], kind="didnt_finish", source="manual")
     assert left(*works) == [works[1]]
     con.execute("UPDATE series SET entry_work_id = ?", (works[2],))
-    assert left(*works) == [works[2]] and picks.next_in_series(con, lantern) == (works[2], "")
+    assert left(*works) == [works[2]] and picks.next_in_series(con).get(lantern) == (works[2], "")
 
 
 def test_a_universe_goes_on_when_its_start_was_turned_down(con, add, lantern, left):

@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import random
 import sqlite3
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection
 from datetime import date
 from typing import NamedTuple
@@ -69,11 +69,14 @@ def _pools(con: sqlite3.Connection, settings: Config) -> dict[str, dict[int, Pic
     loved = {work for works in tastes.find_loved(con, preferences).values() for work in works}
     allowed = picks.in_reading_order(con, [Pick(work, 0.0, [], []) for work in profiles], silent, loved)
     pools: dict[str, dict[int, Pick]] = {}
+    free = picks.any_order(con)
     for name in settings.app.daily_picks:
         wanted = genres(name)
         taken = {work for pool in pools.values() for work in pool}
+        series = {free[work] for work in taken if work in free}  # one slot at most shows a book of such a series
         pools[name] = {pick.work_id: pick for pick in allowed
-                       if profiles[pick.work_id]["genre_primary"] in wanted and pick.work_id not in taken}
+                       if profiles[pick.work_id]["genre_primary"] in wanted and pick.work_id not in taken
+                       and free.get(pick.work_id) not in series}
     return pools
 
 
@@ -86,7 +89,10 @@ def _choose(con: sqlite3.Connection, books: Collection[int], chance: random.Rand
     listed = [work for work in history.tbr(con) if work in fresh]
     if listed and chance.random() < TBR_CHANCE:
         return chance.choices(listed, [len(listed) - place for place in range(len(listed))])[0]
-    return chance.choice(fresh)
+    free, groups = picks.any_order(con), defaultdict(list)
+    for work in fresh:  # a long series that can be read in any order has no better chance than one book
+        groups[free.get(work, -work)].append(work)
+    return chance.choice(chance.choice(list(groups.values())))
 
 
 def _logged(con: sqlite3.Connection, name: str, day: date) -> list[int]:
