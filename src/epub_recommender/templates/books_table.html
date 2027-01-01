@@ -9,7 +9,7 @@
     <td class="title">{% if book.id %}<a id="book-{{ book.id }}" href="/books/{{ book.id }}">{{ book.title }}</a>{% else %}Book {{ book.place }}{% endif %}</td>
     <td>{{ book.formats or "Not in your library" }}</td>
     <td>{% if book.gap %}<div class="row">{{ wish_button(number, facts.name, book.gap) }}
-      {% if not book.id or book.now == "unread" %}<button type="button" class="button" id="elsewhere-{{ book.gap.number }}" aria-label="I've read book {{ book.gap.number }} of {{ facts.name }}" data-open="/elsewhere?series={{ number }}&amp;number={{ book.gap.number }}">I've read it</button>{% endif %}</div>{% endif %}{% if book.id %}{{ status(book.id, book.title, book.now, owned=book.owned) }}{% endif %}</td>
+      {% if not book.id or book.now == "unread" %}<button type="button" class="button" id="elsewhere-{{ number }}-{{ book.gap.number }}" aria-label="I've read book {{ book.gap.number }} of {{ facts.name }}" data-open="/elsewhere?series={{ number }}&amp;number={{ book.gap.number }}">I've read it</button>{% endif %}</div>{% endif %}{% if book.id %}{{ status(book.id, book.title, book.now, owned=book.owned) }}{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

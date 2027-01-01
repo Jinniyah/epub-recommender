@@ -80,4 +80,13 @@
   {% endfor %}
 </section>
 {% endif %}
+{% if any_order %}
+<section class="box stack">
+  <h2>Series to read in any order</h2>
+  {% for series in any_order %}
+  <div class="row between"><p><a href="/series/{{ series.id }}">{{ series.name }}</a></p>
+    <button type="button" class="button" id="undo-order-{{ series.id }}" aria-label="Read {{ series.name }} by its numbers again" data-post="/series/{{ series.id }}/any-order" data-send='{"on": false}'>Undo</button></div>
+  {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

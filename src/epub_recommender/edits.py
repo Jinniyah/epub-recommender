@@ -307,6 +307,11 @@ def starts(con: sqlite3.Connection) -> list[Facts]:
                                              " ORDER BY s.name COLLATE NOCASE")]
 
 
+def any_order(con: sqlite3.Connection) -> list[Facts]:
+    """Every series that the reader can read in any order."""
+    return [dict(row) for row in con.execute("SELECT id, name FROM series WHERE any_order ORDER BY name COLLATE NOCASE")]
+
+
 NAMES = {"title": "Title", "authors": "Author", "series": "Series", "number": "Number in the series", "description": "Description"} | SCORES
 
 

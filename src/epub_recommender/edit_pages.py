@@ -75,7 +75,8 @@ def changes():
         renames.save_list(con, names_list())
     for_libib = libib_changes.entries(con)
     found, books, names = edits.changes(con), waiting(con), max(1, request.args.get("names", 1, int))
-    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS,
+    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con),
+                           any_order=edits.any_order(con), page=most // ROWS,
                            books=books[:BOOKS * names], waiting=len(books),
                            names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None,
                            csv=names_list(), renamed=renames.latest(con, BOOKS), libib=for_libib,

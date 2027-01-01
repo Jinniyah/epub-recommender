@@ -127,7 +127,7 @@ def finished(work: int, change: int = 0, here: bool = False, answer: int = 0, pr
     """
     con = library()
     row, following = history.last_finish(con, work), picks.next_owned(con, work)
-    offer = {"id": following[0], "title": title_of(following[0]), "note": following[1],
+    offer = {"id": following[0], "title": title_of(following[0]), "note": following[1], "any_order": work in picks.any_order(con),
              "tbr": following[0] in history.tbr(con)} if row["rating"] == history.LOVED and following else None
     more = "" if here else render_template("read_it.html", event=row, opinions=OPINIONS, today=date.today().isoformat(),
                                            since=change, answer=answer,

@@ -25,7 +25,7 @@
 <section class="box stack">
   <p><strong>{{ step }}</strong> {{ why }}</p>
   {% if can_start %}<button type="button" class="button main" id="start-next" data-post="/books/{{ can_start }}/status" data-send='{"status": "reading"}'>Start reading</button>{% endif %}
-  {% if not begun and books|length > 1 %}
+  {% if not begun and not facts.any_order and books|length > 1 %}
   <details>
     <summary>Start with another book</summary>
     <form class="row" data-post="/series/{{ number }}/begin">
@@ -37,6 +37,7 @@
     </form>
   </details>
   {% endif %}
+  {% if books|length > 1 %}<label class="check"><input type="checkbox" role="switch" id="any-order" data-switch="/series/{{ number }}/any-order"{% if facts.any_order %} checked{% endif %}>These books can be read in any order</label>{% endif %}
 </section>
 <section class="box">{% with numbered = true, books = places %}{% include "books_table.html" %}{% endwith %}</section>
 {% endif %}

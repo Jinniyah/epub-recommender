@@ -18,6 +18,7 @@ from .page_tools import library, saved, sent_data, tools
 pages = Blueprint("finding", __name__)
 HITS = 10  # of each kind, for each "Show more"
 ROWS = 30
+NAMED = 5  # titles, where any book of a series can be read
 Facts = lookup.Facts
 
 
@@ -72,7 +73,17 @@ def series(number: int):
                            contains=con.execute("SELECT id, name FROM series WHERE parent_id = ? ORDER BY name", (number,)).fetchall(),
                            begun=any(book["begun"] for book in books),
                            start=con.execute("SELECT entry_work_id FROM series WHERE id = ?", (number,)).fetchone()[0],
-                           **next_step(books, picks.next_in_series(con).get(number), [book for part in parts for book in part["books"]]))
+                           **next_step(books, picks.next_in_series(con).get(number), [book for part in parts for book in part["books"]],
+                                       facts["any_order"]))
+
+
+@pages.post("/series/<int:number>/any-order")
+def set_any_order(number: int):
+    con, on = library(), sent_data(on=False)["on"]
+    with con:
+        con.execute("UPDATE series SET any_order = ? WHERE id = ?", (on, saved(number, "series")))
+    return jsonify(message="The app can suggest any of these books now." if on else "The app goes by the numbers again.",
+                   undo={"url": f"/series/{number}/any-order", "data": {"on": not on}})
 
 
 @pages.post("/series/<int:number>/begin")
@@ -116,7 +127,7 @@ def _parts(con: sqlite3.Connection, number: int) -> list[Facts]:
         mine = [books[book["id"]] for book in part["books"]]
         parts.append(part | {"books": mine, "places": _with_gaps(mine, [gaps[part["id"]]] if part["id"] in gaps else []),
                              "progress": progress(mine), "last_read": last_read(mine)}
-                     | next_step(mine, following.get(part["id"]), list(books.values())))
+                     | next_step(mine, following.get(part["id"]), list(books.values()), part["any_order"]))
     return parts
 
 
@@ -166,6 +177,9 @@ def progress(books: Sequence[Facts]) -> str:
         return f"You've read {owned} of the {sum(book['owned'] for book in books)} you own{f', and {others}' if others else ''}."
     if others:
         return f"You've read {others}."
+    if any(book["now"] == "didnt_finish" for book in books) and not any(book["owned"] and book["now"] != "didnt_finish" for book in books):
+        owned = sum(book["owned"] for book in books)
+        return f"You gave up on {owned} of the {owned} you own." if owned else "You gave up on every book you tried."
     return "You've started this series." if any(book["begun"] for book in books) else "You haven't started this series."
 
 
@@ -175,7 +189,8 @@ def last_read(books: Sequence[Facts]) -> str:
     return f"Last read in {day if len(day) == 4 else f'{history.about(day):%B %Y}'}." if day else ""
 
 
-def next_step(books: Sequence[Facts], following: tuple[int, str] | None, others: Sequence[Facts] = ()) -> Facts:
+def next_step(books: Sequence[Facts], following: tuple[int, str] | None, others: Sequence[Facts] = (),
+              any_order: bool = False) -> Facts:
     """The book to read now and why. `can_start` is that book, if a button can start it. `others` are the books of smaller series."""
     def named(book: Facts) -> str:
         return (f"book {book['place']}, " if book["series_number"] is not None else "") + book["title"]
@@ -186,6 +201,10 @@ def next_step(books: Sequence[Facts], following: tuple[int, str] | None, others:
         why = ("No unread book that you own has a number that says it comes next." if any(number is not None for number in left)
                else "The app doesn't know the order." if left else "No book that you own is left to read.")
         return {"step": "No next book.", "why": why, "can_start": None}
+    if any_order:
+        left = [f"“{book['title']}”" for book in books if book["owned"] and book["now"] in ("unread", "tbr")]
+        named_ones = ", ".join(left[:NAMED]) + (f", and {len(left) - NAMED} more" if len(left) > NAMED else "")
+        return {"step": "Read any of these:" if len(left) > 1 else "One is left:", "why": f"{named_ones}.", "can_start": None}
     book, note = next((book for book in books if book["id"] == following[0]), None), following[1]
     if book is None:
         book = next(book for book in others if book["id"] == following[0])
