@@ -307,7 +307,8 @@ def restore_backup(args: argparse.Namespace) -> None:
         print(f"The database that was there is damaged. Its remains are kept as {done.before}. Files that the app renamed after the backup"
               f" aren't in its list of old names any more, so first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)} if you still need that.")
     elif done.forgotten:
-        print(f"{done.forgotten} files were added and renamed after this backup. Their old names aren't in the list of old names any more.")
+        print(f"The list of old names has lost {done.forgotten} that the backup doesn't know about. "
+              f"If you still need them, first make a copy of {db.DATABASE_PATH.with_name(renames.FILE)}.")
 
 
 def _answer(question: str) -> str:

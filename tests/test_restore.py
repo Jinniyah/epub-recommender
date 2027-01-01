@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 from builders import add_copy, add_row, add_work, correct, make_epub
 
-from epub_recommender import catalog, db, export, history, renames, restore, scanner, wish_list
+from epub_recommender import catalog, db, export, history, renames, restore, scanner, spending, wish_list
 from epub_recommender.cli import main
 from epub_recommender.common.csv_files import read_csv
 from epub_recommender.config import Library, Source
@@ -87,6 +87,7 @@ def test_a_restore_is_refused_while_the_app_has_the_database_open(database, chan
 @pytest.mark.parametrize("damage, message", [
     (lambda path: path.write_bytes(b"not a database" * 1000), "damaged"),
     (lambda path: _set_version(path, 9999), "newer version"),
+    (lambda path: path.write_bytes(b""), "empty"),
 ])
 def test_a_backup_that_cant_be_used_is_refused_and_nothing_changes(database, change, damage, message):
     change(add_work, "Harbor")
@@ -96,6 +97,34 @@ def test_a_backup_that_cant_be_used_is_refused_and_nothing_changes(database, cha
     with pytest.raises(AppError, match=message):
         restore.restore(database, backup)
     assert everything(database) == before and not leftovers(database)
+
+
+def test_a_problem_while_filling_the_new_database_never_calls_the_present_one_damaged(database, change, monkeypatch):
+    change(add_work, "Harbor")
+    backup = db.backup(database, 7)
+    before = everything(database)
+
+    def fail(*args):
+        raise sqlite3.IntegrityError
+    monkeypatch.setattr(renames, "carry_over", fail)
+    with pytest.raises(sqlite3.IntegrityError):
+        restore.restore(database, backup)
+    assert everything(database) == before and not leftovers(database)
+    assert list(backup.parent.iterdir()) == [backup]
+
+
+def test_what_the_ai_cost_since_the_backup_still_counts(database, change):
+    def pay(con, cost):
+        add_row(con, "cost_log", purpose="profile", provider="openai", model="pretend", tokens_in=1, tokens_out=1, cost_usd=cost)
+    change(pay, 0.25)
+    backup = db.backup(database, 7)
+    change(pay, 0.25)  # the same again, within the same second
+    change(pay, 0.5)
+    done = restore.restore(database, backup)
+    assert change(spending.this_month) == 1
+    change(pay, 2)
+    restore.restore(database, done.before)
+    assert change(spending.this_month) == 3
 
 
 def _set_version(path, number):
@@ -187,6 +216,29 @@ def test_old_names_of_files_added_after_the_backup_are_counted(tmp_path, databas
     scan()
     rename(change, tmp_path / "library", OLD, NEW)
     assert restore.restore(database, backup).forgotten == 1
+
+
+def test_a_new_name_that_was_another_books_in_the_backup_never_merges_the_two(tmp_path, database, change, scan):
+    root = tmp_path / "library"
+    first, second, moved = (os.path.join("Books", f"Doe, Ann — {title}.epub") for title in ("Harbor", "Quillet", "Quillet (2)"))
+    make_epub(root / first, title="Harbor", author="Ann Doe")
+    make_epub(root / second, title="Quillet, longer", author="Ann Doe")
+    scan()
+    change(history.change, 1, "loved", TODAY)
+    change(history.change, 2, "didnt_finish", TODAY)
+    backup = db.backup(database, 7)
+    os.rename(root / second, root / moved)
+    scan()
+    rename(change, root, first, second)
+    last = os.path.join("Books", "Doe, Ann — Zarrow.epub")
+    rename(change, root, second, last)
+    assert restore.restore(database, backup).forgotten == 2
+    scan()
+    with closing(db.connect(database)) as con:
+        present = {tuple(row) for row in con.execute("SELECT path, work_id FROM copy WHERE status = 'present'")}
+        known = history.readings(con)
+    assert present == {(last, 1), (moved, 2)}
+    assert (known[1].rating, known[2].status) == (5, "didnt_finish")
 
 
 # ---- The commands

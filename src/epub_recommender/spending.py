@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -87,3 +88,13 @@ def record(con: sqlite3.Connection, purpose: str, settings: Llm, usage: Usage) -
     con.execute("INSERT INTO cost_log (purpose, provider, model, tokens_in, tokens_out, cost_usd) VALUES (?, ?, ?, ?, ?, ?)",
                 (purpose, settings.provider, settings.model, usage.tokens_in, usage.tokens_out,
                  model_for(settings).cost(usage)))
+
+
+def carry_over(con: sqlite3.Connection, restored: sqlite3.Connection) -> None:
+    """After an older backup took the place of `con`: what was paid since still counts for the monthly limit."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'cost_log'").fetchone():
+        return  # from before the app used an AI
+    columns = "purpose, provider, model, tokens_in, tokens_out, cost_usd, created_at"
+    paid, known = (Counter(map(tuple, each.execute(f"SELECT {columns} FROM cost_log ORDER BY id"))) for each in (con, restored))
+    with restored:
+        restored.executemany(f"INSERT INTO cost_log ({columns}) VALUES (?, ?, ?, ?, ?, ?, ?)", (paid - known).elements())

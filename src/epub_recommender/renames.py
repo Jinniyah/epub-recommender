@@ -276,7 +276,7 @@ def settle(con: sqlite3.Connection, settings: Config) -> bool:
 
 
 def carry_over(con: sqlite3.Connection, restored: sqlite3.Connection) -> int:
-    """After an older backup took the place of `con`: tell it about the files renamed since. Returns how many it can't know."""
+    """After an older backup took the place of `con`: tell it about the files renamed since. Returns how many of those it can't know."""
     def key(row: sqlite3.Row) -> tuple[str, str, str]:
         return row["old_path"], row["new_path"], row["renamed_at"]
     if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'renamed_file'").fetchone():
@@ -285,8 +285,10 @@ def carry_over(con: sqlite3.Connection, restored: sqlite3.Connection) -> int:
     for row in con.execute("SELECT * FROM renamed_file ORDER BY id").fetchall():
         if key(row) in known:
             continue
-        copy = restored.execute("SELECT id FROM copy WHERE path = ?", (row["old_path"],)).fetchone()
-        if copy is None:  # the file was added after the backup
+        # Not known there: a file that was added or moved since. The next scan finds the moved ones
+        copy = restored.execute("SELECT id FROM copy WHERE path = ? AND id = ?", (row["old_path"], row["copy_id"])).fetchone()
+        # In the backup, another book can still have the new name
+        if copy is None or restored.execute("SELECT 1 FROM copy WHERE path = ? AND id <> ?", (row["new_path"], copy["id"])).fetchone():
             unknown += row["done"]
             continue
         with restored:

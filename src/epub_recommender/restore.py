@@ -12,10 +12,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from . import db, renames
+from . import db, renames, spending
 from .errors import AppError
 
 IN_USE = "The app or a scan is using the database. Press Exit in the app, or wait until the scan is done, then try again. Nothing was changed."
+
+
+class Damaged(Exception):
+    """The present database itself can't be read."""
 
 
 class Backup(NamedTuple):
@@ -27,7 +31,7 @@ class Backup(NamedTuple):
 class Restored(NamedTuple):
     before: Path | None  # the database as it was. None if there was none
     damaged: bool  # that one
-    forgotten: int  # old file names that the list of renamed files doesn't know any more
+    forgotten: int  # renames since the backup that the list of old names doesn't know any more
 
 
 def backups(database: Path) -> list[Backup]:
@@ -40,6 +44,8 @@ def _inside(path: Path) -> str:
     try:
         # As one that never changes, so looking at a backup doesn't put other files beside it
         with closing(sqlite3.connect(f"{path.resolve().as_uri()}?immutable=1", uri=True)) as con:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'copy'").fetchone():
+                return "empty"
             books = con.execute("SELECT count(*) FROM work").fetchone()[0]
             known = con.execute("SELECT count(DISTINCT work_id) FROM reading_event").fetchone()[0]
     except sqlite3.OperationalError:
@@ -62,11 +68,10 @@ def restore(database: Path, backup: Path) -> Restored:
         try:
             damaged, forgotten = False, _keep(database, before, new)
         except sqlite3.OperationalError as error:
-            _remove(before)
             if error.sqlite_errorname.startswith(("SQLITE_BUSY", "SQLITE_LOCKED")):
                 raise AppError(IN_USE) from None
             raise
-        except sqlite3.DatabaseError:
+        except Damaged:
             damaged, forgotten = True, 0
             _keep_damaged(database, before)
         try:
@@ -87,31 +92,44 @@ def _ready(backup: Path, new: Path) -> None:
     try:
         with closing(sqlite3.connect(new)) as con:
             healthy = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            filled = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'copy'").fetchone()
     except sqlite3.DatabaseError:
-        healthy = False
-    if not healthy:
-        raise AppError("That backup is damaged, so it can't be used. Nothing was changed. Choose another one.")
+        healthy = filled = False
+    if not healthy or not filled:
+        raise AppError(f"That backup is {'empty' if healthy else 'damaged'}, so it can't be used. Nothing was changed. Choose another one.")
     db.migrate(new)
 
 
 def _keep(database: Path, before: Path, new: Path) -> int:
-    """Save the database as it is now, and tell the new one which files were renamed since."""
+    """Save the database as it is now, and tell the new one what the AI cost and which files were renamed since."""
     before.parent.mkdir(exist_ok=True)
-    with closing(db.connect(database)) as con:
-        con.execute("PRAGMA busy_timeout = 1000")
-        # Fails if another program has it open. It also puts everything into the one file, and removes those beside it
-        con.execute("PRAGMA journal_mode = DELETE")
-        with closing(sqlite3.connect(before)) as copy:
-            con.backup(copy)
-            if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-                raise sqlite3.DatabaseError("damaged")
-        with closing(db.connect(new)) as restored:
-            return renames.carry_over(con, restored)
+    unfinished = before.with_suffix(".tmp")  # so half a copy never looks like a backup
+    try:
+        with closing(sqlite3.connect(database)) as con:
+            con.row_factory = sqlite3.Row
+            try:
+                con.execute("PRAGMA busy_timeout = 1000")
+                # Fails if another program has it open. It also puts everything into the one file, and removes those beside it
+                con.execute("PRAGMA journal_mode = DELETE")
+                with closing(sqlite3.connect(unfinished)) as copy:
+                    con.backup(copy)
+                    if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                        raise Damaged
+            except sqlite3.OperationalError:  # in use, or the disk is full
+                raise
+            except sqlite3.DatabaseError:
+                raise Damaged from None
+            with closing(db.connect(new)) as restored:
+                spending.carry_over(con, restored)
+                forgotten = renames.carry_over(con, restored)
+        unfinished.replace(before)
+        return forgotten
+    finally:
+        _remove(unfinished)
 
 
 def _keep_damaged(database: Path, before: Path) -> None:
     """As it is, with the files beside it: another program may still save something from it."""
-    _remove(before)
     for end in ("", "-wal", "-shm"):
         if (part := Path(f"{database}{end}")).exists():
             shutil.copy2(part, f"{before}{end}")
