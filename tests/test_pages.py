@@ -1120,8 +1120,8 @@ def universe(add, con):
     books = {title: add(title, series="Lantern", number=number) for title, number in
              (("Harbor", 1), ("Quillet", 2), ("Zarrow", 3), ("Ottermere", 4), ("Plumwick", None))}
     books["Fennimore"] = add("Fennimore", series="Lantern Nights", number=1)
-    books["Gone"] = add("Gone", series="Lantern", number=6, copies=())
-    books["Alone"] = add("Alone")
+    books["Tarnwickle"] = add("Tarnwickle", series="Lantern", number=6, copies=())
+    books["Brindlecote"] = add("Brindlecote")
     for title, choice in (("Quillet", "read"), ("Zarrow", "didnt_finish"), ("Ottermere", "reading")):
         history.change(con, books[title], choice, date.today())
     with con:
