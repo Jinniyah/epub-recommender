@@ -10,12 +10,13 @@
   {% if total %}
   <p>{{ "{:,}".format(total) }} changed {{ "detail" if total == 1 else "details" }}.</p>
   <table>
-    <thead><tr><th scope="col">Book</th><th scope="col">What you changed</th><th scope="col">It was</th><th scope="col">Now</th><td></td></tr></thead>
+    <thead><tr><th scope="col">Book</th><th scope="col">What you changed</th><th scope="col">It was</th><th scope="col">Now</th><th scope="col">For Libib?</th><td></td></tr></thead>
     <tbody>
       {% for change in changes %}
       <tr>
         <td class="title"><a id="{{ change.id }}-{{ change.field }}" href="/books/{{ change.id }}">{{ change.title }}</a></td>
         <td>{{ change.name }}</td><td>{{ change.was }}</td><td><strong>{{ change.now }}</strong></td>
+        <td class="quiet">{% if change.field not in libib_fields %}Stays in the app{% elif libib[change.id].rows %}Can go to Libib{% else %}Can't: {{ libib[change.id].why_not }}{% endif %}</td>
         <td><button type="button" class="button" id="undo-{{ change.id }}-{{ change.field }}" aria-label="Undo the {{ change.name|lower }} of {{ change.title }}"
                     data-post="/books/{{ change.id }}/changes/{{ change.field }}/undo" data-send="{}">Undo</button></td>
       </tr>
@@ -25,10 +26,23 @@
   {% if more %}<p>Showing {{ changes|length }} of {{ total }}.</p><a class="button" data-more href="?pages={{ page + 1 }}&amp;names={{ names }}#{{ more }}">Show more</a>{% endif %}
   {% else %}<p>You haven't corrected any details. To correct a book, open it and choose “Edit details”.</p>{% endif %}
 </section>
+{% if libib %}
+<section class="box stack">
+  <h2>Update Libib</h2>
+  <p>{{ libib_books }} of {{ libib|length }} {{ "book" if libib|length == 1 else "books" }} with a corrected title, author, series or number can go to Libib. The app saves a file, and you import it in Libib.</p>
+  {% if libib_books %}
+  <p class="note">Import one book first and look at it in Libib. Libib doesn't say whether an import changes a book or adds a second one, or what it does with an empty field, such as a series you removed.</p>
+  <div class="row">
+    <button type="button" class="button main" id="libib-first" data-post="/changes/libib-csv" data-send='{"first": true}'>Save a CSV with one book</button>
+    {% if libib_books > 1 %}<button type="button" class="button" id="libib-all" data-post="/changes/libib-csv" data-send="{}">Save a CSV with all {{ libib_books }}</button>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
 {% if waiting %}
 <section class="box stack">
   <h2>File names waiting for your OK</h2>
-  <p>{{ "{:,}".format(waiting) }} {{ "book has a file name" if waiting == 1 else "books have file names" }} that don't match what you corrected or accepted. Each OK renames the files of one book on your disk. You can undo it.</p>
+  <p>{{ "{:,}".format(waiting) }} {{ "book has a file name that doesn't" if waiting == 1 else "books have file names that don't" }} match what you corrected or accepted. Each OK renames the files of one book on your disk. You can undo it.</p>
   {% for book in books %}
   <div class="row between waiting">
     <div class="stack"><p><a id="names-{{ book.work }}" href="/books/{{ book.work }}">{{ book.title }}</a>, {{ book.files|length }} {{ "file" if book.files|length == 1 else "files" }}</p>{{ file_names(book.files) }}</div>

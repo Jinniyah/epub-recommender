@@ -1027,3 +1027,15 @@ def test_the_next_book_after_a_loved_one_can_go_on_the_tbr_list(app, add):
     offer = app.post(f"/books/{first}/status", status="loved").json["more"]
     press(app, offer, "Add to TBR")
     assert f'href="/books/{second}"' in app.get("/tbr").text
+
+
+def test_changes_say_what_can_go_to_libib_and_save_it(app, con, editable, tmp_path):
+    book = editable()
+    app.post(f"/books/{book}/edit", **form_of(app.get(f"/books/{book}/edit").text) | {"title": "Quiet Lake", "violence": "3"})
+    assert "Can't: it isn&#39;t in Libib" in app.get("/changes").text and "0 of 1 book" in app.get("/changes").text
+    with con:
+        add_row(con, "libib_row", libib_id="1", work_id=book, data=json.dumps({"title": "Harbor", "ean_isbn13": "9780000000002"}))
+    page = app.get("/changes").text
+    assert "Can go to Libib" in page and "Stays in the app" in page and "Save a CSV with one book" in page and "Save a CSV with all" not in page
+    assert "Saved “Quiet Lake” as" in app.post("/changes/libib-csv", first=True).json["message"]
+    assert "Quiet Lake" in (tmp_path / "libib_changes.csv").read_text(encoding="utf-8-sig")

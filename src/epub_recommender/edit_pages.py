@@ -6,7 +6,7 @@ from typing import Any
 
 from flask import Blueprint, jsonify, render_template, request
 
-from . import cards, edits, enrich, lookup, profiles, renames
+from . import cards, edits, enrich, libib_changes, lookup, profiles, renames
 from .page_tools import library, saved, sent_data, title_of, tools
 from .rename_pages import names_list, waiting
 
@@ -71,10 +71,20 @@ def changes():
     con, most = library(), ROWS * max(1, request.args.get("pages", 1, int))
     if renames.settle(con, tools().settings):
         renames.save_list(con, names_list())
+    for_libib = libib_changes.entries(con)
     found, books, names = edits.changes(con), waiting(con), max(1, request.args.get("names", 1, int))
     return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS, books=books[:BOOKS * names], waiting=len(books),
-                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(), renamed=renames.latest(con, BOOKS),
+                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(), renamed=renames.latest(con, BOOKS), libib=for_libib,
+                           libib_fields=libib_changes.FIELDS, libib_books=sum(bool(entry.rows) for entry in for_libib.values()),
                            more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
+
+
+@pages.post("/changes/libib-csv")
+def save_for_libib():
+    path = tools().database.with_name(libib_changes.FILE)
+    books = libib_changes.save(library(), path, sent_data(first=False)["first"])
+    what = f"“{books[0]}”" if len(books) == 1 else f"{len(books)} books"
+    return jsonify(message=f"Saved {what} as {path.parent.name}\\{path.name}. Import the file in Libib, then look there whether it changed the book or added a second one.", stay=True)
 
 
 @pages.post("/books/<int:work>/changes/<field>/undo")
