@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ "All done" if finished else "Some files were skipped" }}{% endblock %}
+{% block main %}
+<h1>{% if finished %}All done{% else %}{{ total }} {{ "file" if total == 1 else "files" }} renamed, {{ skipped|length }} skipped{% endif %}</h1>
+<section class="box stack">
+  <p><strong>Saved:</strong> the details of {{ title }}.</p>
+  <p><strong>Renamed:</strong> {{ renamed }}.</p>
+  {% for what, problem in skipped %}
+  {% if finished %}<p><strong>Left alone:</strong> the {{ what }} keeps its old name. You can rename it any time from Your changes.</p>
+  {% else %}<p class="note"><strong>Skipped:</strong> the {{ what }}, because {{ problem }}.</p>{% endif %}
+  {% endfor %}
+  {% if skipped and not finished %}<p>You can leave it as it is. It still works under its old name.</p>{% endif %}
+  {% if total %}<p>If you copy this library somewhere else by hand, the old names stay there. The list of old and new names is in <strong>{{ csv.parent.name }}\{{ csv.name }}</strong>.{% if not listed %} That list is open in another program now. Close it, and the next rename brings it up to date.{% endif %}</p>{% endif %}
+</section>
+<div class="row">
+  {% if finished %}<a class="button main" href="/books/{{ work }}">Open the book</a><a class="button" href="/changes">See your changes</a>
+  {% else %}<a class="button main" href="?done=1">OK, I'm done</a>
+  {% if left %}<button type="button" class="button" id="again" data-post="/books/{{ work }}/rename" data-send='{"after": {{ number }}, "names": {{ left|tojson }}}'>Try {{ "the skipped one" if skipped|length == 1 else "the skipped ones" }} again</button>{% endif %}{% endif %}
+  {% if total %}<button type="button" class="button" id="undo-renames" data-post="/renames/{{ number }}/undo" data-send='{"go": true}'>Undo the renames</button>{% endif %}
+</div>
+{% endblock %}

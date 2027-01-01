@@ -149,6 +149,8 @@ def take_back(con: sqlite3.Connection, number: int) -> None:
     work, detail = row["work_id"], json.loads(row["detail"])
     before, after = detail["corrections"]
     start, merged = detail["start"], detail["merged"]
+    if con.execute("SELECT 1 FROM event_log WHERE kind = 'renamed' AND work_id = ? AND id > ? AND json_array_length(detail, '$.rows') > 0", (work, number)).fetchone():
+        raise AppError("The files were renamed after that. Undo the details one by one on the page “Your changes”.")
     if _values(corrections.of(con, work)) != _values(after) or start and _start_of(con, start[0]) != start[2]:
         raise AppError("That can't be undone any more, because the book was changed again.")
     try:
@@ -171,9 +173,14 @@ def _values(rows: Mapping[str, Facts]) -> Facts:
 
 
 def _work_out(con: sqlite3.Connection, work: int, fields: Any, merged: bool) -> None:
-    """What a scan does after reading the files, so an edit and the next scan always agree."""
+    """The same as a scan does after reading the files, so an edit and the next scan always agree."""
     if not merged and not {*fields} & {*corrections.NAMED, *corrections.PLACED}:
         return
+    work_out(con, work)
+
+
+def work_out(con: sqlite3.Connection, work: int) -> None:
+    """Brings the whole catalog in line with the copies and the corrections, after something about this book changed."""
     before = _series_of(con, work)
     catalog.update_works(con)
     series.place_works(con)

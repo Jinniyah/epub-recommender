@@ -26,7 +26,7 @@
 - Reading history = dated events, partial or unknown dates allowed; status derived (ADR-005).
 - Files on disk are the source of truth; the epub-to-audio log is a hint (ADR-002).
 - Deleted file → "missing"; Libib `deleted`/`removed` → "withdrawn". Never delete history.
-- Normalize (NFC, apostrophes, dashes, retailer clutter) for matching only — never rename library files.
+- Normalize (NFC, apostrophes, dashes, retailer clutter) for matching only — a matching key never becomes a file name. Library files are only renamed by `renames.py`, after an OK per book; never overwritten, moved, deleted or edited (ADR-002).
 - Recommendations require an owned, present copy (ADR-005).
 
 ## LLM (ADR-006, 007)

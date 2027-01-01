@@ -6,11 +6,13 @@ from typing import Any
 
 from flask import Blueprint, jsonify, render_template, request
 
-from . import cards, edits, enrich, lookup, profiles
+from . import cards, edits, enrich, lookup, profiles, renames
 from .page_tools import library, saved, sent_data, title_of, tools
+from .rename_pages import names_list, waiting
 
 pages = Blueprint("edit", __name__)
 ROWS = 30  # for each "Show more"
+BOOKS = 10  # with names that wait for an OK
 FROM = {"filename": "From the file name.", "folder": "From the folder name.", "file": "From inside the file.", "libib": "From Libib.",
         "ai": "From the AI."}
 FIELDS = {field: "" for field in ("title", "authors", "series", "number", "start", "description", *cards.SCORES)}
@@ -33,6 +35,7 @@ def edit_book(number: int):
 @pages.post("/books/<int:work>/edit")
 def save_book(work: int):
     con, given = library(), sent_data(**FIELDS, same="")
+    before = waiting(con, work)
     done = edits.save(con, saved(work, "work"), given, {"yes": True, "no": False}.get(given["same"]))
     if done.same_as:
         other = edits.details(con, done.same_as)
@@ -40,6 +43,8 @@ def save_book(work: int):
     page = {"go": f"/books/{work}"}
     if not done.change:
         return jsonify(page | {"message": "Nothing was different, so nothing was changed."})
+    if waiting(con, work) not in ([], before):
+        page = {"go": f"/books/{work}/files"}
     return jsonify(page | {"message": f"The details of “{title_of(work)}” are saved in the app.", "undo": _undo(done.change)})
 
 
@@ -64,8 +69,10 @@ def take_back_edit(number: int):
 @pages.get("/changes")
 def changes():
     con, most = library(), ROWS * max(1, request.args.get("pages", 1, int))
-    found = edits.changes(con)
-    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS,
+    renames.settle(con, tools().settings)
+    found, books, names = edits.changes(con), waiting(con), max(1, request.args.get("names", 1, int))
+    return render_template("changes.html", changes=found[:most], total=len(found), starts=edits.starts(con), page=most // ROWS, books=books[:BOOKS * names], waiting=len(books),
+                           names=names, more_names=books[BOOKS * names].work if len(books) > BOOKS * names else None, csv=names_list(),
                            more=f"{found[most]['id']}-{found[most]['field']}" if len(found) > most else None)
 
 

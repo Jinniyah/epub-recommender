@@ -17,7 +17,7 @@
 
 ## Environment
 - Windows 11, PowerShell, backslash paths, `;` not `&&`.
-- Repo: this folder · Library (read-only) `F:\! OneDrive Backup\` minus `! eBooks, Software`.
+- Repo: this folder · Library (never change it while working; the app only renames, with an OK per book, ADR-002) `F:\! OneDrive Backup\` minus `! eBooks, Software`.
 - Running tests and migrations is OK as part of a plan or sprint; otherwise ask Jennifer to run them.
 
 ## Filesystem rules (critical)

@@ -948,13 +948,15 @@ def test_saved_details_and_scores_show_on_every_page_until_undone(app, editable)
     book = editable()
     sent = form_of(app.get(f"/books/{book}/edit").text) | {"title": "<i>Quiet</i> Lake", "description": "One.\nTwo.", "violence": "3"}
     done = app.post(f"/books/{book}/edit", **sent).json
-    assert done["go"] == f"/books/{book}"
-    for path in (done["go"], app.search()):
+    assert done["go"] == f"/books/{book}/files"
+    assert "<i>Quiet" not in app.get(done["go"]).text
+    for path in (f"/books/{book}", app.search()):
         page = app.get(path).text
         assert "&lt;i&gt;Quiet&lt;/i&gt; Lake" in page and "<i>Quiet" not in page and "<strong>3 of 3</strong>" in page and "One.\nTwo." in page
     assert app.get(f"/books/{book}/edit").text.count(">From you.</span>") == 3
     undo(app, done)
-    assert "Quiet" not in app.get(done["go"]).text and "3 of 3" not in app.get(done["go"]).text
+    page = app.get(f"/books/{book}").text
+    assert "Quiet" not in page and "3 of 3" not in page
 
 
 def test_an_untouched_form_changes_nothing(app, editable):

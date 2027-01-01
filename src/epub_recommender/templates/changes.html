@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "file_names.html" import file_names, approved %}
 {% block title %}Your changes{% endblock %}
 {% block main %}
 <div class="stack">
@@ -21,9 +22,31 @@
       {% endfor %}
     </tbody>
   </table>
-  {% if more %}<p>Showing {{ changes|length }} of {{ total }}.</p><a class="button" data-more href="?pages={{ page + 1 }}#{{ more }}">Show more</a>{% endif %}
+  {% if more %}<p>Showing {{ changes|length }} of {{ total }}.</p><a class="button" data-more href="?pages={{ page + 1 }}&amp;names={{ names }}#{{ more }}">Show more</a>{% endif %}
   {% else %}<p>You haven't corrected any details. To correct a book, open it and choose “Edit details”.</p>{% endif %}
 </section>
+{% if waiting %}
+<section class="box stack">
+  <h2>File names waiting for your OK</h2>
+  <p>{{ "{:,}".format(waiting) }} {{ "book has a file name" if waiting == 1 else "books have file names" }} that don't match what you corrected or accepted. Each OK renames the files of one book on your disk. You can undo it.</p>
+  {% for book in books %}
+  <div class="row between waiting">
+    <div class="stack"><p><a id="names-{{ book.work }}" href="/books/{{ book.work }}">{{ book.title }}</a>, {{ book.files|length }} {{ "file" if book.files|length == 1 else "files" }}</p>{{ file_names(book.files) }}</div>
+    <div class="row">
+      <button type="button" class="button main" id="ok-{{ book.work }}" aria-label="OK, rename the files of {{ book.title }}" data-post="/books/{{ book.work }}/rename" data-send='{"here": true, "names": {{ approved(book.files) }}}'>OK, rename</button>
+      <button type="button" class="button" id="keep-{{ book.work }}" aria-label="Keep the file names of {{ book.title }}" data-post="/books/{{ book.work }}/keep-names" data-send="{}">Keep</button>
+    </div>
+  </div>
+  {% endfor %}
+  {% if more_names %}<p>Showing {{ books|length }} of {{ waiting }}.</p><a class="button" data-more href="?pages={{ page }}&amp;names={{ names + 1 }}#names-{{ more_names }}">Show more</a>{% endif %}
+</section>
+{% endif %}
+{% if csv.is_file() %}
+<section class="box stack">
+  <h2>Clearing old names from another copy</h2>
+  <p>If you copy your library somewhere else, such as OneDrive, files under their old names stay there. Every old name that isn't used any more is listed, with the new one, in <strong>{{ csv.parent.name }}\{{ csv.name }}</strong>.</p>
+</section>
+{% endif %}
 {% if starts %}
 <section class="box stack">
   <h2>Where a series starts</h2>

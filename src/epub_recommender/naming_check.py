@@ -1,21 +1,19 @@
 """Lists books whose names aren't standard, with a suggested name (FR4).
 
-The columns are those of epub-renamer's plan plus a reason. It's a reference: the app never renames anything.
+The columns are those of epub-renamer's plan plus a reason. It's a reference: these files are never renamed by the app.
 The renamer can apply such a plan, and it adds .epub to every new name. So a row it shouldn't act on keeps the
 original name, and anything but an EPUB has a path the renamer can't find.
 """
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 from pathlib import Path
 
-from .common.filenames import parse
+from .common.filenames import NOT_ALLOWED, number_text, parse
 
 COLUMNS = ("new_filename", "original_filename", "author_last", "author_first", "series", "series_number", "title",
            "path", "reason")
-NOT_ALLOWED = re.compile(r'[\\/:*?"<>|]')  # in a Windows file name
 
 
 def check(con: sqlite3.Connection, root: Path) -> list[dict[str, str]]:
@@ -27,7 +25,7 @@ def check(con: sqlite3.Connection, root: Path) -> list[dict[str, str]]:
         if not (reason := _reason(name)):
             continue
         last, first = _split_author(copy["author"] or "")
-        number = _number(copy["series_number"], copy["series_last_number"]) if copy["series"] else ""
+        number = number_text(copy["series_number"], copy["series_last_number"]) if copy["series"] else ""
         rows.append({
             "new_filename": _suggest(copy, last, first, number, extension) or original, "original_filename": original,
             "author_last": last, "author_first": first, "series": copy["series"] or "", "series_number": number,
@@ -63,9 +61,3 @@ def _split_author(author: str) -> tuple[str, str]:
         first, _, last = author.strip().rpartition(" ")
     return last.strip(), first.strip()
 
-
-def _number(first: float | None, last: float | None) -> str:
-    if first is None:
-        return "ZZ"  # position unknown, never a guess at 01
-    return "-".join(f"{whole:02d}" + (f"{part:g}"[1:] if part else "")
-                    for whole, part in ((int(n), round(n % 1, 4)) for n in (first, last) if n is not None))
