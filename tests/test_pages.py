@@ -1106,3 +1106,119 @@ def test_a_title_that_is_not_found_can_go_on_the_wish_list(app, add):
     page = app.get("/lookup?q=plumwick+%26+%22quillet%22").text
     link = html.unescape(re.search(r'href="(/wish-list\?title=[^"#]*)', page)[1])
     assert 'value="plumwick &amp; &#34;quillet&#34;"' in app.get(link).text
+
+
+# ---- Marking many books as read (TRK-2)
+
+def ticks(page):
+    return re.findall(r'name="books" value="(\d+)" checked', page)
+
+
+@pytest.fixture
+def universe(add, con):
+    """A series with a sub-series, and books in every state."""
+    books = {title: add(title, series="Lantern", number=number) for title, number in
+             (("Harbor", 1), ("Quillet", 2), ("Zarrow", 3), ("Ottermere", 4), ("Plumwick", None))}
+    books["Fennimore"] = add("Fennimore", series="Lantern Nights", number=1)
+    books["Gone"] = add("Gone", series="Lantern", number=6, copies=())
+    books["Alone"] = add("Alone")
+    for title, choice in (("Quillet", "read"), ("Zarrow", "didnt_finish"), ("Ottermere", "reading")):
+        history.change(con, books[title], choice, date.today())
+    with con:
+        con.execute("UPDATE series SET parent_id = (SELECT id FROM series WHERE name = 'Lantern') WHERE name = 'Lantern Nights'")
+    return books
+
+
+def number_of(con, name):
+    return con.execute("SELECT id FROM series WHERE name = ?", (name,)).fetchone()[0]
+
+
+def test_the_panel_lists_only_owned_books_without_history(app, con, universe):
+    page = app.get(f"/mark-read?series={number_of(con, 'Lantern')}").text
+    assert ticks(page) == [str(universe[title]) for title in ("Harbor", "Plumwick", "Fennimore")]
+    assert "Mark 3 books as read" in page and "Lantern Nights" in page
+    assert "Left as they are: 1 read already, 1 marked “Life is too short”, 1 in progress." in page
+    assert ticks(app.get(f"/mark-read?series={number_of(con, 'Lantern Nights')}").text) == [str(universe["Fennimore"])]
+    person = con.execute("SELECT id FROM person").fetchone()[0]
+    page = app.get(f"/mark-read?author={person}").text
+    assert len(ticks(page)) == 4 and "Not in a series" in page
+
+
+def test_series_and_author_pages_open_the_panel(app, con, universe):
+    series, person = number_of(con, "Lantern"), con.execute("SELECT id FROM person").fetchone()[0]
+    assert f'data-open="/mark-read?series={series}"' in app.get(f"/series/{series}").text
+    page = app.get(f"/authors/{person}").text
+    assert f'data-open="/mark-read?author={person}"' in page and f'data-open="/mark-read?series={series}"' in page
+
+
+@pytest.mark.parametrize("address", ["/mark-read", "/mark-read?series=99", "/mark-read?author=x", "/mark-read?before=99"])
+def test_a_panel_for_nothing_is_a_missing_page(app, address):
+    assert app.get(address).status_code == 404
+
+
+@pytest.mark.parametrize("typed, kept", [("", None), ("2001-02-03", "2001-02-03")])
+def test_the_ticked_books_are_read_and_an_unknown_date_stays_unknown(app, con, add, typed, kept):
+    one, other, third = add("Harbor"), add("Quillet"), add("Zarrow")
+    done = app.post("/mark-read", books=[str(one), str(other)], date=typed).json
+    assert done["message"] == "Marked 2 books as read."
+    assert (reading(con, one).status, reading(con, one).last_read, reading(con, one).rating) == ("read", kept, None)
+    assert reading(con, other).status == "read" and reading(con, third).status == "unread"
+
+
+def test_one_undo_takes_back_all_of_them_and_their_places_on_the_tbr_list(app, con, add):
+    books = [add(title) for title in ("Harbor", "Quillet", "Zarrow", "Ottermere")]
+    for book in books:
+        history.change(con, book, "tbr", date.today())
+    before = history.tbr(con)
+    done = app.post("/mark-read", books=[str(books[0]), str(books[2]), str(books[3])], date="").json
+    assert history.tbr(con) == [books[1]]
+    assert undo(app, done).json["message"] == "Undone."
+    assert history.tbr(con) == before and not history.readings(con)
+    assert undo(app, done).status_code == 400
+
+
+def test_undo_leaves_a_book_alone_that_was_changed_since_and_names_it(app, con, add):
+    one, other = add("Harbor"), add("Quillet")
+    done = app.post("/mark-read", books=[str(one), str(other)], date="").json
+    history.rate(con, history.last_finish(con, other)["id"], 5)
+    assert undo(app, done).json["message"] == "Undone, except for “Quillet”: changed again since."
+    assert reading(con, one).status == "unread" and reading(con, other).rating == 5
+
+
+def test_either_all_books_are_marked_or_none(app, con, add):
+    one, gone = add("Harbor"), add("Quillet", copies=())
+    for sent in ({"books": [str(one), str(gone)]}, {"books": [str(one), "999"]}, {"books": [str(one)], "date": "2998-01-01"},
+                 {"books": [str(one)], "date": "soon"}, {"books": []}, {"books": ["x"]}, {"books": [one]}):
+        assert app.post("/mark-read", **{"date": ""} | sent).status_code == 400
+    assert not history.readings(con)
+
+
+def test_a_book_that_got_history_since_the_panel_opened_is_left_as_it_is(app, con, add):
+    one, other = add("Harbor"), add("Quillet")
+    history.change(con, other, "reading", date.today())
+    assert app.post("/mark-read", books=[str(one), str(other)], date="").json["message"] == "Marked one book as read."
+    assert reading(con, other).status == "reading"
+    assert app.post("/mark-read", books=[str(one), str(other)], date="").status_code == 400
+
+
+def test_marking_many_is_refused_from_another_site(app, con, add):
+    book = add("Harbor")
+    for headers in (OWN | {"Origin": "http://evil.example"}, OWN | {"X-Launch-Token": "wrong"}):
+        assert app.client.post("/mark-read", headers=headers, json={"books": [str(book)], "date": ""}).status_code == 403
+    assert not history.readings(con)
+
+
+@pytest.mark.parametrize("status", ["reading", "read", "loved"])
+def test_after_a_later_book_the_app_offers_the_earlier_ones(app, add, status):
+    books = {number: add(f"Harbor {number}", series="Lantern", number=number) for number in (0.5, 1, 2, 3, 4, None)}
+    add("Quillet", series="Lantern", number=2.5, copies=())
+    done = app.post(f"/books/{books[3]}/status", status=status).json
+    assert "Did you read #0.5, #1 and #2 too?" in done["more"]
+    [address] = re.findall(r'data-open="(.+?)"', done["more"])
+    assert ticks(app.get(address).text) == [str(books[number]) for number in (0.5, 1, 2)]
+
+
+def test_nothing_is_offered_without_earlier_books_or_a_known_number(app, add):
+    first, unknown = add("Harbor", series="Lantern", number=1), add("Quillet", series="Lantern")
+    for book in (first, unknown, add("Zarrow")):
+        assert "too?" not in app.post(f"/books/{book}/status", status="read").json["more"]

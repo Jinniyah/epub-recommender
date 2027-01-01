@@ -1,0 +1,28 @@
+{# The panel for marking many books as read. Nothing changes before its button is pressed. #}
+<form class="stack doubt" data-post="/mark-read" data-count="books">
+  <div class="row panel-top">
+    <div>
+      <h2 id="panel-title" tabindex="-1" autofocus>Mark as read</h2>
+      <p>{{ name }}</p>
+    </div>
+    <button type="button" class="button" data-close>Close</button>
+  </div>
+  {% if groups %}
+  <p>Take the tick off a book you haven't read.</p>
+  {% for title, books in groups %}
+  <fieldset>
+    <legend>{{ title }}</legend>
+    {% for book in books %}
+    <label class="check"><input type="checkbox" name="books" value="{{ book.id }}" checked><span>{% if book.series and book.series_number is not none %}{{ "%g"|format(book.series_number) }}. {% endif %}{{ book.title }}</span></label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  {% else %}<p>There's nothing to mark here.</p>{% endif %}
+  {% if left %}<p class="quiet">Left as they are: {{ left|join(", ") }}.</p>{% endif %}
+  {% if groups %}
+  <label class="row">Finished on <input class="field date" type="date" name="date" max="{{ today }}" aria-describedby="date-hint"></label>
+  <p class="quiet" id="date-hint">Leave it empty if you don't remember. The date counts for all of them.</p>
+  <p class="note" id="panel-error" role="alert" hidden></p>
+  <button class="button main" data-one="Mark one book as read" data-many="Mark {} books as read">Mark {{ "one book" if count == 1 else count ~ " books" }} as read</button>
+  {% endif %}
+</form>

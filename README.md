@@ -18,7 +18,7 @@ writes each book's profile once and turns your request into filters, so it gets 
 book details and the words you type. Your reading history never leaves your PC.
 
 **Status:** in development. Most of v1 is built. Still to come:
-learning from your reasons and ratings, and marking a whole series as read. See the [roadmap](docs/roadmap.md).
+learning from your reasons and ratings. See the [roadmap](docs/roadmap.md).
 
 | | |
 |---|---|

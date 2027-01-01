@@ -158,7 +158,7 @@ def test_libib_statuses_become_history_once(con, add, work_of, libib_row):
     libib_row("2", status="Completed")  # the audiobook of the same story
     catalog.update_works(con)
     assert events(con) == [(work_of(copy), "finished", "2001-02-03", 3.5)]
-    history.undo(con, 1)
+    history.change(con, work_of(copy), "unread", datetime.date(2001, 3, 4))
     catalog.update_works(con)
     assert events(con) == []  # what was undone in the app doesn't come back
 

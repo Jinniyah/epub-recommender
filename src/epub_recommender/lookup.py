@@ -105,7 +105,20 @@ def series(con: sqlite3.Connection, number: int) -> Facts:
     parts = con.execute("SELECT name FROM series WHERE parent_id = ? ORDER BY name", (number,))
     return {"id": number, "name": row["name"], "other_names": [alias for (alias,) in aliases if alias != row["name"]],
             "part_of": row["part_of"], "contains": [name for (name,) in parts],
-            "start": row["start"] or _first(con, number), "owned_of_series": owned_of_series(con, number), "books": _books(con, "w.series_id = ?", number)}
+            "start": row["start"] or _first(con, number), "owned_of_series": owned_of_series(con, number), "books": in_series(con, number)}
+
+
+def in_series(con: sqlite3.Connection, number: int) -> list[Facts]:
+    return _books(con, "w.series_id = ?", number)
+
+
+def with_parts(con: sqlite3.Connection, number: int) -> list[Facts]:
+    """The books of this series, and then of every series that is a part of it."""
+    found = con.execute("""WITH RECURSIVE part(id, name, depth) AS (
+                               SELECT id, name, 0 FROM series WHERE id = ?
+                               UNION SELECT s.id, s.name, depth + 1 FROM series s JOIN part ON s.parent_id = part.id WHERE depth < 9)
+                           SELECT id, name FROM part GROUP BY id ORDER BY min(depth), name""", (number,)).fetchall()
+    return [{"name": name, "books": in_series(con, series_id)} for series_id, name in found]
 
 
 def _first(con: sqlite3.Connection, series_id: int) -> str | None:
@@ -129,7 +142,7 @@ def owned_of_series(con: sqlite3.Connection, series_id: int) -> str:
         return "This is the only book you own in this series."
     if not owned:
         return f"You own {unknown} books of this series, with unknown position."
-    return f"You own {_spans(owned)} of this series" + (f", plus {unknown} with unknown position." if unknown else ".")
+    return f"You own {spans(owned)} of this series" + (f", plus {unknown} with unknown position." if unknown else ".")
 
 
 def places(books: Iterable[tuple[float | None, float | None]]) -> set[float]:
@@ -141,7 +154,7 @@ def places(books: Iterable[tuple[float | None, float | None]]) -> set[float]:
     return found
 
 
-def _spans(places: Iterable[float]) -> str:
+def spans(places: Iterable[float]) -> str:
     """Three or more whole numbers in a row become one span. A number such as #1.5 stands on its own."""
     runs: list[list[float]] = []
     for place in sorted(places, key=lambda place: (place % 1 != 0, place)):

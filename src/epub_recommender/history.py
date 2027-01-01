@@ -137,21 +137,28 @@ def rate(con: sqlite3.Connection, event: int, rating: float, since: int = 0) -> 
 
 def set_date(con: sqlite3.Connection, event: int, day: str, today: date, since: int = 0) -> int:
     """When a book was finished, as '2001-02-03'. Empty: the reader doesn't remember. Returns the change, as `rate` does."""
-    if day:
-        try:
-            known = date.fromisoformat(day)
-        except ValueError:
-            raise AppError("That isn't a date.") from None
-        if known > today:
-            raise AppError("That date hasn't come yet.")
-        day = known.isoformat()
+    known = _day(day, today)
+    if known:
         begun = con.execute("""SELECT max(date) FROM reading_event s WHERE kind = 'started' AND id < ?1 AND date > ?2
                                  AND work_id = (SELECT work_id FROM reading_event WHERE id = ?1)
                                  AND NOT EXISTS (SELECT 1 FROM reading_event WHERE work_id = s.work_id AND kind <> 'started'
-                                                                               AND id > s.id AND id < ?1)""", (event, day)).fetchone()[0]
+                                                                               AND id > s.id AND id < ?1)""", (event, known)).fetchone()[0]
         if begun:  # with that date, the book would count as still being read
             raise AppError(f"You started it on {begun}, so it can't be finished before that.")
-    return _edit(con, event, "date", day or None, since)
+    return _edit(con, event, "date", known, since)
+
+
+def _day(day: str, today: date) -> str | None:
+    """A date as typed on a page, or None if it's empty."""
+    if not day:
+        return None
+    try:
+        known = date.fromisoformat(day)
+    except ValueError:
+        raise AppError("That isn't a date.") from None
+    if known > today:
+        raise AppError("That date hasn't come yet.")
+    return known.isoformat()
 
 
 def _edit(con: sqlite3.Connection, event: int, column: str, value: object, since: int) -> int:
@@ -167,21 +174,77 @@ def _edit(con: sqlite3.Connection, event: int, column: str, value: object, since
         return _log(con, column, row["work_id"], *((first["before"], first.get("place", 0)) if together else (before, 0)))
 
 
+def mark_read(con: sqlite3.Connection, works: Sequence[int], day: str, today: date) -> tuple[int, int]:
+    """Marks all of these books as read, without a rating, or none of them if something is wrong. `day` is as in `set_date`.
+
+    A book that has history by now is left as it is. Returns the change, to undo it, and how many books it marked.
+    """
+    known, now = _day(day, today), readings(con)
+    owned = {work for (work,) in con.execute("SELECT work_id FROM copy WHERE status = 'present'")}
+    if not works:
+        raise AppError("Tick at least one book first.")
+    if not owned.issuperset(works):
+        raise AppError("One of those books isn't in your library any more. Refresh the page and try again.")
+    marked = [work for work in dict.fromkeys(works) if now.get(work, Reading()).status == "unread"]
+    if not marked:
+        raise AppError("Those books are all marked already. Refresh the page to see them.")
+    with con:
+        number = con.execute("INSERT INTO event_log (kind) VALUES ('marked')").lastrowid
+        assert number is not None
+        changes = []
+        for work in marked:
+            listed = tbr(con)
+            place = listed.index(work) + 1 if work in listed else 0
+            ordering.forget(con, ordering.TBR, work)
+            con.execute("INSERT INTO reading_event (work_id, kind, date, source, batch_id) VALUES (?, 'finished', ?, 'manual', ?)",
+                        (work, known, f"marked {number}"))
+            changes.append(_log(con, "finished", work, [], place))
+        con.execute("UPDATE event_log SET detail = ? WHERE id = ?", (json.dumps({"changes": changes}), number))
+    return number, len(marked)
+
+
+def take_back_many(con: sqlite3.Connection, number: int) -> list[int]:
+    """Undoes `mark_read`. Returns the books that were changed again since, which are left alone."""
+    row = con.execute("SELECT detail ->> 'changes' FROM event_log WHERE id = ? AND kind = 'marked'", (number,)).fetchone()
+    if row is None:
+        raise AppError("There's nothing to undo there.")
+    changes, kept = json.loads(row[0]), []
+    with con:
+        for change_ in reversed(changes):  # so each book finds the TBR list as it was when it left
+            saved = _saved_change(con, change_)
+            if _changed_since(con, saved):
+                kept.append(saved["work_id"])
+            else:
+                _put_back(con, saved)
+        if len(kept) == len(changes):
+            raise AppError("That can't be undone any more, because the books were changed again.")
+    return kept[::-1]
+
+
 def take_back(con: sqlite3.Connection, number: int) -> None:
     """Puts a book's history and its place on the TBR list back as before a change. Refused if it changed again since."""
     saved = _saved_change(con, number)
-    work = saved["work_id"]
-    if _events(con, work) != saved["after"] or (work in tbr(con)) != saved.get("listed", False):
+    if _changed_since(con, saved):
         raise AppError("That can't be undone any more, because the book was changed again.")
     with con:
-        ordering.forget(con, ordering.TBR, work)
-        con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
-        for event in saved["before"]:
-            con.execute(f"INSERT INTO reading_event ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
-                        [event[name] for name in COLUMNS])
-        if saved.get("place"):
-            ordering.move(con, ordering.TBR, tbr(con), work, saved["place"])
-        con.execute("INSERT INTO event_log (kind, work_id) VALUES ('undo', ?)", (work,))
+        _put_back(con, saved)
+
+
+def _changed_since(con: sqlite3.Connection, saved: dict[str, Any]) -> bool:
+    work = saved["work_id"]
+    return _events(con, work) != saved["after"] or (work in tbr(con)) != saved.get("listed", False)
+
+
+def _put_back(con: sqlite3.Connection, saved: dict[str, Any]) -> None:
+    work = saved["work_id"]
+    ordering.forget(con, ordering.TBR, work)
+    con.execute("DELETE FROM reading_event WHERE work_id = ?", (work,))
+    for event in saved["before"]:
+        con.execute(f"INSERT INTO reading_event ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})",
+                    [event[name] for name in COLUMNS])
+    if saved.get("place"):
+        ordering.move(con, ordering.TBR, tbr(con), work, saved["place"])
+    con.execute("INSERT INTO event_log (kind, work_id) VALUES ('undo', ?)", (work,))
 
 
 def _events(con: sqlite3.Connection, work: int) -> list[dict[str, Any]]:
@@ -214,12 +277,6 @@ def _open_starts(events: Sequence[Event]) -> list[Event]:
     """Every start that the book wasn't put down after."""
     ends = [event for event in events if event.kind != "started"]
     return [event for event in events if event.kind == "started" and not any(_happened_after(end, event) for end in ends)]
-
-
-def undo(con: sqlite3.Connection, event: int) -> int:
-    """Remove an event, or everything recorded in the same bulk action. Returns how many were removed."""
-    return con.execute("""DELETE FROM reading_event WHERE id = :id
-                          OR batch_id = (SELECT batch_id FROM reading_event WHERE id = :id)""", {"id": event}).rowcount
 
 
 def _happened_after(end: Event, start: Event) -> bool:
