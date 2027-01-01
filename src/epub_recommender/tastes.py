@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Mapping
 from typing import Literal, NamedTuple
 
 from . import profiles
@@ -34,13 +35,15 @@ NOTICEABLE = 2  # the level from which a scale counts as "has it"
 
 
 class Adjustment(NamedTuple):
-    """Moves books with one of these traits up or down. Answers about a pick give these too (REC-15, REC-16)."""
-    label: str  # shown to the reader
+    """Moves books with one of these traits up or down. Answers about a pick and ratings give these too (REC-15, REC-16)."""
+    label: str  # shown to the reader as it is, such as "you like whimsical", or what comes after the `intro`
     traits: tuple[str, ...]  # a scale, such as "violence", or a value in a list, such as "genre:horror"
     wants: Literal["more", "less"]
     strength: float = 1.0
     level: int = NOTICEABLE  # for scales: from here up, a book has the trait
     standing: bool = True  # from before this search, so the request goes first
+    only_lowers: bool = False  # "not funny enough" moves the less funny books down, and lifts no other
+    intro: str = ""  # such as "you liked other books with". Labels with the same one are told in one sentence
 
 
 class Tastes(NamedTuple):
@@ -49,18 +52,18 @@ class Tastes(NamedTuple):
     problems: list[str]  # for the reader
 
 
-def read(con: sqlite3.Connection, preferences: Preferences) -> Tastes:
+def read(con: sqlite3.Connection, preferences: Preferences, known: Mapping[int, Profile] | None = None) -> Tastes:
     adjustments, loved, problems = [], {}, []
-    for wants, phrases in (("more", preferences.likes), ("less", preferences.turn_offs)):
+    for wants, phrases, words in (("more", preferences.likes, "you like"), ("less", preferences.turn_offs, "you'd rather not have")):
         for phrase in phrases:
             if re.search(r"\b(?:no|not|never|without|less)\b", phrase.casefold()):
                 problems.append(f"\"{phrase}\" in your preferences isn't used, because words like \"no\" and \"less\" could be read the wrong way round."
                                 " Name the thing itself, in likes or in turn_offs.")
             elif traits := traits_in(phrase):
-                adjustments.append(Adjustment(phrase, traits, wants))
+                adjustments.append(Adjustment(f"{words} {phrase}", traits, wants))
             else:
                 problems.append(f"The app has no word for \"{phrase}\" in your preferences, so it isn't used.")
-    known = current_profiles(con)
+    known = current_profiles(con) if known is None else known
     for name, works in find_loved(con, preferences).items():
         described = [work for work in works if work in known]
         if described:

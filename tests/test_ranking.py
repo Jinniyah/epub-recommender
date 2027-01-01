@@ -97,9 +97,15 @@ def test_an_unknown_ending_isnt_held_against_a_book(book, ranked):
 
 def test_standing_tastes_order_books_that_fit_the_request_equally(book, ranked):
     books = {HARBOR: book({"politics": 3}), LANTERN: book(tone=["whimsical"]), QUILLET: book()}
-    picks = ranked(books, Adjustment("whimsical", ("tone:whimsical",), "more"), Adjustment("politics", ("politics",), "less"))
+    picks = ranked(books, Adjustment("you like whimsical", ("tone:whimsical",), "more"), Adjustment("no politics", ("politics",), "less"))
     assert order(picks) == [LANTERN, QUILLET, HARBOR]
-    assert (picks[0].why, picks[2].but) == (["you like whimsical"], ["you'd rather not have politics"])
+    assert (picks[0].why, picks[2].but) == (["you like whimsical"], ["no politics"])
+
+
+def test_the_same_reason_twice_is_told_once(book, ranked):
+    turn_off = Adjustment("no politics", ("politics",), "less")
+    said = Adjustment("too political", ("politics",), "less", intro="you've said before:")
+    assert ranked({HARBOR: book({"politics": 3})}, turn_off, turn_off, said, said)[0].but == ["no politics", "you've said before: too political"]
 
 
 def test_the_request_goes_before_a_standing_turn_off(book, ranked):
@@ -111,7 +117,7 @@ def test_the_request_goes_before_a_standing_turn_off(book, ranked):
 
 def test_a_reason_given_in_this_search_counts_even_for_what_was_asked(book, ranked):
     books = {HARBOR: book({"politics": 3}), LANTERN: book({"politics": 2})}
-    reason = Adjustment("so much politics", ("politics",), "less", strength=4, level=3, standing=False)
+    reason = Adjustment("so much politics", ("politics",), "less", strength=4, level=3, standing=False, only_lowers=True)
     assert order(ranked(books, reason, scales=[wish("politics", 2, 3)])) == [LANTERN, HARBOR]
 
 

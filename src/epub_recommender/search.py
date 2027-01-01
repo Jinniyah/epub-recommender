@@ -6,9 +6,10 @@ from collections import Counter
 from datetime import date
 from typing import NamedTuple
 
-from . import answers, chips, filters, history, picks, ranking, rerank, tastes, wishes
+from . import answers, chips, filters, history, learned, picks, ranking, rerank, tastes, wishes
 from .config import Config
 from .errors import AppError
+from .lookup import current_profiles
 from .profiles import RATINGS
 from .ranking import Pick
 from .spending import Ask
@@ -27,17 +28,18 @@ class Results(NamedTuple):
 
 def results(con: sqlite3.Connection, search: int, settings: Config, ask: Ask | None = None,
             today: date | None = None, instead: Wishes | None = None) -> Results:
-    """The results of a saved search, after what the reader said about earlier picks.
+    """The results of a saved search, after what the reader said about earlier picks, here and in other searches.
 
     `ask` is for the AI order, and only used if the reader turned that on. `instead`: what if these were the wishes?
     """
     request, wanted = wishes.load(con, search)
     wanted = instead or wanted
-    standing = tastes.read(con, settings.preferences)
-    adjustments = [*standing.adjustments, *answers.adjustments(con, search)]
-    choice = filters.choose(con, wanted, settings.preferences)
+    known, today = current_profiles(con), today or date.today()
+    standing = tastes.read(con, settings.preferences, known)
+    adjustments = [*standing.adjustments, *learned.adjustments(con, search, today, known), *answers.adjustments(con, search)]
+    choice = filters.choose(con, wanted, settings.preferences, known)
     books = answers.with_authors(con, choice.profiles)
-    recent = _momentum(con, today or date.today()) if wanted["mode"] == "continue" else {}
+    recent = _momentum(con, today) if wanted["mode"] == "continue" else {}
     first = history.tbr(con)
     listed = {work: 1 - place / (2 * len(first)) for place, work in enumerate(first)}  # the last one still gets half
     ranked = ranking.rank(books, wanted, adjustments, standing.loved, recent, listed)
@@ -97,8 +99,7 @@ def _momentum(con: sqlite3.Connection, today: date) -> dict[int, float]:
         if reading.status == "reading":
             recent = 1.0
         elif reading.last_read:
-            day = date.fromisoformat(reading.last_read + {4: "-07-01", 7: "-15"}.get(len(reading.last_read), ""))
-            recent = 0.5 ** (max(0, (today - day).days) / 365)
+            recent = 0.5 ** (max(0, (today - history.about(reading.last_read)).days) / 365)
         else:
             continue
         latest[series] = max(recent, latest.get(series, 0.0))

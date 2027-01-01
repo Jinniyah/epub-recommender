@@ -235,7 +235,7 @@ def test_one_undo_leaves_the_other_answers(con, add, find, search, say):
 
 
 def test_not_today_counts_only_in_that_search_and_never_in_all(add, find, search, say):
-    say(add("Harbor"), "less:tone:cozy")
+    say(add("Harbor"), "less:tone:cozy", carry_forward=False)
     say(add("Lantern"), outcome="never")
     add("Quillet")
     assert find(search=search)[0] == ["Quillet"]
