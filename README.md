@@ -16,8 +16,8 @@ marks it and pulls in a new pick.
 Runs locally on Windows as a Python app with a web page interface. A cloud LLM
 writes each book's profile once and turns your request into filters, so it gets the
 book details and the words you type. Your ratings, dates and reading status never
-leave your PC. If you add a book that you read elsewhere, its title and author are
-sent too, unless you untick that.
+leave your PC. If you add a book that you read elsewhere, its title, author and
+series are sent too, unless you untick that.
 
 **Status:** in development. Most of v1 is built. See the [roadmap](docs/roadmap.md).
 

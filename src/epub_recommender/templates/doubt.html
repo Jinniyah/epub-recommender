@@ -1,5 +1,5 @@
 {# `number` is the search that the book was picked in. Without it, the reader already gave up on the book. #}
-<form class="stack doubt" data-post="{% if number %}/searches/{{ number }}/books/{{ work }}/answer{% else %}/books/{{ work }}/why{% endif %}" data-wait="Updating your picks…">
+<form class="stack doubt" data-post="{% if number %}/searches/{{ number }}/books/{{ work }}/answer{% else %}/books/{{ work }}/why{% endif %}" data-wait="{{ "Updating your picks…" if number else "Saving your answer…" }}">
   <div class="row panel-top">
     <div>
       <h2 id="panel-title" tabindex="-1" autofocus>Why doesn't it fit?</h2>

@@ -32,6 +32,7 @@ def test_the_panel_has_the_reasons_of_the_book_and_no_choice_about_a_search(app,
     give_up(violent[0])
     panel = app.get(f"/books/{violent[0]}/why").text
     assert "Why doesn't it fit?" in panel and "Too violent" in panel and "goes to OpenAI" in panel
+    assert "Saving your answer…" in panel and "your picks" not in panel
     assert 'name="outcome"' not in panel and 'name="remember"' not in panel
 
 
